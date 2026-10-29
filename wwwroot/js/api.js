@@ -144,6 +144,56 @@ async function apiGetAllPages(url, pageSize = 500, maxPages = 200) {
     return all
 }
 
+// ── Location cache (location master + สิทธิ์ location ของ user) ──
+// ดึงครั้งแรกหลัง login แล้วเก็บใน localStorage ใช้ร่วมกันทุกหน้า/ทุกแท็บ — ไม่มีวันหมดอายุ และไม่ refresh เองแม้จะมีการแก้ location/สิทธิ์
+// ล้างทิ้งตอน logout() ใน _Layout (รวมกรณี token หมดอายุ/idle แล้วโดนเตะออก) และตอน login สำเร็จใน Login.cshtml
+// → อยากได้ location/สิทธิ์ใหม่ ต้อง logout แล้ว login ใหม่เท่านั้น
+// key ทุกตัวขึ้นต้นด้วย "sf_loc_" (clearLocationCache / Login.cshtml ลบตาม prefix นี้)
+// หมายเหตุ: ใช้แค่ function declaration ในส่วนนี้ เพราะบางหน้าโหลด api.js ซ้ำ 2 รอบ (_Layout + หน้าเอง) — let/const ระดับบนสุดจะชนกัน
+function _locMasterKey() { return 'sf_loc_master:' + CONFIG.INVENTORY_API }
+
+// อ่านจาก localStorage ถ้ามี ไม่งั้นเรียก fetcher แล้วเก็บผลไว้ — ในหน้าเดียวกันเรียกซ้ำกี่ครั้งก็ได้ promise ตัวเดิม
+// (กันยิงซ้ำตอนหลายจุดเรียกพร้อมกันก่อนโหลดเสร็จ) / fetcher พัง = ไม่เก็บอะไร ครั้งหน้าลองใหม่
+function _localCached(key, fetcher) {
+    const mem = (window._sfLocCache ??= {})
+    if (!mem[key]) {
+        let cached = null
+        try { cached = JSON.parse(localStorage.getItem(key) || 'null') } catch (_) {}
+        if (cached && 'data' in cached) {
+            mem[key] = Promise.resolve(cached.data)
+        } else {
+            const p = fetcher().then(data => {
+                try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), data })) } catch (_) {}
+                return data
+            })
+            p.catch(() => { if (mem[key] === p) delete mem[key] })
+            mem[key] = p
+        }
+    }
+    return mem[key]
+}
+
+function _slimLocation(l) {
+    return {
+        id: l.id, locationCode: l.locationCode, displayName: l.displayName, locationName: l.locationName, name: l.name,
+        typeName: l.typeName, type: l.type, isActive: l.isActive, parentLocationId: l.parentLocationId,
+    }
+}
+
+// location ทั้งหมด (เฉพาะ field ที่หน้าต่างๆ ใช้จริง) — คืน array ใหม่ทุกครั้ง กันหน้าไหน push/sort แล้วไปกระทบคนอื่น
+async function getLocationMaster() {
+    const data = await _localCached(_locMasterKey(), async () => (await apiGetAllPages('/location')).map(_slimLocation))
+    return data.slice()
+}
+
+// ล้าง cache location ทั้งหมด (master + สิทธิ์) ทั้งใน localStorage และในหน้าปัจจุบัน
+function clearLocationCache() {
+    window._sfLocCache = {}
+    try {
+        Object.keys(localStorage).filter(k => k.startsWith('sf_loc_')).forEach(k => localStorage.removeItem(k))
+    } catch (_) {}
+}
+
 // GET /workorder/{wo}/detail แต่ auto re-sync ให้ถ้าเจอ W/O แล้วแต่ BOM (items) ว่าง — เผื่อ W/O เพิ่ง sync เข้ามาแต่ BOM ยังไม่มา
 // resync แค่ครั้งเดียวแล้วดึงซ้ำ ถ้าดึงมาแล้ว items ยังว่างอยู่ก็คืนค่าที่ได้ไปตามปกติ ไม่ throw เพิ่ม ปล่อยให้ flow เดิมจัดการต่อเอง
 async function getWorkOrderDetail(wo) {

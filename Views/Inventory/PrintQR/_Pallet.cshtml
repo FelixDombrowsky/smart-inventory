@@ -1,98 +1,3 @@
-<!-- ══════ TAB: PALLET ══════ -->
-<div class="tab-pane" id="tab-pallet">
-    <div class="card" style="overflow:visible">
-        <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-            <div style="font-size:13px;font-weight:700;color:var(--navy);display:flex;align-items:center;gap:8px">
-                <i class="bi bi-pallet" style="color:var(--blue)"></i>
-                Pallet
-                <span id="palCountBadge" class="count-badge"></span>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                <input id="palSearchNo" class="filter-input" placeholder="Pallet No." style="width:160px"
-                       oninput="palDebouncedSearch()">
-                <!-- กล่องวันที่ + ปุ่มล้างรวมเป็นตัวเดียวกัน กดแล้วเปิด custom calendar popup แทน native input[type=date] เดิม (ตาม mock-up ที่ขอ
-                     ตัดส่วน From/To + เวลาออก เพราะ filter นี้กรองแค่ "วันเดียว" ใช้ YYYYMMDD เป็น prefix ของเลข Pallet — ไม่รองรับช่วงวันที่) -->
-                <div style="position:relative;display:inline-block" title="กรองตามวันที่ (จากเลขที่ Pallet YYYYMMDD-NNNN) — กด × เพื่อดูทุกวันที่">
-                    <div id="palFilterDateDisplay" class="filter-input" style="width:150px;box-sizing:border-box;display:flex;align-items:center;gap:6px;cursor:pointer;padding-right:26px" onclick="palToggleDatePopover()">
-                        <i class="bi bi-calendar3" style="color:var(--t3);font-size:12px"></i>
-                        <span id="palFilterDateText">All Dates</span>
-                    </div>
-                    <button type="button" id="palFilterDateClear" onclick="event.stopPropagation();palClearDateFilter()" title="ล้างตัวกรองวันที่"
-                            style="display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--t3);cursor:pointer;padding:2px;line-height:1;z-index:2">
-                        <i class="bi bi-x-circle-fill" style="font-size:14px"></i>
-                    </button>
-                    <input id="palFilterDate" type="hidden" value="">
-
-                    <div id="palDatePopover" class="pal-date-popover" style="display:none" onclick="event.stopPropagation()">
-                        <div class="pal-date-quick">
-                            <button type="button" class="pal-date-quick-btn" onclick="palPickQuickDate('today')">Today</button>
-                        </div>
-                        <div class="pal-date-cal-head">
-                            <button type="button" class="pal-date-nav" onclick="palCalShiftMonth(-1)"><i class="bi bi-chevron-left"></i></button>
-                            <span id="palCalMonthLabel"></span>
-                            <button type="button" class="pal-date-nav" onclick="palCalShiftMonth(1)"><i class="bi bi-chevron-right"></i></button>
-                        </div>
-                        <div class="pal-date-dow">
-                            <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
-                        </div>
-                        <div class="pal-date-grid" id="palCalGrid"></div>
-                        <div class="pal-date-foot">
-                            <button type="button" class="pal-date-clear" onclick="palClearDateFilter()">Clear</button>
-                        </div>
-                    </div>
-                </div>
-                <!-- กรองตาม Location Type — /mat-pallets รองรับ query param locationType ตรงๆ (ดู Swagger) ยิง server-side ได้เลย
-                     เหลือแค่ Busrun/Production (ตามที่ใช้จริงกับ Pallet) แสดงเป็น badge สีตาม locTypeBadge() แทน native <select> ที่ style ไม่ได้ -->
-                <div style="position:relative;display:inline-block">
-                    <button type="button" id="palLocTypeFilterBtn" onclick="palToggleLocTypeFilterDd()"
-                            style="display:flex;align-items:center;gap:6px;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;background:#fff;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap">
-                        <span id="palLocTypeFilterLabel">All</span>
-                        <i class="bi bi-chevron-down" style="font-size:10px;color:var(--t3)"></i>
-                    </button>
-                    <div class="wo-dropdown" id="palLocTypeFilterDd" style="display:none;min-width:170px"></div>
-                </div>
-                <!-- กรองเหลือแค่ Location เดียวที่สนใจ — reuse createLocationAutocomplete() (js/locationAutocomplete.js) pattern เดียวกับ
-                     Receive Location ใน _Receive.cshtml แต่ใช้ locations ทั้งหมด ไม่ใช่ myLocations เพราะเป็น filter ทั่วไป ไม่เกี่ยวกับสิทธิ์ -->
-                <div style="position:relative;display:inline-block">
-                    <input id="palLocationCodeFilterInput" class="filter-input" placeholder="Location Code" style="width:170px;box-sizing:border-box;padding-right:26px" autocomplete="off">
-                    <button type="button" id="palLocationCodeFilterClear" onclick="palClearLocationCodeFilter()" title="ล้าง filter"
-                            style="display:none;position:absolute;right:6px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--t3);cursor:pointer;padding:2px;line-height:1">
-                        <i class="bi bi-x-circle-fill" style="font-size:14px"></i>
-                    </button>
-                    <div class="wo-dropdown" id="palLocationCodeFilterDd" style="display:none;min-width:220px"></div>
-                </div>
-                <!-- ติ๊กไว้ (default) = กรองเหลือแต่ Pallet ใน Location ที่ตัวเองมีสิทธิ์เห็น (เหมือนพฤติกรรมเดิม) — ติ๊กออก = ดูทุก
-                     Location เหมือน Admin ไม่ว่า role จริงจะเป็นอะไร (ไม่กระทบข้อมูลที่ backend ส่งมาอยู่แล้ว แค่ปลดฝั่ง client กรองเอง) -->
-                <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--t2);cursor:pointer;white-space:nowrap;user-select:none" title="ติ๊กออกเพื่อดู Pallet ทุก Location เหมือน Admin">
-                    <input type="checkbox" id="palMyLocationOnly" checked onchange="palOnMyLocationToggle()" style="width:15px;height:15px;accent-color:var(--blue);cursor:pointer">
-                    My Location
-                </label>
-                <button class="btn-create" onclick="palOpenCreateModal()"><i class="bi bi-plus-lg"></i> Pallet</button>
-            </div>
-        </div>
-        <!-- แต่ละใบ = การ์ดภาพ pallet + กองกล่อง (จำนวนกล่องที่โชว์ = จำนวน Lot จริง ดึงจาก /mat-pallets/{no}/lots แบบ parallel หลัง list โหลดเสร็จ) -->
-        <div class="pal-card-grid" id="palGrid">
-            <div class="pal-grid-empty">Loading…</div>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid var(--border);flex-wrap:wrap;gap:10px">
-            <div style="display:flex;align-items:center;gap:10px">
-                <select class="pag-size" id="palPageSize" onchange="loadPallets(1)">
-                    <option value="10" selected>10 rows</option>
-                    <option value="20">20 rows</option>
-                    <option value="50">50 rows</option>
-                    <option value="100">100 rows</option>
-                </select>
-                <span class="pag-info" id="palPageInfo"></span>
-            </div>
-            <div class="pag-btns">
-                <button id="palBtnPrev" class="pag-btn" onclick="palPrevPage()">← Prev</button>
-                <span class="pag-page"  id="palPageNum">—</span>
-                <button id="palBtnNext" class="pag-btn" onclick="palNextPage()">Next →</button>
-            </div>
-        </div>
-    </div>
-</div>
-
 <!-- ══ PALLET DETAIL MODAL — ดู Lots เป็นกล่องซ้อนชั้น 3x3 ต่อชั้น (1 Lot = 1 กล่อง) ══ -->
 <div id="palDetailModal" style="display:none" onclick="if(event.target===this && !_palConfirmActive)palCloseDetail()">
     <div class="pal-detail-inner" id="palDetailInner">
@@ -408,6 +313,7 @@
     }
 
     async function loadPallets(page = 1) {
+        if (!document.getElementById('palGrid')) return   // หน้านี้ไม่มี list (_PalletList.cshtml) — เช่น PrintQR ที่ใช้แค่โมดัล
         if (window._printQrLocationsReady) await window._printQrLocationsReady   // ต้องมี _locNameMap ก่อน ไม่งั้น badge location type ในการ์ดหา type ไม่เจอ
         _palInitExtraFilters()   // ต้องมี locations พร้อมก่อน ถึงจะ populate dropdown/autocomplete ได้ถูก (เรียกครั้งเดียวพอ กัน re-bind ซ้ำด้วย _palFiltersInited)
         await palEnsureDefaultDate()   // ตั้งค่า default = Today ครั้งแรกที่เปิดแท็บ Pallet เท่านั้น (ครั้งต่อไปข้ามเลย ไม่ทับค่าที่ user เปลี่ยนเอง)
@@ -461,7 +367,7 @@
                     <div class="pal-card-foot">
                         <div class="pal-card-no">${escHtml(x.matPalletNo ?? '—')}</div>
                         <div class="pal-card-meta">
-                            <span class="pal-card-loc">${x.locationCode ? rprLocBadge(x.locationCode) : `<i class="bi bi-geo-alt"></i> ${escHtml(x.locationName ?? '—')}`}</span>
+                            <span class="pal-card-loc">${x.locationCode ? palLocBadge(x.locationCode) : `<i class="bi bi-geo-alt"></i> ${escHtml(x.locationName ?? '—')}`}</span>
                             <span class="pal-card-lots" id="palCardLots-${i}">···</span>
                         </div>
                     </div>
@@ -556,6 +462,18 @@
     //
     // สีกล่องอิงจาก print status จริงของแต่ละ lot (_rprPrintStatusCache เดียวกับที่ใช้ใน detail modal/Search W/O) —
     // ยังไม่ cache/ยังไม่เคยพิมพ์ = กล่องเหลืองเดิม, Success = เช็คเขียว, Failed = X แดง (ดู palEnsurePrintStatusCached)
+    // _rprPrintStatusCache อยู่ใน _Reprint.cshtml (มีแค่หน้า PrintQR) — หน้า Order ไม่มี เลยได้ object ว่าง (กล่องสีปกติ)
+    function _palPsCache() { return typeof _rprPrintStatusCache !== 'undefined' ? _rprPrintStatusCache : {} }
+
+    // badge location (icon+สีตาม type, label = ชื่อจริง) — ก็อปจาก rprLocBadge() ใน _Reprint.cshtml ให้ใช้ได้ทั้งหน้าที่ไม่มี _Reprint
+    function palLocBadge(code) {
+        if (!code) return '<span style="color:var(--t3)">—</span>'
+        const found = _locNameMap.get(code)
+        const name  = found?.displayName ?? code
+        const type  = found?.typeName ?? ''
+        return `<span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;${locTypeBadgeStyle(type)};white-space:nowrap;display:inline-flex;align-items:center;gap:5px">${locHierTypeIcon(type)}${escHtml(name)}</span>`
+    }
+
     function palBuildBoxesHtml(lots) {
         if (!lots.length) return ''
         const boxLots  = lots.slice(0, PAL_ILLUST_MAX_N)
@@ -564,7 +482,7 @@
         for (let r = 0; r < rowCount; r++) {
             const rowLots = boxLots.slice(r * PAL_ILLUST_COLS, r * PAL_ILLUST_COLS + PAL_ILLUST_COLS)
             html += `<div class="pal-illust-row">${rowLots.map((lot, c) => {
-                const d     = _rprPrintStatusCache[lot.lotNo]
+                const d     = _palPsCache()[lot.lotNo]
                 const delay = (r * PAL_ILLUST_COLS + c) * 25
                 const tip   = escHtml(lot.lotNo || '')
                 if (d?.status === 'success') return `<div class="pal-cube pal-cube-success" style="animation-delay:${delay}ms" title="${tip} — Printed"><i class="bi bi-check-lg"></i></div>`
@@ -642,7 +560,7 @@
         document.getElementById('palDetailNo').textContent    = matPalletNo
         // badge icon+สีตาม location type จริง (เหมือนการ์ด Pallet ในกริด) แทนข้อความเปล่าๆ — fallback เป็นข้อความถ้าไม่มี code
         document.getElementById('palDetailLoc').innerHTML     = locationCode
-            ? rprLocBadge(locationCode)
+            ? palLocBadge(locationCode)
             : (locationName ? `<i class="bi bi-geo-alt"></i> ${escHtml(locationName)}` : '')
         document.getElementById('palDetailLotCount').textContent = '—'
         document.getElementById('palStack').innerHTML =
@@ -854,7 +772,7 @@
     }
 
     // กล่องของ location จริงหนึ่งจุด (ชั้นในของ palLotGroupsHtml) — 1 กล่องต่อ 1 location พร้อมตาราง lot ของจุดนั้น
-    // ใช้ rprLocBadge(code) จาก _Reprint.cshtml ตรงๆ (icon+สีตาม type, label = ชื่อ location จริง) ไม่ต้องเขียนซ้ำ
+    // ใช้ palLocBadge(code) (icon+สีตาม type, label = ชื่อ location จริง)
     function palLocBoxHtml(locCode, locLots) {
         const onHandSum = locLots.reduce((s, l) => s + Number(l.onHandQty || 0), 0)
         const rows = locLots.map(l => {
@@ -872,7 +790,7 @@
 
         return `<div style="background:#fff;border:1px solid var(--border);border-radius:9px;overflow:hidden;margin:8px 10px">
             <div style="display:flex;align-items:center;gap:10px;padding:7px 12px;background:#f6f8ff;border-bottom:1px solid var(--border)">
-                ${rprLocBadge(locCode)}
+                ${palLocBadge(locCode)}
                 <span style="margin-left:auto;font-size:11.5px;color:var(--t2);font-weight:600;white-space:nowrap">${onHandSum.toLocaleString()} on hand · ${locLots.length} lot${locLots.length === 1 ? '' : 's'}</span>
             </div>
             <div style="max-height:220px;overflow-y:auto">

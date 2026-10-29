@@ -309,7 +309,7 @@
         partNo:'4104097105M', quantity:'100', unit:'PCE',
         vendor:'676894', dateCode:'260309', tradingCode:'06',
         po:'T3FY261023', inventoryNo:'QQT20260251',
-        traceId:'20260309000059', workOrder:'W3622502555', line:'F05',
+        traceId:'20260309000059', workOrder:'W3622502555', subWorkOrder:'W3622502555-01', line:'F05',
         lotNo:'LOT_01KRWD7FAG', uniqueId:'UQ-01KRWD7FAG', productionArea:'fan_1',
         createdAt: new Date().toISOString(),
         printedAt: new Date().toISOString(),
@@ -678,15 +678,81 @@
         if (vEl) vEl.value = val
     }
 
+    // ── Label Data: ลำดับแถวใน #dsFieldList = ลำดับ labelFields ที่เซฟ = ลำดับบรรทัดบน label จริง (buildLabelTextFields/buildZpl
+    // เรียงตาม array) — ตัวที่ติ๊กอยู่บนสุด (ลากสลับบรรทัดได้) ตัวที่ไม่ติ๊กอยู่ล่างตามลำดับเดิมของ ALL_FIELD_KEYS ──
+    function dsSortFields(fields) {
+        const shown  = fields.filter(f => f.show)   // คงลำดับปัจจุบัน — ตัวที่เพิ่งติ๊กอยู่ใต้กลุ่มนี้อยู่แล้ว เลยไปต่อท้ายเป็นบรรทัดสุดท้าย
+        const hidden = fields.filter(f => !f.show).sort((a, b) => ALL_FIELD_KEYS.indexOf(a.key) - ALL_FIELD_KEYS.indexOf(b.key))
+        return [...shown, ...hidden]
+    }
+
     function populateDsFieldList(savedFields, allChecked) {
+        // layout ที่เซฟไว้: เรียงตาม savedFields ก่อน (ลำดับบรรทัดเดิม) แล้วต่อด้วย key ที่ยังไม่เคยมีใน layout นั้น
+        const valid   = (savedFields || []).filter(f => ALL_FIELD_KEYS.includes(f.key))
+        const ordered = [...valid.map(f => f.key), ...ALL_FIELD_KEYS.filter(k => !valid.some(f => f.key === k))]
+        dsRenderFieldList(dsSortFields(ordered.map(k => {
+            const sf = valid.find(f => f.key === k)
+            return { key: k, label: sf?.label || FIELD_LABELS[k], show: allChecked ? true : Boolean(sf?.show) }
+        })))
+    }
+
+    function dsOnFieldToggle() {
+        dsRenderFieldList(dsSortFields(getDsFields()))
+        dsPreviewDebounce()
+    }
+
+    // ลากที่ไอคอน grip เพื่อสลับบรรทัด — ใช้ pointer events (ไม่ใช่ HTML5 drag) ให้ลากด้วยนิ้วบนจอสัมผัสได้ด้วย
+    // ย้าย DOM node ตรงๆ ระหว่างลาก (getDsFields อ่านลำดับจาก DOM อยู่แล้ว) ลากได้เฉพาะในกลุ่มที่ติ๊กไว้เท่านั้น
+    function dsDragStart(e, handle) {
+        if (document.getElementById('designEdit').classList.contains('ds-readonly')) return
+        e.preventDefault()
+        const list   = document.getElementById('dsFieldList')
+        const scroll = document.getElementById('dsr-label')
+        const row    = handle.closest('[data-key]')
+        row.style.background = 'var(--blue-lt)'
+        row.style.boxShadow  = '0 2px 10px rgba(0,0,0,.12)'
+        // ฟัง event ที่ document ไม่ใช่ที่ handle — การ insertBefore ย้าย row ใน DOM ทำให้ pointer capture บน handle หลุด
+        // แล้ว pointerup ไม่มาที่ handle (end() ไม่ถูกเรียก → preview ไม่อัปเดต แถวค้างสีฟ้า)
+
+        const move = ev => {
+            // เลื่อน list เองตอนลากเข้าใกล้ขอบบน/ล่าง (list สูงเกิน max-height แล้วมี scroll)
+            const sb = scroll.getBoundingClientRect()
+            if (ev.clientY < sb.top + 30) scroll.scrollTop -= 10
+            else if (ev.clientY > sb.bottom - 30) scroll.scrollTop += 10
+
+            const others = [...list.querySelectorAll('.ds-shown')].filter(r => r !== row)
+            const before = others.find(r => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2 })
+            if (before) { if (row.nextElementSibling !== before) list.insertBefore(row, before) }
+            else if (others.length) others[others.length - 1].after(row)
+        }
+        const end = () => {
+            document.removeEventListener('pointermove', move)
+            document.removeEventListener('pointerup', end)
+            document.removeEventListener('pointercancel', end)
+            row.style.background = ''
+            row.style.boxShadow  = ''
+            dsPreviewDebounce()
+        }
+        document.addEventListener('pointermove', move)
+        document.addEventListener('pointerup', end)
+        document.addEventListener('pointercancel', end)
+    }
+
+    function dsRenderFieldList(fields) {
         const container = document.getElementById('dsFieldList')
-        container.innerHTML = ALL_FIELD_KEYS.map(k => {
-            const sf      = savedFields ? savedFields.find(f => f.key === k) : null
-            const label   = (sf && sf.label) ? sf.label : FIELD_LABELS[k]
-            const checked = allChecked ? true : (sf ? Boolean(sf.show) : false)
-            return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)">
+        container.innerHTML = fields.map(f => {
+            const k       = f.key
+            const label   = f.label
+            const checked = f.show
+            // แถวที่ไม่ติ๊กไม่มี grip (ไม่ได้พิมพ์ ไม่ต้องจัดลำดับ) — เว้นช่องว่างความกว้างเท่ากันไว้ให้ checkbox ตรงแนวกัน
+            const grip = checked
+                ? `<span class="ds-drag-handle" title="ลากเพื่อเปลี่ยนลำดับบรรทัด" onpointerdown="dsDragStart(event, this)"
+                        style="width:16px;flex-shrink:0;display:flex;justify-content:center;color:var(--t3);cursor:grab;touch-action:none"><i class="bi bi-grip-vertical"></i></span>`
+                : `<span style="width:16px;flex-shrink:0"></span>`
+            return `<div data-key="${k}" class="${checked ? 'ds-shown' : ''}" style="display:flex;align-items:center;gap:8px;padding:6px 4px 6px 0;border-bottom:1px solid var(--border);border-radius:6px;background:var(--card,#fff)">
+                ${grip}
                 <input type="checkbox" class="ds-field-cb" id="dfcb_${cid(k)}"
-                    ${checked ? 'checked' : ''} onchange="dsPreviewDebounce()"
+                    ${checked ? 'checked' : ''} onchange="dsOnFieldToggle()"
                     style="width:16px;height:16px;flex-shrink:0;accent-color:var(--blue)">
                 <input type="text" id="dflabel_${cid(k)}" value="${escHtml(label)}"
                     title="คลิกเพื่อแก้ไขชื่อที่แสดงบน label"
@@ -730,8 +796,10 @@
         }))
     }
 
+    // อ่านตามลำดับแถวใน DOM (ไม่ใช่ ALL_FIELD_KEYS) — ลำดับนี้คือลำดับบรรทัดที่เซฟ/พิมพ์จริง
     function getDsFields() {
-        return ALL_FIELD_KEYS.map(k => ({
+        const keys = [...document.querySelectorAll('#dsFieldList > [data-key]')].map(el => el.dataset.key)
+        return (keys.length ? keys : ALL_FIELD_KEYS).map(k => ({
             key:   k,
             label: document.getElementById(`dflabel_${cid(k)}`)?.value ?? FIELD_LABELS[k],
             show:  document.getElementById(`dfcb_${cid(k)}`)?.checked ?? false,

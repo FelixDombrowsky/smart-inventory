@@ -16,35 +16,12 @@ let myLocations = []
 let myPrinterLocationIds = new Set()
 
 
-// โหลดทุก location มาเก็บไว้ใน Map
+// โหลดทุก location มาเก็บไว้ใน Map — ข้อมูลมาจาก getLocationMaster() (api.js) ที่ cache ไว้ใช้ร่วมกันทุกหน้า ไม่ได้ยิง API ทุกครั้ง
 async function loadLocation() {
-  const PAGE_SIZE = 500
   try {
-      // 1) หน้าแรก — เอาทั้ง data และ total เพื่อคำนวณจำนวนหน้า
-      const first = await api(`/location?page=1&pageSize=${PAGE_SIZE}`, 'GET')
-      let arr     = Array.isArray(first) ? first : (first?.data || [])
-      const total = first?.total ?? arr.length
-      const pages = Math.ceil(total / PAGE_SIZE)   // ceil ไม่ใช่ round — กันตกหน้าสุดท้าย
-
-      // 2) หน้า 2..pages ยิงพร้อมกันทีเดียว (เร็วกว่า await ทีละหน้า)
-      if (pages > 1) {
-          const rest = await Promise.all(
-              Array.from({ length: pages - 1 }, (_, i) =>
-                  api(`/location?page=${i + 2}&pageSize=${PAGE_SIZE}`, 'GET')
-              )
-          )
-          rest.forEach(r => {
-              const part = Array.isArray(r) ? r : (r?.data || [])
-              arr = arr.concat(part)
-          })
-      }
-
+      const arr = await getLocationMaster()
       locations = arr
-      console.log("Location Arrs : ", locations)
-
-
       arr.forEach(loc => _locNameMap.set(loc.locationCode, loc))
-      console.log("_locNameMap : ", _locNameMap)
       arr.forEach(loc => _locIdMap.set(loc.id, loc))
       ActiveLocation = new Set(arr.filter(loc => loc.isActive !== false).map(loc => loc.id))
   } catch (err) {
@@ -52,58 +29,64 @@ async function loadLocation() {
   }
 }
 
-// โหลด location ที่ user ใช้ได้
+// โหลด location ที่ user ใช้ได้ — ผลลัพธ์ (myLocations + myPrinterLocationIds) cache ใน localStorage ผ่าน _localCached() (api.js)
+// คำนวณจริงแค่ครั้งแรกหลัง login เท่านั้น หน้าถัดๆ ไปอ่านจาก cache — แก้สิทธิ์แล้ว user ต้อง logout/login ใหม่ถึงจะเห็น
 async function loadPerLocation() {
     try {
-        // Get User employeeId
-        let userInfo = JSON.parse(localStorage.getItem('user'))
-        console.log("User Info : ", userInfo)
-        
-        // เอาไปเช็คว่า User Register App นี้หรือยัง
-
-        const users = await api(`/users`,'GET')
-        console.log("Users : ", users)
-        //let allUsers =  usersisArray(users)? users : []
-        const user = users.find(user => user.employeeId === userInfo.employeeCode)
-        console.log("User : ", user)
-        // if (!user) return 
-
-        const myLocation = await api(`/users/${user.id}/location-permissions`, 'GET')
-        console.log("My Location : ", myLocation)
-
-        // ActiveLocation/_locIdMap เติมตอน loadLocation() — ต้องมีก่อนใช้ _locIdMap หา Parent ตัวเองด้านล่าง (กรณี includeChildren = false)
-        if (!locations.length) await loadLocation()
-
-        let locationItemsToMerge = [];
-
-        // includeChildren = true  -> เอาแค่ลูก (ไม่เอา Parent) จาก /location/{id}/children
-        // includeChildren = false -> เอาแค่ Parent (location ที่ถูกเลือกไว้ตัวเดียว) จาก _locIdMap ที่โหลดไว้แล้ว ไม่ต้องยิง API ซ้ำ
-        for (let i = 0; i < myLocation.length; i++){
-            if (!myLocation[i].canRead) continue
-            let locId = myLocation[i].locationId
-
-            if (myLocation[i].includeChildren) {
-                const children = await api(`/location/${locId}/children`, 'GET')
-                console.log("Loc Children : ", children)
-                if (Array.isArray(children)) locationItemsToMerge.push(children)
-            } else {
-                const parent = _locIdMap.get(locId)
-                if (parent) locationItemsToMerge.push(parent)
-            }
-        }
-
-        const totalArr = mergeUniqueById(...locationItemsToMerge)
-        //console.log("All Location after Merge : ", totalArr)
-
-        myLocations = totalArr.filter(loc => ActiveLocation.has(loc.id));
-        console.log("My Locations : ", myLocations)
-
-        myPrinterLocationIds = _buildPrinterLocationIds(myLocation, totalArr)
-        console.log("My Printer Location Ids : ", myPrinterLocationIds)
-        // return totalArr
-
+        const access = await _localCached(_locPermKey(), _fetchMyLocationAccess)
+        myLocations = access.myLocations.slice()
+        myPrinterLocationIds = new Set(access.printerLocationIds)
     } catch(err) {
         console.error('loadPerLocation:', err)
+    }
+}
+
+// แยก key ตาม user เผื่อเปลี่ยนคนโดยไม่ได้ผ่าน logout
+function _locPermKey() {
+    let emp = ''
+    try { emp = JSON.parse(localStorage.getItem('user'))?.employeeCode ?? '' } catch (_) {}
+    return 'sf_loc_perm:' + CONFIG.INVENTORY_API + ':' + emp
+}
+
+// คำนวณสิทธิ์ location จริงจาก API — throw ทุกกรณีที่ข้อมูลไม่ครบ เพื่อไม่ให้ผลที่ผิด (เช่นว่างเปล่า) ถูก cache ค้างไว้จนกว่าจะ login ใหม่
+async function _fetchMyLocationAccess() {
+    // Get User employeeId
+    let userInfo = JSON.parse(localStorage.getItem('user'))
+
+    // เอาไปเช็คว่า User Register App นี้หรือยัง
+
+    const users = await api(`/users`,'GET')
+    const user = users.find(user => user.employeeId === userInfo.employeeCode)
+    if (!user) throw new Error(`user ${userInfo?.employeeCode} not found in /users`)
+
+    const myLocation = await api(`/users/${user.id}/location-permissions`, 'GET')
+
+    // ActiveLocation/_locIdMap เติมตอน loadLocation() — ต้องมีก่อนใช้ _locIdMap หา Parent ตัวเองด้านล่าง (กรณี includeChildren = false)
+    if (!locations.length) await loadLocation()
+    if (!locations.length) throw new Error('location master not loaded')
+
+    let locationItemsToMerge = [];
+
+    // includeChildren = true  -> เอาแค่ลูก (ไม่เอา Parent) จาก /location/{id}/children
+    // includeChildren = false -> เอาแค่ Parent (location ที่ถูกเลือกไว้ตัวเดียว) จาก _locIdMap ที่โหลดไว้แล้ว ไม่ต้องยิง API ซ้ำ
+    for (let i = 0; i < myLocation.length; i++){
+        if (!myLocation[i].canRead) continue
+        let locId = myLocation[i].locationId
+
+        if (myLocation[i].includeChildren) {
+            const children = await api(`/location/${locId}/children`, 'GET')
+            if (Array.isArray(children)) locationItemsToMerge.push(children)
+        } else {
+            const parent = _locIdMap.get(locId)
+            if (parent) locationItemsToMerge.push(parent)
+        }
+    }
+
+    const totalArr = mergeUniqueById(...locationItemsToMerge)
+
+    return {
+        myLocations:        totalArr.filter(loc => ActiveLocation.has(loc.id)).map(_slimLocation),
+        printerLocationIds: [..._buildPrinterLocationIds(myLocation, totalArr)],   // Set → array เพื่อเก็บเป็น JSON ได้
     }
 }
 

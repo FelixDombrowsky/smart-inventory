@@ -31,7 +31,7 @@ const LOC_TYPE_META_BI = {
     spare:       { icon: 'bi-archive',             color: '#d97706' },
     production:  { icon: 'bi-gear-wide-connected', color: '#7c3aed' },
     preassembly: { icon: 'bi-puzzle',              color: '#7c3aed' },
-    smt:         { icon: 'bi-cpu',                 color: '#7c3aed' },
+    smt:         { icon: 'bi-cpu',                 color: '#0d9488' },   // เขียวอมฟ้า — สีเดียวกับ item type PWBA (itemTypeMeta.js)
     busrun:      { icon: 'bi-bus-front',           color: '#7c3aed' },
     ptm:         { icon: 'bi-tools',                color: '#7c3aed' },
     label:       { icon: 'bi-tag',                  color: '#7c3aed' },
@@ -61,7 +61,7 @@ const LOC_TYPE_META = {
     production:  { color: '#7c3aed', svg: `<rect x="6" y="3" width="12" height="10" rx="1"/><line x1="6" y1="7" x2="18" y2="7"/><rect x="2" y="15" width="20" height="6" rx="3"/><circle cx="8" cy="18" r="0.8"/><circle cx="12" cy="18" r="0.8"/><circle cx="16" cy="18" r="0.8"/>` },
     //preassembly: { color: '#7c3aed', svg: `<rect x="3" y="3" width="10" height="10" rx="1"/><rect x="11" y="11" width="10" height="10" rx="1"/>` },
     preassembly: { color: '#7c3aed', svg: `<circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>` },
-    smt:         { color: '#7c3aed', svg: `<rect x="7" y="7" width="10" height="10" rx="1"/><line x1="9" y1="2" x2="9" y2="7"/><line x1="15" y1="2" x2="15" y2="7"/><line x1="9" y1="17" x2="9" y2="22"/><line x1="15" y1="17" x2="15" y2="22"/><line x1="2" y1="9" x2="7" y2="9"/><line x1="2" y1="15" x2="7" y2="15"/><line x1="17" y1="9" x2="22" y2="9"/><line x1="17" y1="15" x2="22" y2="15"/>` },
+    smt:         { color: '#0d9488', svg: `<rect x="7" y="7" width="10" height="10" rx="1"/><line x1="9" y1="2" x2="9" y2="7"/><line x1="15" y1="2" x2="15" y2="7"/><line x1="9" y1="17" x2="9" y2="22"/><line x1="15" y1="17" x2="15" y2="22"/><line x1="2" y1="9" x2="7" y2="9"/><line x1="2" y1="15" x2="7" y2="15"/><line x1="17" y1="9" x2="22" y2="9"/><line x1="17" y1="15" x2="22" y2="15"/>` },
     busrun:      { color: '#1a6fff', svg: `<path d="M2 4h13a2 2 0 012 2v7H2z"/><path d="M17 9h2l3 3v3h-5z"/><line x1="2" y1="15" x2="22" y2="15"/><circle cx="7" cy="17" r="2.2"/><circle cx="18" cy="17" r="2.2"/>` },
     //busrun:      { color: '#7c3aed', svg: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 8 16 12 12 16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>` },
     ptm:         { color: '#7c3aed', svg: `<path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>` },

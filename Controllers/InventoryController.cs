@@ -46,6 +46,12 @@ public class InventoryController : Controller
         return View();
     }
 
+    // ค้นหา Work Order ที่ Part No. รับเข้าได้ (GET /workorder/workorders/recommend/{partNo})
+    public IActionResult Search()
+    {
+        return View();
+    }
+
     public IActionResult Reserve()
     {
         return View();

@@ -430,6 +430,18 @@
 .wod-section       { border-top:1px solid var(--border); padding:20px 24px; }
 .wod-section-title { font-size:12px; font-weight:700; color:var(--navy); display:flex; align-items:center; gap:7px; margin-bottom:16px; }
 
+/* ── W/O Detail: Child (ซ้าย) / Parent (ขวา) อยู่บรรทัดเดียวกัน ── */
+.wod-rel-row { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--border); }
+.wod-rel-row > .wod-section { border-top:none; }
+.wod-rel-row > .wod-section + .wod-section { border-left:1px solid var(--border); }
+@@media (max-width:700px) {
+    .wod-rel-row { grid-template-columns:1fr; }
+    .wod-rel-row > .wod-section + .wod-section { border-left:none; border-top:1px solid var(--border); }
+}
+.wod-rel-list { display:flex; flex-wrap:wrap; gap:8px; }
+.wod-rel-card { display:flex; flex-direction:column; gap:2px; min-width:160px; padding:8px 12px; border:1px solid var(--border); border-radius:9px; text-decoration:none; color:inherit; transition:.15s; }
+.wod-rel-card:hover { border-color:var(--blue); }
+
 /* ── Timeline stepper (Schedule → Create → Start → Close → Target) ── */
 .tl-wrap  { display:flex; align-items:flex-start; overflow-x:auto; padding:4px 2px 8px; }
 .tl-step  { display:flex; flex-direction:column; align-items:center; width:118px; flex-shrink:0; position:relative; }
@@ -1241,7 +1253,7 @@
     let _locNameMap = new Map()
     async function _ensureLocNameMap() {
         try {
-            const arr = await apiGetAllPages('/location')   // วนดึงครบทุกหน้า (api.js) — เดิมแค่ 500 แถวแรก
+            const arr = await getLocationMaster()   // cache ร่วมกันทุกหน้า (api.js)
             arr.forEach(loc => _locNameMap.set(loc.locationCode, loc))
         } catch (_) {}
     }
@@ -2145,6 +2157,17 @@
         return `<span style="font-weight:700;color:var(--amber)">${count}</span>`
     }
 
+    // การ์ด W/O ที่เกี่ยวข้อง (child/parent) — รับได้ทั้ง object { moNumber, modelName } หรือ string (moNumber อย่างเดียว)
+    function _woDetailRelCards(list, emptyText) {
+        const items = (list || []).filter(Boolean).map(w => typeof w === 'string' ? { moNumber: w } : w)
+        if (!items.length) return `<div style="font-size:13px;color:var(--t3)">${emptyText}</div>`
+        return `<div class="wod-rel-list">${items.map(w => `
+            <a href="Inventory/WorkOrderLots?mo=${encodeURIComponent(w.moNumber)}" class="wod-rel-card">
+                <div class="wod-val mono">${escHtml(w.moNumber || '—')}</div>
+                ${w.modelName ? `<div class="wod-lbl">${escHtml(w.modelName)}</div>` : ''}
+            </a>`).join('')}</div>`
+    }
+
     // Lots มาจาก _allFlatLots (โหลดคนละ endpoint โดย loadLots()) ไม่ใช่ field จาก /detail — ตอน render ครั้งแรกอาจยังโหลดไม่เสร็จ
     // loadLots() จะ patch #wodLotsVal เองอีกทีตอนโหลดเสร็จ (ดูท้าย loadLots()) เพื่อแก้ตัวเลขให้ถูกต้องโดยไม่ต้อง re-render ทั้ง grid
     async function renderWoDetailTab(detail) {
@@ -2161,8 +2184,23 @@
                 <div class="wod-item"><div class="wod-lbl">${wolDict().factoryLabel}</div><div class="wod-val">${detail.factory || '—'}</div></div>
                 <div class="wod-item"><div class="wod-lbl">${wolDict().productionPlantLabel}</div><div class="wod-val">${detail.productionPlant || '—'}</div></div>
                 <div class="wod-item"><div class="wod-lbl">${wolDict().sapPlantLabel}</div><div class="wod-val">${detail.sapPlant || '—'}</div></div>
-                <div class="wod-item"><div class="wod-lbl">${wolDict().parentWorkOrderLabel}</div><div class="wod-val mono">${detail.parentWorkOrder || '—'}</div></div>
                 <div class="wod-item"><div class="wod-lbl">${wolDict().routeCodeLabel}</div><div class="wod-val">${detail.routeCode || '—'}</div></div>
+            </div>
+
+            <!-- Child (ซ้าย): detail.childrenWorkOrders [{ id, modelName, moNumber }] / Parent (ขวา): detail.parentWorkOrder — คลิกการ์ดเพื่อเปิดหน้า lots ของ W/O นั้น -->
+            <div class="wod-rel-row">
+                <div class="wod-section">
+                    <div class="wod-section-title">
+                        <i class="bi bi-diagram-3" style="color:var(--blue)"></i>${wolDict().childrenWorkOrdersTitle} (${(detail.childrenWorkOrders || []).length})
+                    </div>
+                    ${_woDetailRelCards(detail.childrenWorkOrders, wolDict().noChildrenWorkOrders)}
+                </div>
+                <div class="wod-section">
+                    <div class="wod-section-title">
+                        <i class="bi bi-diagram-3" style="color:var(--blue)"></i>${wolDict().parentWorkOrderLabel}
+                    </div>
+                    ${_woDetailRelCards([detail.parentWorkOrder], '—')}
+                </div>
             </div>
 
             <!-- Timeline: Schedule → Create → Start → Close → Target (updateDate เป็น metadata แยกไว้ข้างล่าง ไม่ใช่ lifecycle milestone) -->

@@ -718,14 +718,7 @@ function refreshAll() {
 function ensureMeta() {}   // เลิกใช้ — Line / เวลาใน location มากับ /inventory/lots ตอนคลิก location อยู่แล้ว
 
 async function fetchLocations() {
-    const first = await api('/location?page=1&pageSize=500', 'GET')
-    let arr = Array.isArray(first) ? first : (first?.data || [])
-    const pages = Math.ceil((first?.total ?? arr.length) / 500)
-    for (let p = 2; p <= pages; p++) {
-        const r = await api(`/location?page=${p}&pageSize=500`, 'GET')
-        arr = arr.concat(Array.isArray(r) ? r : (r?.data || []))
-    }
-    return arr
+    return getLocationMaster()   // cache ร่วมกันทุกหน้า (api.js) — refresh ผังไม่ต้องดึง master ใหม่ทุกรอบ
 }
 
 function lotMatches(l) {

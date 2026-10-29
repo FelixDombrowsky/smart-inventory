@@ -16,17 +16,6 @@
 }
 .count-badge { font-size:12px; background:var(--blue-lt); color:var(--blue); padding:3px 10px; border-radius:999px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
 
-/* ── STATUS SEGMENT (แทน dropdown สถานะ — select เดิมซ่อนไว้เป็นที่เก็บค่า) ── */
-.wo-seg { display:inline-flex; gap:2px; padding:3px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border); flex-wrap:wrap; }
-.wo-seg button {
-    display:inline-flex; align-items:center; gap:7px; padding:6px 13px; border:none; border-radius:9px;
-    background:transparent; color:var(--t2); font-size:12.5px; font-weight:600; font-family:inherit; cursor:pointer;
-    transition:background .15s, color .15s, box-shadow .15s;
-}
-.wo-seg button:hover { color:var(--navy); }
-.wo-seg button.on { background:var(--card); color:var(--navy); box-shadow:0 1px 3px rgba(10,20,40,.12); }
-.wo-seg .dot { width:7px; height:7px; border-radius:50%; background:currentColor; }
-
 /* ── FILTER BAR ── */
 .filter-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .wo-search { position:relative; }
@@ -46,6 +35,7 @@
     display:inline-flex; align-items:center; gap:6px; transition:.15s;
 }
 .btn-reset:hover { color:var(--red); background:var(--red-lt); }
+.btn-reset[hidden] { display:none; }
 
 /* filter จาก Transaction (ช่วงวันที่ + ประเภท) — วางต่อกันเหมือน filter ปกติ (คำอธิบายอยู่ใน title ของกลุ่ม) */
 .tx-filter-group { display:flex; align-items:center; gap:8px; }
@@ -179,20 +169,16 @@ tr:hover .wo-num { color:var(--blue); }
                 <span data-i18n="pageTitle">Work Orders</span>
                 <span class="count-badge" title="Total WOs" data-i18n-title="totalWOs"><span id="woTotal">—</span></span>
             </div>
-            <!-- สถานะ: ปุ่มแบ่งช่อง (สร้างใน loadWoStatus) — เก็บค่าจริงใน #filterStatus ที่ซ่อนอยู่ -->
-            <div class="wo-seg" id="woStatusSeg"></div>
-            <select id="filterStatus" hidden onchange="searchWO()">
-                <option value="" data-i18n="allStatus">All Status</option>
-            </select>
         </div>
         <div class="filter-bar">
             <div class="wo-search">
                 <i class="bi bi-search"></i>
-                <input id="filterSearch" class="filter-input" placeholder="MO / Model / Line" data-i18n-placeholder="searchPlaceholder"
+                <input id="filterSearch" class="filter-input" autocomplete="off" placeholder="MO / Model / Line" data-i18n-placeholder="searchPlaceholder"
                        style="width:210px" oninput="woDebouncedSearch()">
             </div>
-            <input id="filterProductionPlant" class="filter-input" placeholder="Production Plant" data-i18n-placeholder="productionPlantPlaceholder"
-                   style="width:160px" oninput="woDebouncedSearch()">
+            <select id="filterStatus" class="filter-select" onchange="searchWO()">
+                <option value="" data-i18n="allStatus">All Status</option>
+            </select>
             <select id="filterType" class="filter-select" onchange="searchWO()">
                 <option value="" data-i18n="allTypes">All Types</option>
             </select>
@@ -208,7 +194,9 @@ tr:hover .wo-num { color:var(--blue); }
                     <option value="">All Types</option>
                 </select>
             </div>
-            <button type="button" class="btn-reset" onclick="woResetFilters()"><i class="bi bi-x-circle"></i><span data-i18n="resetFilters">Clear</span></button>
+            <input id="filterProductionPlant" class="filter-input" placeholder="Production Plant" data-i18n-placeholder="productionPlantPlaceholder"
+                   style="width:160px" oninput="woDebouncedSearch()">
+            <button type="button" class="btn-reset" id="btnWoReset" hidden onclick="woResetFilters()"><i class="bi bi-x-circle"></i><span data-i18n="resetFilters">Clear</span></button>
         </div>
     </div>
 
@@ -458,37 +446,30 @@ tr:hover .wo-num { color:var(--blue); }
             const sel = document.getElementById('filterStatus')
             sel.innerHTML = `<option value="" data-i18n="allStatus">${woDict().allStatus}</option>` +
                 _woStatus.map(t => `<option value="${t.id}">${t.name}</option>`).join('')
-            sel.value = '1'   // default โหลดหน้าแรก โชว์เฉพาะ Active (Status=1)
-            renderWoStatusSeg()
+            sel.value = woDefaultStatus()   // default โหลดหน้าแรก โชว์ทุกสถานะ (All Status)
         } catch (_) {}
     }
 
-    // ปุ่มแบ่งช่องสถานะ (All / Active / Inactive / Closed …) — ค่าจริงอยู่ที่ #filterStatus (ซ่อน) เหมือนเดิม
+    // class สีของ badge สถานะในตาราง
     function _woStatusCls(name) {
         const n = (name || '').toLowerCase()
         return n === 'active' ? 'status-active' : n === 'inactive' ? 'status-inactive' : n === 'closed' ? 'status-closed' : 'status-other'
     }
-    function renderWoStatusSeg() {
-        const cur = document.getElementById('filterStatus').value
-        const color = { 'status-active': 'var(--green)', 'status-inactive': 'var(--amber)', 'status-closed': 'var(--t3)', 'status-other': 'var(--blue)' }
-        document.getElementById('woStatusSeg').innerHTML =
-            `<button type="button" class="${cur === '' ? 'on' : ''}" onclick="woPickStatus('')">${woDict().allStatus}</button>` +
-            _woStatus.map(t => `<button type="button" class="${String(t.id) === cur ? 'on' : ''}" onclick="woPickStatus('${t.id}')">
-                <span class="dot" style="color:${color[_woStatusCls(t.name)]}"></span>${t.name}</button>`).join('')
-    }
-    function woPickStatus(val) {
-        document.getElementById('filterStatus').value = val
-        renderWoStatusSeg()
-        searchWO()
-    }
 
-    // ล้าง filter ทั้งหมด (สถานะกลับเป็น Active ตามค่าเริ่มต้นของหน้า) — reset() ของ date picker จะยิง searchWO ให้เอง
+    // ล้าง filter ทั้งหมด (สถานะกลับเป็น All Status ตามค่าเริ่มต้นของหน้า) — reset() ของ date picker จะยิง searchWO ให้เอง
+    const woDefaultStatus = () => ''
     function woResetFilters() {
         ;['filterSearch', 'filterProductionPlant'].forEach(id => document.getElementById(id).value = '')
         ;['filterType', 'filterBomSynced', 'filterTxType'].forEach(id => document.getElementById(id).value = '')
-        document.getElementById('filterStatus').value = _woStatus.some(t => String(t.id) === '1') ? '1' : ''
-        renderWoStatusSeg()
+        document.getElementById('filterStatus').value = woDefaultStatus()
         woTxDateRange.reset()
+    }
+    // ปุ่ม Clear โผล่เฉพาะตอนมี filter ต่างจากค่าเริ่มต้น
+    function woUpdateResetBtn() {
+        const v = id => document.getElementById(id).value.trim()
+        const dirty = v('filterSearch') || v('filterProductionPlant') || v('filterType') || v('filterBomSynced') || v('filterTxType')
+            || v('filterStatus') !== woDefaultStatus() || woTxDateRange.getFrom() || woTxDateRange.getTo()
+        document.getElementById('btnWoReset').hidden = !dirty
     }
 
     async function loadWorkOrders() {
@@ -510,7 +491,7 @@ tr:hover .wo-num { color:var(--blue); }
         const txEndDate   = woTxDateRange.getTo()
         const txType      = document.getElementById('filterTxType').value
         const txFilterActive = !!(txStartDate || txEndDate || txType)
-        woSaveState()
+        woUpdateResetBtn()
 
         try {
             let rows, total, cp
@@ -735,6 +716,7 @@ tr:hover .wo-num { color:var(--blue); }
     let _woSearchTimer = null
     function woDebouncedSearch() {
         clearTimeout(_woSearchTimer)
+        woUpdateResetBtn()
         _woSearchTimer = setTimeout(searchWO, 400)
     }
     function changePageSize() { page = 1; loadWorkOrders() }
@@ -745,7 +727,6 @@ tr:hover .wo-num { color:var(--blue); }
     // แปลภาษาหน้านี้ทั้งหมด — เรียกตอน init และทุกครั้งที่กดสลับภาษา (ผูกผ่าน window.onLangChange ที่ _Layout.cshtml เรียกให้)
     function applyWorkOrdersLang() {
         applyDataI18n(woDict())
-        renderWoStatusSeg()
         document.querySelectorAll('#pageSize option').forEach(opt => {
             opt.textContent = `${opt.value} ${woDict().rows}`
         })
@@ -754,50 +735,16 @@ tr:hover .wo-num { color:var(--blue); }
     window.onLangChange = applyWorkOrdersLang
 
     //loadWoTypes().then(() => loadWorkOrders())
-    // ── จำ filter / หน้า / sort / page size ไว้ใน sessionStorage — ออกไปหน้า WorkOrderLots แล้วกลับมา (Back หรือเมนู) ได้ตารางเดิม ──
-    const WO_STATE_KEY = 'sf_wo_state'
+    // ── ไม่จำ filter เดิม — เข้าหน้านี้ทุกครั้ง (เมนู / Back) เริ่มใหม่ด้วยค่า default และโหลดข้อมูลใหม่เสมอ ──
     let _woLastMo = '', _woScrolledToLast = false
-    function woSaveState() {
-        const st = {
-            search: document.getElementById('filterSearch').value,
-            plant:  document.getElementById('filterProductionPlant').value,
-            status: document.getElementById('filterStatus').value,
-            type:   document.getElementById('filterType').value,
-            bom:    document.getElementById('filterBomSynced').value,
-            txType: document.getElementById('filterTxType').value,
-            txFrom: woTxDateRange.getFrom(), txTo: woTxDateRange.getTo(),
-            txFromTime: woTxDateRange.getFromTime(), txToTime: woTxDateRange.getToTime(),
-            page, pageSize: document.getElementById('pageSize').value, sortBy, sortDir, lastMo: _woLastMo,
-        }
-        try { sessionStorage.setItem(WO_STATE_KEY, JSON.stringify(st)) } catch (_) {}
-    }
-    function woRestoreState() {
-        let st = null
-        try { st = JSON.parse(sessionStorage.getItem(WO_STATE_KEY) || 'null') } catch (_) {}
-        if (!st) return
-        const setVal = (id, v) => {
-            const el = document.getElementById(id)
-            if (v == null) return
-            // select: ใช้ค่าเดิมเฉพาะเมื่อยังมี option นั้นอยู่ (กันค่าที่ถูกลบออกจากระบบไปแล้ว)
-            if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === String(v))) return
-            el.value = v
-        }
-        setVal('filterSearch', st.search); setVal('filterProductionPlant', st.plant)
-        setVal('filterStatus', st.status); setVal('filterType', st.type)
-        setVal('filterBomSynced', st.bom); setVal('filterTxType', st.txType)
-        setVal('pageSize', st.pageSize)
-        if (st.txFrom) woTxDateRange.setRange(st.txFrom, st.txTo, st.txFromTime, st.txToTime)
-        if (st.page > 0) page = st.page
-        if (st.sortBy) { sortBy = st.sortBy; sortDir = st.sortDir === 'asc' ? 'asc' : 'desc' }
-        _woLastMo = st.lastMo || ''
-    }
+    try { sessionStorage.removeItem('sf_wo_state') } catch (_) {}   // ล้างค่าที่เวอร์ชันก่อนเคยเก็บไว้
     function woOpenLots(mo) {
-        _woLastMo = mo
-        woSaveState()
         location.href = 'Inventory/WorkOrderLots?mo=' + encodeURIComponent(mo)
     }
+    // กด Back แล้ว browser คืนหน้าจาก bfcache (ค่า filter/ตารางเก่าค้าง) → reload ใหม่
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload() })
 
-    Promise.allSettled([loadWoTypes(),loadWoStatus(),loadTxTypesForFilter()]).then(() => { woRestoreState(); applyWorkOrdersLang() })
+    Promise.allSettled([loadWoTypes(),loadWoStatus(),loadTxTypesForFilter()]).then(() => applyWorkOrdersLang())
 
 </script>
 }

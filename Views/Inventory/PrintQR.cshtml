@@ -30,7 +30,6 @@ function switchTab(name, el) {
     if (typeof stopScan === 'function') stopScan()
     if (typeof rpCloseHwScan === 'function') rpCloseHwScan()
     if (name === 'history' && typeof loadHistory === 'function') { loadHistory(1) }
-    if (name === 'pallet' && typeof loadPallets === 'function') { loadPallets(1) }
     if ((name === 'receive' || name === 'reprint' || name === 'assembly') && typeof loadLayoutsIntoSelect === 'function') {
         loadLayoutsIntoSelect()
     }
@@ -54,7 +53,6 @@ function switchTab(name, el) {
     <button class="tab-pill active" data-i18n="tabReceive" onclick="switchTab('receive', this)">Receive</button>
     <button class="tab-pill" id="reprintTabPill" data-i18n="tabReprint" onclick="switchTab('reprint', this)">Re-Print</button>
     <button class="tab-pill" data-i18n="tabHistory" onclick="switchTab('history', this)">Print History</button>
-    <button class="tab-pill" id="palletTabPill" data-i18n="tabPallet" onclick="switchTab('pallet', this)">Pallet</button>
 </div>
 
 <!-- Toast container -->
@@ -176,6 +174,7 @@ function switchTab(name, el) {
 
 <partial name="PrintQR/_History" />
 
+<!-- แท็บ Pallet ย้ายไปหน้า Order แล้ว — เหลือแค่โมดัล Pallet (confirm/create/detail) ที่แท็บ Receive ยังเรียกใช้ -->
 <partial name="PrintQR/_Pallet" />
 
 @section Scripts {
@@ -420,9 +419,12 @@ function switchTab(name, el) {
             data._barcode   = rawCode
             data.rawBarCode = scanData.rawData || rawCode
             data._scanKey   = uniqueCheck
+            // SMT (role WMS_SMT_* + formatType DELTA_SMT): ใช้ W/O จากบาร์โค้ดเอง + line/area จาก W/O detail (ดู _Receive.cshtml)
+            if (!(await rcApplySmtScan(data, scanData))) { rpSetCamFooter('⚠️ Unable to add item'); return }
             const ok = await rcAddItem(data)
             if (ok) {
                 rcScannedTrace.add(uniqueCheck)
+                rcSyncTopFromSmt(data)   // item SMT → โชว์ Work Order/Line/Production Area ของมันที่ช่องด้านบน (ไม่ใช่ SMT = ไม่ทำอะไร)
                 // snapshot กล้องตอนสแกนได้ → ผูกไว้กับ item เพื่อลบตามกันได้ (เหมือน Receive.cshtml)
                 const snap = await rpScanner.snapshot()
                 if (snap) {
@@ -857,11 +859,6 @@ function switchTab(name, el) {
             const canReprint = isAdmin || perms.includes('WMS.UI.Print.Reprint')
             const reprintPill = document.getElementById('reprintTabPill')
             if (reprintPill) reprintPill.style.display = canReprint ? '' : 'none'
-
-            // แท็บ Pallet — เห็นเฉพาะ Admin กับคนที่มี permission WMS.UI.Pallet (เปลี่ยนจาก check role WMS_Warehouse_Operator เดิม)
-            const canSeePalletTab = isAdmin || perms.includes('WMS.UI.Pallet')
-            const palletPill = document.getElementById('palletTabPill')
-            if (palletPill) palletPill.style.display = canSeePalletTab ? '' : 'none'
 
             // ปุ่มสลับ Scan Mode (Our/Vendor) ในแท็บ Re-Print — ต้องมี permission นี้ถึงจะเห็น ไม่งั้นซ่อนแล้วใช้ Our เป็น default เสมอ
             const canReadBarcodeVendor = isAdmin || perms.includes('WMS.UI.ReadBarcodeVendor')

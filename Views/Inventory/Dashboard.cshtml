@@ -171,6 +171,8 @@
 .rk-av > i { margin-top: 3px; }   /* ไอคอนคนชิดล่างนิดๆ ให้ดูเป็นรูปโปรไฟล์ */
 .rk-av > img { width: 100%; height: 100%; object-fit: cover; }   /* เผื่อรูปพนักงานจริงในอนาคต */
 .rk-id { font-size: 13px; font-weight: 500; color: var(--navy); font-variant-numeric: tabular-nums; }
+.rk-name { font-size: 13px; font-weight: 600; color: var(--navy); }
+.rk-id.sub { margin-left: 6px; font-size: 11.5px; font-weight: 400; color: var(--t3); }
 .rk-you { margin-left: 6px; font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--blue); color: #fff; }
 .rk-bar { height: 5px; border-radius: 99px; background: var(--hover); overflow: hidden; margin-top: 5px; }
 .rk-bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--blue), var(--sky)); }
@@ -2801,6 +2803,20 @@
     const RANK_SHOWN = 5, RANK_MAX = 10
     let _rankToken = 0, _rankOpen = false, _rankRows = []
     const _rankMe = (() => { try { return String(JSON.parse(localStorage.getItem('user') || '{}').username || '') } catch (_) { return '' } })()
+    // GET /users → [{ employeeId, userName, displayName }] — performedBy = userName (สำรอง employeeId) → ชื่อที่แสดง
+    // โหลดครั้งเดียวต่อหน้า; โหลดไม่ได้ → แสดงแค่ username เหมือนเดิม (ไม่ cache ความล้มเหลว เผื่อรอบถัดไปสำเร็จ)
+    let _rankUserNames = null
+    function _rankLoadUsers() {
+        return _rankUserNames ||= api('/users', 'GET').then(res => {
+            const map = {}
+            ;(Array.isArray(res) ? res : (res?.data ?? [])).forEach(u => {
+                if (!u.displayName) return
+                if (u.employeeId) map[String(u.employeeId)] ??= u.displayName
+                if (u.userName)   map[String(u.userName)]    = u.displayName   // userName มาก่อน employeeId
+            })
+            return map
+        }).catch(err => { console.error('load users:', err); _rankUserNames = null; return {} })
+    }
 
     function _rankFillTypes() {
         const sel = document.getElementById('rankType')
@@ -2821,12 +2837,13 @@
         document.getElementById('rankRangeLbl').textContent = `${_trendDayLabel(cur[0], false)} – ${_trendDayLabel(cur[cur.length - 1], false)}`
         document.getElementById('rankList').innerHTML = `<div class="trend-empty" style="height:160px">Loading…</div>`
         try {
-            const rows = await api(`/transaction/ranking?${qs}`, 'GET')
+            const [rows, names] = await Promise.all([api(`/transaction/ranking?${qs}`, 'GET'), _rankLoadUsers()])
             if (myToken !== _rankToken) return
             const byUser = {}
             ;(Array.isArray(rows) ? rows : []).forEach(r => {
                 if (!r.performedBy) return
-                const u = (byUser[r.performedBy] ||= { id: String(r.performedBy), cnt: 0, qty: 0 })
+                const id = String(r.performedBy)
+                const u = (byUser[id] ||= { id, name: names[id] || '', cnt: 0, qty: 0 })
                 u.cnt += r.transactionCount || 0
                 u.qty += r.totalQuantity || 0
             })
@@ -2854,7 +2871,9 @@
                 <div class="rk-user">
                     <span class="rk-av" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
                     <div style="min-width:0;flex:1">
-                        <span class="rk-id">${esc(u.id)}</span>${me ? `<span class="rk-you">${dict.rankYou}</span>` : ''}
+                        ${u.name
+                            ? `<span class="rk-name" title="${esc(u.name)}">${esc(u.name)}</span><span class="rk-id sub">${esc(u.id)}</span>`
+                            : `<span class="rk-id">${esc(u.id)}</span>`}${me ? `<span class="rk-you">${dict.rankYou}</span>` : ''}
                         <div class="rk-bar"><i style="width:${Math.round(u.cnt / top * 100)}%"></i></div>
                     </div>
                 </div>
@@ -2967,15 +2986,7 @@
     let _dashLocations = []
     async function loadDashLocations() {
         try {
-            const res  = await api('/location?page=1&pageSize=100', 'GET')
-            const total = res.total, pgSize = res.pageSize
-            const round = total / pgSize
-            let arr = res.data || []
-            for (let i = 1; i < round; i++) {
-                const batch = await api(`/location?page=${i + 1}&pageSize=100`, 'GET')
-                arr.push(...(batch.data || []))
-            }
-            _dashLocations = arr
+            _dashLocations = await getLocationMaster()   // cache ร่วมกันทุกหน้า (api.js)
             locPickRenderLabel()   // ชื่อ location ที่ restore มา (ตอนแรกรู้แค่ code)
         } catch (err) {
             console.warn('loadDashLocations:', err)

@@ -17,6 +17,7 @@ const FIELD_LABELS = {
     traceId:         'TRACE ID',
     rawBarCode:      'RAW BARCODE',
     workOrder:       'W/O',
+    subWorkOrder:    'SUB W/O',
     line:            'LINE',
     lotNo:           'LOT NO',
     uniqueId:        'UNIQUE ID',

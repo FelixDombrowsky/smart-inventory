@@ -83,7 +83,15 @@
                 <div class="info-row"><span class="info-label" data-i18n="po">PO</span><span class="info-val muted" id="infoPO">—</span></div>
                 <div class="info-row"><span class="info-label" data-i18n="inventoryNo">Inventory No.</span><span class="info-val muted" id="infoInventoryNo">—</span></div>
                 <div class="info-row"><span class="info-label" data-i18n="traceId">Trace ID</span><span class="info-val mono small" id="infoTraceId">—</span></div>
-                <div class="info-row"><span class="info-label" data-i18n="rawBarcode">Raw Barcode</span><span class="info-val mono small" id="infoRawBarcode">—</span></div>
+                <div class="info-row"><span class="info-label" data-i18n="rawBarcode">Raw Barcode</span>
+                    <span class="info-val mono small flex">
+                        <span id="infoRawBarcode">—</span>
+                        <!-- แปล Raw Barcode ผ่าน /label/parse แล้วโชว์ใน modal (ซ่อนจนกว่าจะมี raw barcode) -->
+                        <button type="button" class="ld-parse-btn" id="btnParseRaw" hidden onclick="openRawParseModal()" title="Parse Raw Barcode" aria-label="Parse Raw Barcode">
+                            <i class="bi bi-upc-scan"></i>
+                        </button>
+                    </span>
+                </div>
             </div>
     </div>
 
@@ -106,6 +114,33 @@
 </div>
 
 <!-- LIGHTBOX -->
+<!-- ══ RAW BARCODE PARSE MODAL — ผลจาก POST /label/parse { rawData } ══ -->
+<div class="ld-modal" id="rawParseModal" onclick="if(event.target===this)closeRawParseModal()">
+    <div class="ld-modal-box" role="dialog" aria-modal="true" aria-labelledby="rawParseTitle">
+        <div class="ld-modal-head">
+            <div class="ld-modal-title" id="rawParseTitle"><i class="bi bi-upc-scan"></i> Raw Barcode</div>
+            <button type="button" class="ld-modal-close" onclick="closeRawParseModal()" aria-label="Close">✕</button>
+        </div>
+        <div class="ld-modal-raw" id="rawParseRaw"></div>
+        <div class="ld-modal-body" id="rawParseBody"></div>
+    </div>
+</div>
+
+<!-- ══ BARCODE PREVIEW MODAL — render zplData ของรอบพิมพ์ใน Lot History ตาม template ที่เลือก ══ -->
+<div class="ld-modal" id="barcodeModal" onclick="if(event.target===this)closeBarcodeModal()">
+    <div class="ld-modal-box ld-modal-wide" role="dialog" aria-modal="true" aria-labelledby="bcModalTitle">
+        <div class="ld-modal-head">
+            <div class="ld-modal-title" id="bcModalTitle"><i class="bi bi-upc-scan"></i> Barcode Preview</div>
+            <button type="button" class="ld-modal-close" onclick="closeBarcodeModal()" aria-label="Close">✕</button>
+        </div>
+        <div class="ld-bc-tools">
+            <label for="bcTemplateSel">Template</label>
+            <select id="bcTemplateSel" onchange="bcOnTemplateChange()"></select>
+        </div>
+        <div class="ld-modal-body ld-bc-body" id="bcImgWrap"></div>
+    </div>
+</div>
+
 <div class="lightbox" id="lightbox">
     <button class="lightbox-nav lightbox-prev" id="lightboxPrev" onclick="lightboxStep(-1)"><i class="bi bi-chevron-left"></i></button>
     <div class="lightbox-inner">
@@ -143,7 +178,7 @@
     // ── Lightbox (เหมือนหน้า Transaction) ──
     let lbImages = [], lbIndex = 0, lbCaption = ''
     let txImagesMap = {}   // transactionId → { images:[...], caption }
-    let _printZplMap = {}  // timeline idx → zplData ดิบ (เอาไว้ render preview ตอนกด View Barcode)
+    let _printZplMap = {}  // timeline idx → { zpl, templateId } (เอาไว้ render preview ตอนกด View Barcode)
 
     // ── ชื่อเครื่องพิมพ์ (จาก /printer/all) — โชว์คู่กับ printerIp ในการ์ด Print/Re-Print ของ Lot History ──
     let _printerNameByIp = {}
@@ -157,17 +192,83 @@
         }
     }
 
-    // แปลง zplData ของ print history event เป็นรูป barcode แล้วเปิดโชว์ผ่าน lightbox เดิม (ใช้ default size 8dpmm/3.2x1.2in เหมือน _History.cshtml)
-    async function lotShowBarcodePreview(idx) {
-        const zpl = _printZplMap[idx]
-        if (!zpl) return
+    // ── Barcode Preview modal: render zplData ของ print history event ด้วย DPI/ขนาดของ template ที่เลือก ──
+    // (ZPL ที่พิมพ์ด้วย template 600 dpi ถ้า render ที่ 203 dpi 3.2x1.2 in แบบเดิมจะล้นกรอบ/โดนตัด — ต้องใช้ค่าของ template จริง)
+    // ค่าเริ่มต้น: template ที่ print history บอกมา (ถ้ามี) → template ตัวแรกที่ user มีสิทธิ์ (ตัวเดียวกับที่หน้า Print QR
+    // auto-select ให้ตอนพิมพ์) → "Default (203 dpi, 3.2x1.2 in)" ถ้าโหลด template ไม่ได้/ไม่มีสิทธิ์สักตัว
+    const BC_DEFAULT_CFG = { dpi: '8dpmm', width: 3.2, height: 1.2 }
+    let _bcLayouts   = null   // template ที่ user มีสิทธิ์ (โหลดครั้งแรกที่เปิด modal แล้วเก็บไว้)
+    let _bcCurrent   = null   // { zpl, templateId } ของรอบพิมพ์ที่เปิดดูอยู่
+    let _bcUserPick  = null   // template ที่ user เลือกเองล่าสุด — เปิดดูรอบพิมพ์อื่นต่อใช้ตัวนี้ (ยกเว้นรอบนั้นบอก template มาเอง)
+
+    async function _bcLoadLayouts() {
+        if (_bcLayouts) return _bcLayouts
+        let isAdmin = false
         try {
-            const src = await renderZplClient(zpl, '8dpmm', 3.2, 1.2)
-            if (src) openLightbox([src], 0, 'Barcode Preview')
+            const roles = JSON.parse(localStorage.getItem('user') || '{}').roles || []
+            isAdmin = roles.some(r => ['Admin', 'Inventory_Admin', 'Admin_WH', 'Supervisor'].includes(r))   // เหมือน PrintQR.cshtml
+        } catch (_) {}
+        try {
+            const res = await api('/printer/template/all', 'GET')
+            const all = Array.isArray(res) ? res : (res?.data || [])
+            _bcLayouts = filterLayoutsByPermission(all, isAdmin)
+        } catch (_) {
+            _bcLayouts = []
+        }
+        const sel = document.getElementById('bcTemplateSel')
+        sel.innerHTML = _bcLayouts.map(l => {
+            const c = parseZplDataJson(l)
+            return `<option value="${l.id}">${escHtml(l.templateName ?? 'Untitled')} (${dpiLabel(c.dpi)}, ${c.width ?? 3.2}x${c.height ?? 1.2} in)</option>`
+        }).join('') + `<option value="">Default (203 dpi, 3.2x1.2 in)</option>`
+        return _bcLayouts
+    }
+
+    async function lotShowBarcodePreview(idx) {
+        const item = _printZplMap[idx]
+        if (!item?.zpl) return
+        _bcCurrent = item
+        document.getElementById('barcodeModal').classList.add('show')
+        document.getElementById('bcImgWrap').innerHTML = `<div class="ld-modal-msg"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div>`
+        const layouts = await _bcLoadLayouts()
+        const has = id => id != null && layouts.some(l => String(l.id) === String(id))
+        const pick = has(item.templateId) ? item.templateId
+                   : has(_bcUserPick)     ? _bcUserPick
+                   : (layouts[0]?.id ?? '')
+        document.getElementById('bcTemplateSel').value = String(pick)
+        lotRenderBarcode()
+    }
+
+    function bcOnTemplateChange() {
+        _bcUserPick = document.getElementById('bcTemplateSel').value || null
+        lotRenderBarcode()
+    }
+
+    async function lotRenderBarcode() {
+        if (!_bcCurrent) return
+        const id     = document.getElementById('bcTemplateSel').value
+        const layout = (_bcLayouts || []).find(l => String(l.id) === String(id))
+        const c      = layout ? parseZplDataJson(layout) : {}
+        const cfg    = layout ? { dpi: c.dpi ?? '8dpmm', width: c.width ?? 3.2, height: c.height ?? 1.2 } : BC_DEFAULT_CFG
+        const wrap   = document.getElementById('bcImgWrap')
+        wrap.innerHTML = `<div class="ld-modal-msg"><span class="spinner-border spinner-border-sm me-2"></span>Rendering…</div>`
+        try {
+            const src = await renderZplClient(_bcCurrent.zpl, cfg.dpi, cfg.width, cfg.height)
+            wrap.innerHTML = src
+                ? `<img src="${src}" alt="Barcode Preview" class="ld-bc-img">`
+                : `<div class="ld-modal-msg" style="color:var(--amber)">Preview not available</div>`
         } catch (err) {
-            console.error('lotShowBarcodePreview:', err)
+            console.error('lotRenderBarcode:', err)
+            wrap.innerHTML = `<div class="ld-modal-msg" style="color:var(--red)">${escHtml(err.message)}</div>`
         }
     }
+
+    function closeBarcodeModal() {
+        document.getElementById('barcodeModal').classList.remove('show')
+        _bcCurrent = null
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && document.getElementById('barcodeModal').classList.contains('show')) closeBarcodeModal()
+    })
 
     function openLightbox(images, index, caption) {
         lbImages  = images
@@ -204,6 +305,49 @@
         if (e.key === 'Escape')     closeLightbox()
         if (e.key === 'ArrowLeft')  lightboxStep(-1)
         if (e.key === 'ArrowRight') lightboxStep(1)
+    })
+
+    // ── Raw Barcode → /label/parse → modal: โชว์ response body ดิบๆ ทั้งก้อน (JSON จัดย่อหน้า) ตามที่ backend ส่งมา ──
+    let _rawParseCache = null   // { raw, res } — กดเปิดซ้ำไม่ต้องยิงใหม่ (raw barcode ของ lot ไม่เปลี่ยนระหว่างอยู่หน้านี้)
+
+    async function openRawParseModal() {
+        const raw = (document.getElementById('infoRawBarcode').textContent || '').trim()
+        if (!raw || raw === '—') return
+        document.getElementById('rawParseRaw').textContent = raw
+        document.getElementById('rawParseModal').classList.add('show')
+        const body = document.getElementById('rawParseBody')
+        if (_rawParseCache?.raw === raw) { renderRawParse(_rawParseCache.res); return }
+        body.innerHTML = `<div class="ld-modal-msg"><span class="spinner-border spinner-border-sm me-2"></span>Parsing…</div>`
+        try {
+            const res = await api('/label/parse', 'POST', { rawData: raw })
+            _rawParseCache = { raw, res }
+            renderRawParse(res)
+        } catch (err) {
+            // error ก็โชว์ดิบเหมือนกัน — ถ้า api() แนบ body ที่ backend ตอบมา (เช่น 400) ไว้ใน err ใช้อันนั้น ไม่งั้นโชว์ status/message
+            renderRawParse(err?.body ?? err?.data ?? { status: err?.status ?? null, message: err?.message ?? String(err) }, true)
+        }
+    }
+
+    // JSON จัดย่อหน้า 2 ช่อง + ใส่สีตามชนิดค่า (key / string / number / boolean / null) แบบ Swagger
+    function renderRawParse(res, isError) {
+        const json = typeof res === 'string' ? res : JSON.stringify(res, null, 2)
+        const colored = escHtml(json ?? 'null').replace(
+            /(&quot;(?:\\.|(?!&quot;).)*&quot;)(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+            (m, str, colon, bool) => {
+                if (str)  return colon ? `<span class="j-key">${str}</span>${colon}` : `<span class="j-str">${str}</span>`
+                if (bool) return `<span class="j-bool">${m}</span>`
+                if (m === 'null') return `<span class="j-null">${m}</span>`
+                return `<span class="j-num">${m}</span>`
+            })
+        document.getElementById('rawParseBody').innerHTML =
+            `<pre class="ld-json${isError ? ' error' : ''}">${colored}</pre>`
+    }
+
+    function closeRawParseModal() {
+        document.getElementById('rawParseModal').classList.remove('show')
+    }
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && document.getElementById('rawParseModal').classList.contains('show')) closeRawParseModal()
     })
 
     // รูปแบบสากล ISO 8601-ish (YYYY-MM-DD HH:mm) — เลี่ยง locale เพราะ th-TH จะได้ปี พ.ศ. ที่สับสนตอนสื่อสารข้ามระบบ/ประเทศ
@@ -299,6 +443,7 @@
             document.getElementById('infoInventoryNo').textContent  = lot.inventoryNo  || '—'
             document.getElementById('infoTraceId').textContent      = lot.traceId      || '—'
             document.getElementById('infoRawBarcode').textContent   = lot.rawBarcode   || '—'
+            document.getElementById('btnParseRaw').hidden          = !lot.rawBarcode
             document.getElementById('infoCreatedAt').textContent    = lot.createdAt ? fmtDate(lot.createdAt).full : '—'
             document.getElementById('infoLocationEnteredAt').textContent  = lot.locationEnteredAt   ? fmtDate(lot.locationEnteredAt).full   : '—'
             document.getElementById('infoProductionDeadline').textContent = lot.productionDeadlineAt ? fmtDate(lot.productionDeadlineAt).full : '—'
@@ -385,6 +530,18 @@
                </div>`
             : ''
 
+        // ChangeWorkOrder (transactionTypeId 24) — โชว์ W/O เดิม → W/O ใหม่ จาก fromWorkOrder / toWorkOrder
+        const isChangeWo = x.transactionTypeId === 24 || x.transactionType === 'ChangeWorkOrder'
+        const woChip = wo => `<span style="font-family:ui-monospace,monospace;font-size:12px;font-weight:700;color:var(--navy);background:#f0f2f5;padding:2px 8px;border-radius:6px">${escHtml(wo || '—')}</span>`
+        const workOrderLine = isChangeWo && (x.fromWorkOrder || x.toWorkOrder)
+            ? `<div class="tl-detail-row">
+                <i class="bi bi-file-earmark-text" style="font-size:12px"></i>
+                ${woChip(x.fromWorkOrder)}
+                <i class="bi bi-arrow-right tl-arrow"></i>
+                ${woChip(x.toWorkOrder)}
+               </div>`
+            : ''
+
         // ── Confirm Image (thumbnail แรก + badge จำนวนรูปที่เหลือ, กดเพื่อเปิด lightbox carousel) ──
         const confirmImages = (x.images || []).map(im => CONFIG.INVENTORY_API + im.imageUrl)
         txImagesMap['tx' + x.id] = {
@@ -416,6 +573,7 @@
                             ${qtyDisplay(fmt(x.quantity), x.transactionType)}
                         </div>
                         ${locationLine}
+                        ${workOrderLine}
                         <div class="tl-detail-row">
                             <i class="bi bi-person-fill" style="font-size:12px"></i>
                             @* <span>BY :</span> *@
@@ -444,10 +602,11 @@
                             <span>${escHtml(x.reprintReason || '-')}</span>
                         </div>`
 
-        // Barcode ของรอบพิมพ์นี้ — คลิกเพื่อ render ZPL เป็นรูปแล้วเปิดดูผ่าน lightbox เดิม
+        // Barcode ของรอบพิมพ์นี้ — คลิกเพื่อ render ZPL เป็นรูปใน Barcode Preview modal (เลือก template ที่ใช้ render ได้)
         let barcodeRow = ''
         if (x.zplData) {
-            _printZplMap[idx] = x.zplData
+            // templateId — ถ้า print history บอกมาว่าพิมพ์ด้วย template ไหน ใช้เป็นค่าเริ่มต้นของ dropdown (ถ้าไม่มี field นี้ ไม่เป็นไร)
+            _printZplMap[idx] = { zpl: x.zplData, templateId: x.templateId ?? x.printerTemplateId ?? null }
             barcodeRow = `
                         <div class="tl-detail-row">
                             <button type="button" class="tl-link" onclick="lotShowBarcodePreview(${idx})" title="${ldDict().viewBarcodeTooltip}">

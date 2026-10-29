@@ -256,6 +256,8 @@
     let rcPhoto = null  // สร้างจริงตอน DOMContentLoaded ด้านล่าง (createPhotoCapture มาจาก PhotoCapture.js ที่โหลดทีหลังใน @@section Scripts)
 
     let canManualEntry = false
+    const RC_SMT_ROLES = ['WMS_SMT_Operator', 'WMS_SMT_Supervisor']
+    let rcIsSmtUser    = false   // มี role ใน RC_SMT_ROLES — ดู rcApplySmtScan()
     // let canPromptPalletOnEntry = false   // (ปิดใช้ — ดู Pallet picker ด้านล่าง) มี WMS.MatPallet.Create + เห็นช่อง Pallet ด้วย ถึงจะถูกถาม "ใช้ Pallet ล่าสุดต่อไหม" ตอนเลือก Receive Location ครั้งแรก
     ;(function() {
         const adminRoles = ['Admin']
@@ -265,6 +267,7 @@
             const userPermis = Array.isArray(user.permissions) ? user.permissions : []
             const isAdmin    = userRoles.some(r => adminRoles.includes(r))
             applyAdvancedOptionsPermissions(userPermis, isAdmin)
+            rcIsSmtUser = userRoles.some(r => RC_SMT_ROLES.includes(r))
 
             // ใช้ permission เดียวกับหน้า Receive.cshtml — คุมทั้งปุ่ม Manual และสิทธิ์แก้ไข item ใน list
             canManualEntry = isAdmin || userPermis.includes('WMS.UI.Manual.Receive')
@@ -531,10 +534,21 @@
     // โยงไว้กับ WO นี้) — นี่คือค่าเดียวกับ "Received" ที่ backend ใช้เทียบตอนโยน error OVER_RECEIVE กลับมา (Plan/Received/Remaining)
     let rcWoOnHandByPart = new Map()
 
-    function rcIsPartNoAllowed(partNo) {
+    // bomPartNos — BOM ที่จะเทียบ (default = ของ WO ที่เลือกไว้ด้านบน, item SMT ส่ง BOM ของ W/O ตัวเองมาแทน)
+    function rcIsPartNoAllowed(partNo, bomPartNos = rcWoBomPartNos) {
         if (document.getElementById('advSkipWO')?.checked) return true // ติ๊ก Skip Work Order Validation ไว้ — ข้ามเช็ค BOM ของ WO ไปเลย สแกน/เพิ่ม Part No อะไรก็เข้า list ได้
-        if (!rcWoBomPartNos.size) return true // ไม่มี BOM จำกัดไว้ — รับได้ทุก Part No
-        return rcWoBomPartNos.has((partNo || '').toUpperCase())
+        if (!bomPartNos.size) return true // ไม่มี BOM จำกัดไว้ — รับได้ทุก Part No
+        return bomPartNos.has((partNo || '').toUpperCase())
+    }
+
+    // W/O ที่ item นี้ใช้ Receive จริง — item SMT มี W/O ของตัวเอง (_smtWo) ไม่งั้นใช้ WO ที่เลือกไว้ด้านบน
+    function _rcItemWo(data) { return data?._smtWo || rcCurrentWo || null }
+
+    // { plan, onHand } ของ W/O นั้น — SMT ใช้ข้อมูลจาก _rcSmtInfo (โหลดไว้แล้วตอนสแกน) ไม่งั้นใช้ของ WO ที่เลือกไว้ด้านบน
+    function _rcWoMaps(data) {
+        const info = data?._smtWo ? _rcSmtInfo.get(data._smtWo) : null
+        if (data?._smtWo) return { plan: info?.plan ?? new Map(), onHand: info?.onHand ?? new Map() }
+        return { plan: rcWoPlanByPart, onHand: rcWoOnHandByPart }
     }
 
     // เช็คว่า item ที่กำลังจะ Receive (รวมทุก item ใน list ที่ยังไม่ Receive ของ Part No เดียวกัน) จะเกินแผน (planQty) ของ WO
@@ -543,17 +557,22 @@
     // คืน null = ผ่านหมด, ไม่ null = เจอ part ที่เกินแผน (คืนรายละเอียดของตัวแรกที่เจอ)
     function rcCheckOverReceive() {
         if (document.getElementById('advAllowOverReceive')?.checked) return null   // มีสิทธิ์ WMS.SkipValidation.AllowOverReceive และติ๊กไว้ — อนุญาตให้เกินแผนได้เลย
+        // รวมยอดแยกตาม W/O + Part No (item SMT แต่ละตัวอาจอยู่คนละ W/O กับ WO ที่เลือกไว้ด้านบน)
         const qtyByPart = new Map()
         rcItems.forEach(item => {
             if (item.isReceived) return   // Receive ไปแล้ว ไม่ต้องนับซ้ำ (isReceived = ผ่านไปแล้วจริงจาก backend)
             const p = (item.data.partNo || '').toUpperCase()
             if (!p) return
-            qtyByPart.set(p, (qtyByPart.get(p) || 0) + (+item.data.quantity || 0))
+            const key = `${_rcItemWo(item.data)}|${p}`
+            const g   = qtyByPart.get(key) || { partNo: p, data: item.data, qty: 0 }
+            g.qty += (+item.data.quantity || 0)
+            qtyByPart.set(key, g)
         })
-        for (const [partNo, requestQty] of qtyByPart) {
-            const target = rcWoPlanByPart.get(partNo)
+        for (const { partNo, data, qty: requestQty } of qtyByPart.values()) {
+            const maps   = _rcWoMaps(data)
+            const target = maps.plan.get(partNo)
             if (!(target > 0)) continue   // ไม่มีแผนกำหนดไว้ใน BOM ของ part นี้ (หรือ planQty = 0) — ปล่อยผ่าน ให้ backend ตัดสินเอง
-            const onHand    = rcWoOnHandByPart.get(partNo) || 0
+            const onHand    = maps.onHand.get(partNo) || 0
             const remaining = target - onHand
             if (requestQty > remaining) return { partNo, target, onHand, remaining, requestQty }
         }
@@ -616,6 +635,84 @@
         }
     }
 
+    // ── SMT: role WMS_SMT_Operator / WMS_SMT_Supervisor + /label/parse ได้ formatType "DELTA_SMT" ──
+    // บาร์โค้ด SMT มี W/O ติดมาเอง (mainWorkOrder / subWorkder — สะกดตาม API) แต่ละ item เลยใช้ W/O ของตัวเอง ไม่ใช้ช่อง Work Order ด้านบน
+    //  - W/O ที่ใช้ Receive (workOrderNo) + ดึง /workorder/{wo}/detail (line, production area, BOM) = mainWorkOrder ถ้ามี ไม่งั้น subWorkder
+    //  - Label: {workOrder} = mainWorkOrder ตามจริง (เป็น "-" ได้), {subWorkOrder} = subWorkder
+    const _rcSmtWoCache = new Map()   // wo → Promise<info> (กันยิง detail ซ้ำตอนสแกน W/O เดิมหลายใบ)
+    const _rcSmtInfo    = new Map()   // wo → info ที่โหลดเสร็จแล้ว (ใช้แบบ sync ใน rcCheckOverReceive)
+
+    // Production Area "-" — ใช้กับ SMT เคส main = "-" และเป็นตัวเลือกแรกใน dropdown Production Area (ไม่มี location จริงรองรับ)
+    const RC_NO_AREA = { code: '-', name: '-' }
+
+    function _rcHasWo(v) { const s = String(v ?? '').trim(); return !!s && s !== '-' }
+
+    function rcSmtWoInfo(wo) {
+        if (!_rcSmtWoCache.has(wo)) {
+            _rcSmtWoCache.set(wo, (async () => {
+                const detail = await getWorkOrderDetail(wo)
+                const items  = Array.isArray(detail?.items) ? detail.items : []
+                const lots   = Array.isArray(detail?.inventoryLots) ? detail.inventoryLots : []
+                const info = {
+                    line:   detail?.lineName || '',
+                    area:   await _rcAreaFromPlant(detail?.productionPlant),
+                    bom:    new Set(items.map(it => (it.partNo || '').toUpperCase()).filter(Boolean)),
+                    plan:   new Map(),
+                    onHand: new Map(),
+                }
+                items.forEach(it => { const p = (it.partNo || '').toUpperCase(); if (p) info.plan.set(p, Number(it.planQty || 0)) })
+                lots.forEach(l => { const p = (l.partNo || '').toUpperCase(); if (p) info.onHand.set(p, (info.onHand.get(p) || 0) + Number(l.onHandQty || 0)) })
+                _rcSmtInfo.set(wo, info)
+                return info
+            })().catch(err => { _rcSmtWoCache.delete(wo); throw err }))
+        }
+        return _rcSmtWoCache.get(wo)
+    }
+
+    // เรียกจาก scan handler (PrintQR.cshtml) ก่อน rcAddItem — คืน false = ไม่ต้องเพิ่ม item นี้ (แจ้ง error ไปแล้ว)
+    async function rcApplySmtScan(data, scanData) {
+        if (!rcIsSmtUser || scanData?.formatType !== 'DELTA_SMT') return true
+        const main = String(scanData.mainWorkOrder ?? '').trim()
+        const sub  = String(scanData.subWorkder ?? scanData.subWorkOrder ?? '').trim()
+        const receiveWo = _rcHasWo(main) ? main : _rcHasWo(sub) ? sub : null
+        if (!receiveWo) { showToast('บาร์โค้ด SMT ไม่มี Work Order', 'error'); return false }
+        let info
+        try { info = await rcSmtWoInfo(receiveWo) }
+        catch (_) { showToast(`โหลด Work Order ${receiveWo} ไม่สำเร็จ`, 'error'); return false }
+        data._smtWo       = receiveWo
+        data.workOrder    = main
+        data.subWorkOrder = sub
+        data.line         = info.line
+        // main = "-" (มีแค่ sub) → Production Area = "-" เสมอ, มี main → ใช้ area จาก productionPlant ของ W/O
+        const area = _rcHasWo(main) ? info.area : RC_NO_AREA
+        if (area) {
+            data.productionArea      = area.code
+            data._productionAreaName = area.name
+        }
+        return true
+    }
+
+    // หลังเพิ่ม item SMT เข้า list สำเร็จ — โชว์ค่าของ item นั้นที่ช่อง Work Order / Line / Production Area ด้านบน
+    // (Work Order = workOrderNo ที่ใช้ Receive จริง: main ถ้ามี ไม่งั้น sub) ไม่เรียก onSelect ของ autocomplete เพราะจะไปดึง
+    // production area จาก W/O detail มาทับค่า "-" ของเคส main = "-" — item SMT อื่นใน list ไม่ถูกเปลี่ยนตาม (ใช้ค่าของตัวเอง)
+    function rcSyncTopFromSmt(data) {
+        if (!data?._smtWo) return
+        const woChanged = rcCurrentWo !== data._smtWo
+        rcCurrentWo   = data._smtWo
+        rcCurrentLine = data.line || null
+        document.getElementById('rcWoInput').value = rcCurrentWo
+        rcShowError('rcWoInput', false)
+        const ld = document.getElementById('rcLineDisplay')
+        ld.value         = rcCurrentLine || ''
+        ld.style.display = ''
+        if (data.productionArea) {
+            rcProductionArea     = data.productionArea
+            rcProductionAreaName = data._productionAreaName || data.productionArea
+            document.getElementById('rcProductionAreaInput').value = rcProductionAreaName
+        }
+        if (woChanged) rcLoadWoBom(rcCurrentWo)   // BOM ของ WO ด้านบนใช้กับ item ที่เพิ่มแบบ manual ต่อจากนี้
+    }
+
     function rcCheckScanReady() {
         // Scan and manual entry are always available; WO/Location are only required at print time
     }
@@ -662,8 +759,9 @@
                 ld.style.display = x ? '' : 'none'
                 if (x) rcShowError('rcWoInput', false)
                 rcCheckScanReady()
-                // อัปเดต item ที่ add ไปแล้ว
+                // อัปเดต item ที่ add ไปแล้ว — ยกเว้น item SMT ที่ใช้ W/O จากบาร์โค้ดของตัวเอง
                 rcItems.forEach(item => {
+                    if (item.data._smtWo) return
                     item.data.workOrder = rcCurrentWo   ?? ''
                     item.data.line      = rcCurrentLine ?? ''
                 })
@@ -686,7 +784,7 @@
     // ผู้ใช้พิมพ์แก้ Line เอง (เช่น WO ที่ไม่มี line ส่งมาจาก autocomplete) — sync กลับไปยัง item ที่ add ไปแล้วเหมือนตอนเลือก WO
     function rcLineDisplayInput(el) {
         rcCurrentLine = el.value.trim() || null
-        rcItems.forEach(item => { item.data.line = rcCurrentLine ?? '' })
+        rcItems.forEach(item => { if (!item.data._smtWo) item.data.line = rcCurrentLine ?? '' })
         if (rcItems.length) { rcRebuildAllZpl(); rcRenderList() }
     }
 
@@ -754,7 +852,7 @@
                 ? fmtCreatedAt(d[k])
                 : (d[k] ?? (k === 'workOrder' ? (rcCurrentWo ?? '') : k === 'line' ? (rcCurrentLine ?? '') : ''))
             const isReq  = REQUIRED_KEYS.has(k)
-            const isReadonly = k === 'workOrder' || k === 'productionArea' || k === 'line'
+            const isReadonly = k === 'workOrder' || k === 'subWorkOrder' || k === 'productionArea' || k === 'line'
 
             const inputEl = isAuto
                 ? `<div style="padding:7px 10px;background:#f0f2f5;border:1.5px solid var(--border);border-radius:8px;font-size:12px;color:var(--t2);font-style:italic">${escHtml(prefill || 'Auto-Gen after receive')}</div>`
@@ -920,10 +1018,12 @@
         const itemTypeEl = document.getElementById('rpm_itemType')
         if (itemTypeEl) item.data.itemType = parseInt(itemTypeEl.value) || 1
 
-        const newLine = item.data.line ?? ''
-        rcCurrentLine = newLine
-        const ld = document.getElementById('rcLineDisplay')
-        if (ld) { ld.value = newLine; ld.style.display = rcCurrentWo ? '' : 'none' }
+        if (!item.data._smtWo) {   // item SMT มี line ของ W/O ตัวเอง — ไม่ sync กลับไปที่ช่อง Line ด้านบน
+            const newLine = item.data.line ?? ''
+            rcCurrentLine = newLine
+            const ld = document.getElementById('rcLineDisplay')
+            if (ld) { ld.value = newLine; ld.style.display = rcCurrentWo ? '' : 'none' }
+        }
 
         const cfg        = rcLayoutConfig ?? {}
         const sliders    = { qrX: cfg.qrX ?? 30, qrY: cfg.qrY ?? 40, qrSize: cfg.qrSize ?? 5, dataX: cfg.dataX ?? 373, dataY: cfg.dataY ?? 58, fontSize: cfg.fontSize ?? 22, lineHeight: cfg.lineHeight ?? 33, valOffset: cfg.valOffset ?? 151 }
@@ -967,13 +1067,10 @@
     // (เดิม derive จากชื่อ Layout Template แทน แต่ WO เป็นแหล่งข้อมูลจริงกว่า เลยเปลี่ยนมาใช้ตัวนี้แทนไปเลย)
     // productionPlant ไม่มี underscore (เช่น "FAN1") ต้อง normalize เป็น "Fan_1" ให้ตรงชื่อ location ในระบบก่อนค้นหา
     // dropdown เดิมยังกดเลือกเองทับได้ตามปกติหลังจากนี้ (จนกว่าจะเปลี่ยน WO ใหม่อีกที)
-    async function rcApplyProductionAreaFromWo(workOrder) {
-        let detail = null
-        try {
-            detail = await api(`/workorder/${encodeURIComponent(workOrder)}/detail`, 'GET')
-        } catch (_) { return }
-        const plant = (detail?.productionPlant || '').trim()
-        if (!plant) return
+    // productionPlant → { code, name } ของ Production Area (null ถ้าไม่มีค่า) — ใช้ทั้ง WO ที่เลือกไว้ด้านบนและ item SMT
+    async function _rcAreaFromPlant(productionPlant) {
+        const plant = (productionPlant || '').trim()
+        if (!plant) return null
         const m        = plant.match(/(\d+)\s*$/)
         const areaCode = m ? `Fan_${m[1]}` : plant
         if (!_locNameMap.size) await loadLocation()
@@ -984,13 +1081,22 @@
             .find(loc =>
                 (loc.locationCode || '').toLowerCase() === areaCode.toLowerCase() ||
                 (loc.displayName  || '').toLowerCase() === areaCode.toLowerCase())
-        const code = match?.locationCode ?? areaCode
-        const name = match?.displayName ?? areaCode
-        document.getElementById('rcProductionAreaInput').value = name
-        rcProductionArea     = code
-        rcProductionAreaName = name
-        // อัปเดต item ที่ add ไปแล้วด้วย (เหมือน rcPickProdArea)
+        return { code: match?.locationCode ?? areaCode, name: match?.displayName ?? areaCode }
+    }
+
+    async function rcApplyProductionAreaFromWo(workOrder) {
+        let detail = null
+        try {
+            detail = await api(`/workorder/${encodeURIComponent(workOrder)}/detail`, 'GET')
+        } catch (_) { return }
+        const area = await _rcAreaFromPlant(detail?.productionPlant)
+        if (!area) return
+        document.getElementById('rcProductionAreaInput').value = area.name
+        rcProductionArea     = area.code
+        rcProductionAreaName = area.name
+        // อัปเดต item ที่ add ไปแล้วด้วย (เหมือน rcPickProdArea) — ยกเว้น item SMT ที่ใช้ area จาก W/O ของตัวเอง
         rcItems.forEach(item => {
+            if (item.data._smtWo) return
             item.data.productionArea      = rcProductionArea     ?? ''
             item.data._productionAreaName = rcProductionAreaName ?? ''
         })
@@ -1010,7 +1116,10 @@
             dd.style.display = 'block'
             await loadLocation()
         }
-        _rcProdAreaList = Array.from(_locNameMap.values()).filter(loc => (loc.typeName || '').toLowerCase() === 'factory')
+        _rcProdAreaList = [
+            { locationCode: RC_NO_AREA.code, displayName: RC_NO_AREA.name },   // "-" = ไม่ระบุ area (เคส SMT ที่ main W/O = "-")
+            ...Array.from(_locNameMap.values()).filter(loc => (loc.typeName || '').toLowerCase() === 'factory')
+        ]
         rcRenderProdAreaDropdown()
         dd.style.display = 'block'
     }
@@ -1039,8 +1148,9 @@
         document.getElementById('rcProdAreaDropdown').style.display = 'none'
         rcProductionArea     = loc.locationCode
         rcProductionAreaName = loc.displayName || loc.locationCode
-        // อัปเดต item ที่ add ไปแล้ว
+        // อัปเดต item ที่ add ไปแล้ว — ยกเว้น item SMT ที่ใช้ area จาก W/O ของตัวเอง
         rcItems.forEach(item => {
+            if (item.data._smtWo) return
             item.data.productionArea      = rcProductionArea     ?? ''
             item.data._productionAreaName = rcProductionAreaName ?? ''
         })
@@ -1080,7 +1190,7 @@
 
     // ล็อกทุกช่องใน View/Edit modal ให้เป็น view-only ถ้าไม่มีสิทธิ์ WMS.UI.Manual.Receive (เหมือน setModalViewOnly ของ Receive.cshtml)
     // rpm_workOrder/rpm_productionArea/rpm_line ต้อง readonly เสมอไม่ว่าจะมีสิทธิ์แก้ไขหรือไม่ — แก้ที่ช่อง Work Order/Production Area ด้านบนแทน
-    const _RC_ALWAYS_READONLY_IDS = new Set(['rpm_workOrder', 'rpm_productionArea', 'rpm_line'])
+    const _RC_ALWAYS_READONLY_IDS = new Set(['rpm_workOrder', 'rpm_subWorkOrder', 'rpm_productionArea', 'rpm_line'])
 
     function _rcSetModalEditable(editable) {
         const container = document.getElementById('rpManualFields')
@@ -1348,7 +1458,9 @@
         }
 
         // เช็ค Part No กับ BOM ของ WO ที่เลือกไว้ — WO มี BOM (items ไม่ว่าง) ต้องรับเฉพาะ Part No ที่อยู่ใน BOM เท่านั้น (ครอบคลุมทั้งสแกนและ manual)
-        if (!rcIsPartNoAllowed(data.partNo)) {
+        // item SMT เทียบกับ BOM ของ W/O ตัวเอง (โหลดไว้แล้วใน rcApplySmtScan) ไม่ใช่ WO ที่เลือกไว้ด้านบน
+        const _smtInfo = data._smtWo ? _rcSmtInfo.get(data._smtWo) : null
+        if (!rcIsPartNoAllowed(data.partNo, _smtInfo ? _smtInfo.bom : rcWoBomPartNos)) {
             showToast(`Part No "${data.partNo || '-'}" ไม่อยู่ใน BOM ของเวิร์กออเดอร์นี้`, 'error')
             return
         }
@@ -1357,11 +1469,13 @@
         // เข้ากับยอด onHand จริงของ part นี้ใน WO เทียบกับ planQty ถ้าจะเกิน block ทันทีไม่ให้เพิ่มเข้า List
         if (!document.getElementById('advAllowOverReceive')?.checked) {
             const _partUp = (data.partNo || '').toUpperCase()
-            const _target = rcWoPlanByPart.get(_partUp)
+            const _maps   = _rcWoMaps(data)
+            const _wo     = _rcItemWo(data)
+            const _target = _maps.plan.get(_partUp)
             if (_target > 0) {
-                const _onHand    = rcWoOnHandByPart.get(_partUp) || 0
+                const _onHand    = _maps.onHand.get(_partUp) || 0
                 const _queued    = rcItems.reduce((sum, item) => {
-                    if (item.isReceived) return sum
+                    if (item.isReceived || _rcItemWo(item.data) !== _wo) return sum   // นับเฉพาะ item ที่ Receive เข้า W/O เดียวกัน
                     return (item.data.partNo || '').toUpperCase() === _partUp ? sum + (+item.data.quantity || 0) : sum
                 }, 0)
                 const _remaining = _target - _onHand - _queued
@@ -1377,9 +1491,10 @@
             }
         }
 
-        if (rcCurrentWo)      data.workOrder      = rcCurrentWo
-        if (rcCurrentLine)    data.line            = rcCurrentLine
-        if (rcProductionArea) {
+        // item SMT ได้ workOrder/subWorkOrder/line/productionArea จาก rcApplySmtScan() แล้ว — ไม่เอาค่าจากช่องด้านบนมาทับ
+        if (rcCurrentWo      && !data._smtWo) data.workOrder = rcCurrentWo
+        if (rcCurrentLine    && !data._smtWo) data.line      = rcCurrentLine
+        if (rcProductionArea && !data._smtWo) {
             data.productionArea      = rcProductionArea
             data._productionAreaName = rcProductionAreaName ?? rcProductionArea
         }
@@ -1698,8 +1813,8 @@
     function rcValidate() {
         if (rcItems.length === 0 || _rcPrinting) return
 
-        // Validate: Work Order
-        if (!rcCurrentWo) {
+        // Validate: Work Order — ต้องเลือกเฉพาะตอนมี item ที่ไม่ใช่ SMT (item SMT มี W/O จากบาร์โค้ดของตัวเองแล้ว)
+        if (!rcCurrentWo && rcItems.some(item => !item.data._smtWo)) {
             rcShowError('rcWoInput', true)
             document.getElementById('rcWoInput').scrollIntoView({ behavior: 'smooth', block: 'center' })
             setTimeout(() => document.getElementById('rcWoInput').focus(), 300)
@@ -1922,6 +2037,10 @@
             // ยิง GET /workorder/{workOrder}/detail ใหม่ทุกครั้งหลังส่ง form (ตามที่ขอ) — ยอด onHand ต่อ part ของ WO นี้เปลี่ยนไปแล้ว
             // จาก batch นี้ (ไม่ว่าจะสำเร็จทั้งหมดหรือติด error บาง lot) rcCheckOverReceive() รอบถัดไปจะได้เทียบกับข้อมูลสดจริงๆ
             if (rcCurrentWo) rcLoadWoBom(rcCurrentWo)
+            // W/O ของ item SMT ก็ onHand เปลี่ยนเหมือนกัน — ล้าง cache แล้วโหลดใหม่ให้ item ที่ยังค้างอยู่ใน list
+            _rcSmtWoCache.clear()
+            _rcSmtInfo.clear()
+            new Set(rcItems.map(item => item.data._smtWo).filter(Boolean)).forEach(wo => rcSmtWoInfo(wo).catch(() => {}))
         } catch (err) {
             const msg = err.message || 'Receive failed'
             pending.forEach(item => {
@@ -1939,7 +2058,8 @@
             lotNo:        item.data.lotNo        ?? '',
             partNo:       item.data.partNo       ?? '',
             description:  item.data.description  ?? '',
-            workOrderNo:  item.data.workOrder    ?? item.data.workOrderNo ?? '',
+            // SMT: _smtWo = mainWorkOrder ถ้ามี ไม่งั้น subWorkder (ส่วน data.workOrder ของ SMT อาจเป็น "-" ใช้แค่บน label)
+            workOrderNo:  item.data._smtWo || (item.data.workOrder ?? item.data.workOrderNo ?? ''),
             locationCode: rcReceiveLocationCode  ?? '',
             quantity:     +item.data.quantity    || 0,
             unit:         item.data.unit         ?? '',
@@ -2046,7 +2166,6 @@
         // (ตัวนี้ตอน DOMContentLoaded, อีกตัวตอน script หลักรัน) แล้วแข่งกันเขียนทับ myLocations ตัวไหนเสร็จทีหลังก็ชนะ ทำให้บาง
         // location (เช่น RE_00) หายไปจาก dropdown แบบสุ่มๆ ตามจังหวะ race — รวมเป็น call เดียวกันแก้ที่ต้นตอ
         await window._printQrLocationsReady
-        console.log("My Locations _Receive : ", myLocations)
 
         createLocationAutocomplete({
             inputId: 'rcLocSearch', dropdownId: 'rcLocDropdown',

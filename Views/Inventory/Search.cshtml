@@ -1,0 +1,168 @@
+@{
+    ViewData["Title"] = "Search";
+}
+<link rel="stylesheet" href="css/master-shared.css"/>
+<style>
+/* ── Search: Part No. → Work Order ที่รับเข้าได้ (GET /workorder/workorders/recommend/{partNo}) ── */
+.srch-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:16px 18px; border-bottom:1px solid var(--border); }
+.srch-input-wrap { position:relative; flex:1 1 320px; max-width:460px; }
+.srch-input-wrap > i { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--t3); pointer-events:none; }
+.srch-input {
+    width:100%; height:44px; padding:0 14px 0 40px; box-sizing:border-box;
+    border:1.5px solid var(--border); border-radius:11px; background:var(--card); color:var(--text, var(--navy));
+    font-size:15px; font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; outline:none;
+}
+.srch-input:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(34,87,245,.15); }
+.srch-btn {
+    height:44px; padding:0 20px; border:none; border-radius:11px; background:var(--blue); color:#fff;
+    font-size:14px; font-weight:600; font-family:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:8px;
+}
+.srch-btn:hover:not(:disabled) { filter:brightness(.92); }
+.srch-btn:disabled { opacity:.6; cursor:not-allowed; }
+.srch-btn:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+.srch-hint { font-size:12.5px; color:var(--t2); }
+.srch-summary { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 18px; border-bottom:1px solid var(--border); font-size:13px; color:var(--t2); }
+.srch-summary b { color:var(--navy); }
+.srch-part { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:700; color:var(--navy); }
+.srch-empty { padding:48px 18px; text-align:center; color:var(--t3); font-size:13.5px; }
+.srch-empty > i { display:block; font-size:28px; margin-bottom:8px; opacity:.6; }
+.srch-table td.num, .srch-table th.num { text-align:right; font-variant-numeric:tabular-nums; }
+.srch-wo { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:700; color:var(--blue); text-decoration:none; }
+.srch-wo:hover { text-decoration:underline; }
+.srch-remaining { font-weight:700; color:var(--navy); }
+.srch-remaining.zero { color:var(--t3); font-weight:500; }
+.srch-date.late { color:var(--red); font-weight:700; }
+.srch-rate { display:flex; align-items:center; gap:8px; justify-content:flex-end; }
+.srch-rate-track { width:70px; height:7px; border-radius:20px; background:var(--border); overflow:hidden; flex-shrink:0; }
+.srch-rate-fill { height:100%; border-radius:20px; }
+.srch-rate-lbl { font-size:11.5px; font-weight:700; min-width:38px; text-align:right; }
+</style>
+
+<div class="section-card">
+    <!-- ใส่ Part No. แล้ว Enter / กด Search — ?partNo=xxx ใน URL ค้นให้อัตโนมัติตอนเปิดหน้า -->
+    <form class="srch-bar" onsubmit="event.preventDefault(); srchRun()">
+        <div class="srch-input-wrap">
+            <i class="bi bi-upc-scan"></i>
+            <input id="srchPartNo" class="srch-input" placeholder="Part No. เช่น 5509567387" autocomplete="off"
+                   aria-label="Part No." autofocus>
+        </div>
+        <button type="submit" class="srch-btn" id="srchBtn"><i class="bi bi-search"></i> Search</button>
+        <span class="srch-hint">ค้นหา Work Order ที่ Part นี้รับเข้าได้</span>
+    </form>
+    <div class="srch-summary" id="srchSummary" hidden></div>
+    <div style="overflow-x:auto">
+        <table class="inv-table srch-table">
+            <thead>
+                <tr>
+                    <th>Work Order</th>
+                    <th>Model</th>
+                    <th>Target Date</th>
+                    <th class="num">Required</th>
+                    <th class="num">Consumed</th>
+                    <th class="num">Additional</th>
+                    <th class="num">Remaining</th>
+                    <th class="num">On Hand</th>
+                    <th class="num">On Hand Rate</th>
+                </tr>
+            </thead>
+            <tbody id="srchBody">
+                <tr><td colspan="9"><div class="srch-empty"><i class="bi bi-search"></i>ใส่ Part No. แล้วกด Search</div></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script src="js/api.js"></script>
+<script>
+    const _srchEsc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+    const _srchNum = v => (Number(v) || 0).toLocaleString()
+
+    // YYYY-MM-DD (เลี่ยง locale th-TH ที่ได้ปี พ.ศ.) — targetDate เป็น UTC เที่ยงคืนของวันถัดไปตามเวลาไทย เลยแปลงเป็นเวลาเครื่องก่อน
+    function _srchDate(iso) {
+        if (!iso) return '—'
+        const d = new Date(iso)
+        if (isNaN(d)) return _srchEsc(iso)
+        const p = n => String(n).padStart(2, '0')
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+    }
+
+    // On Hand Rate = onHandQty / requiredQty — คำนวณเองจากตัวเลขในแถว (ไม่พึ่งหน่วยของ onHandRate ที่ API ส่งมา ซึ่งยังไม่ชัดว่าเป็น 0–1 หรือ %)
+    function _srchRate(x) {
+        const req = Number(x.requiredQty) || 0
+        const pct = req > 0 ? Math.max(0, Math.min(100, (Number(x.onHandQty) || 0) / req * 100)) : 0
+        const color = pct >= 100 ? 'var(--green)' : pct > 0 ? 'var(--blue)' : 'var(--t3)'
+        return `<div class="srch-rate">
+            <div class="srch-rate-track"><div class="srch-rate-fill" style="width:${pct}%;background:${color}"></div></div>
+            <span class="srch-rate-lbl" style="color:${color}">${pct.toFixed(0)}%</span>
+        </div>`
+    }
+
+    let _srchToken = 0   // กันผลของการค้นหารอบเก่ามาทับรอบใหม่ (กด Search ซ้ำเร็วๆ)
+
+    async function srchRun() {
+        const partNo = document.getElementById('srchPartNo').value.trim()
+        const body   = document.getElementById('srchBody')
+        const sum    = document.getElementById('srchSummary')
+        if (!partNo) { document.getElementById('srchPartNo').focus(); return }
+
+        // จำ Part No. ไว้ใน URL — refresh / แชร์ลิงก์แล้วได้ผลเดิม
+        history.replaceState(null, '', `${location.pathname}?partNo=${encodeURIComponent(partNo)}`)
+
+        const token = ++_srchToken
+        const btn   = document.getElementById('srchBtn')
+        btn.disabled = true
+        sum.hidden = true
+        body.innerHTML = `<tr><td colspan="9"><div class="srch-empty"><span class="spinner-border spinner-border-sm me-2"></span>Searching…</div></td></tr>`
+        try {
+            const res  = await api(`/workorder/workorders/recommend/${encodeURIComponent(partNo)}`, 'GET')
+            if (token !== _srchToken) return
+            const rows = Array.isArray(res) ? res : (res?.data ?? [])
+            srchRender(partNo, rows)
+        } catch (err) {
+            if (token !== _srchToken) return
+            body.innerHTML = `<tr><td colspan="9"><div class="srch-empty" style="color:var(--red)"><i class="bi bi-exclamation-circle"></i>ค้นหาไม่สำเร็จ: ${_srchEsc(err.message)}</div></td></tr>`
+        } finally {
+            if (token === _srchToken) btn.disabled = false
+        }
+    }
+
+    function srchRender(partNo, rows) {
+        const body = document.getElementById('srchBody')
+        const sum  = document.getElementById('srchSummary')
+        const totalRemaining = rows.reduce((s, x) => s + (Number(x.remainingQty) || 0), 0)
+        sum.innerHTML = `Part <span class="srch-part">${_srchEsc(partNo)}</span> รับเข้าได้ <b>${rows.length.toLocaleString()}</b> Work Order` +
+            (rows.length ? ` · Remaining รวม <b>${totalRemaining.toLocaleString()}</b>` : '')
+        sum.hidden = false
+
+        if (!rows.length) {
+            body.innerHTML = `<tr><td colspan="9"><div class="srch-empty"><i class="bi bi-inbox"></i>ไม่พบ Work Order ที่ Part นี้รับเข้าได้</div></td></tr>`
+            return
+        }
+        const today = new Date(); today.setHours(0, 0, 0, 0)
+        // เรียงตามลำดับที่ API ส่งมา (ถือว่า API เรียงตามลำดับที่แนะนำแล้ว)
+        body.innerHTML = rows.map(x => {
+            const remaining = Number(x.remainingQty) || 0
+            const target    = x.targetDate ? new Date(x.targetDate) : null
+            const late      = target && !isNaN(target) && target < today && remaining > 0   // เลย Target แล้วยังขาดของ
+            return `<tr>
+                <td><a class="srch-wo" href="Inventory/WorkOrderLots?mo=${encodeURIComponent(x.workOrderNo ?? '')}" title="เปิดดู Work Order">${_srchEsc(x.workOrderNo ?? '—')}</a></td>
+                <td>${_srchEsc(x.model ?? '—')}</td>
+                <td class="srch-date${late ? ' late' : ''}"${late ? ' title="เลย Target Date แล้ว"' : ''}>${_srchDate(x.targetDate)}</td>
+                <td class="num">${_srchNum(x.requiredQty)}</td>
+                <td class="num">${_srchNum(x.consumedQty)}</td>
+                <td class="num">${_srchNum(x.additionalQty)}</td>
+                <td class="num"><span class="srch-remaining${remaining ? '' : ' zero'}">${_srchNum(remaining)}</span></td>
+                <td class="num">${_srchNum(x.onHandQty)}</td>
+                <td class="num">${_srchRate(x)}</td>
+            </tr>`
+        }).join('')
+    }
+
+    // ?partNo= ใน URL → ใส่ช่องแล้วค้นให้เลย
+    ;(function () {
+        const pn = new URLSearchParams(location.search).get('partNo')
+        if (pn) { document.getElementById('srchPartNo').value = pn; srchRun() }
+    })()
+</script>
+}

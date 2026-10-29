@@ -1,6 +1,9 @@
 @{
     ViewData["Title"] = "Order";
 }
+<!-- สไตล์ของแท็บ Pallet (pal-*, wo-dropdown, filter-input ฯลฯ) — โหลดก่อน <style> ของหน้านี้ ให้สไตล์หน้า Order ชนะถ้าชื่อซ้ำ -->
+<link rel="stylesheet" href="css/master-shared.css"/>
+<link rel="stylesheet" href="css/printqr.css"/>
 <style>
 
 /* ── PAGE HEADER ── */
@@ -263,6 +266,12 @@
 <div class="ord-tabs">
     <button type="button" class="ord-tab active" onclick="switchOrderTab('materialRequests', this)">Material Requests</button>
     <button type="button" class="ord-tab" onclick="switchOrderTab('orders', this)">Orders</button>
+    <button type="button" class="ord-tab" id="ordPalletTab" style="display:none" onclick="switchOrderTab('pallet', this)">Pallet</button>
+</div>
+
+<!-- ══════ TAB: PALLET (ย้ายมาจากหน้า Print QR) ══════ -->
+<div class="ord-tab-pane" id="ordTabPallet">
+    <partial name="PrintQR/_PalletList" />
 </div>
 
 <!-- ══════ TAB: ORDERS ══════ -->
@@ -441,12 +450,19 @@
     </div>
 </div>
 
-<div id="ordToast" style="position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.2);display:none;z-index:9999"></div>
+<!-- โมดัล + สคริปต์ของ Pallet (detail/create/remove lot) — อยู่นอก tab pane เพราะโมดัล position:fixed จะไม่โชว์ถ้าอยู่ใน pane ที่ซ่อน -->
+<partial name="PrintQR/_Pallet" />
+
+<div id="ordToast"style="position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.2);display:none;z-index:9999"></div>
 
 @section Scripts {
+<script src="lib/html5-qrcode/html5-qrcode.min.js"></script>
 <script src="js/locationTypeMeta.js"></script>
 <script src="js/workOrderAutocomplete.js"></script>
 <script src="js/loadLocation.js"></script>
+<script src="js/locationAutocomplete.js"></script>
+<script src="js/barcodeScanner.js"></script>
+<script src="js/hwScanner.js"></script>
 <script>
     // ══════════════════════════════════════════════════════════════════════════
     // Order.cshtml — UI เบื้องต้นเท่านั้น ยังไม่ได้ต่อ API จริง (รอ endpoint ที่ user จะบอกทีหลัง)
@@ -605,7 +621,31 @@
         document.getElementById('ordTab' + name[0].toUpperCase() + name.slice(1)).classList.add('active')
         el.classList.add('active')
         if (name === 'materialRequests') mrRender()
+        if (name === 'pallet') loadPallets(1)
     }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // TAB: PALLET — markup/สคริปต์อยู่ใน PrintQR/_PalletList + PrintQR/_Pallet (ย้ายมาจากหน้า Print QR)
+    // ตัวแปร/ฟังก์ชันด้านล่างคือสิ่งที่ _Pallet.cshtml คาดว่าหน้าแม่จะมีให้ (เดิมได้จาก PrintQR.cshtml)
+    // ══════════════════════════════════════════════════════════════════════════
+    function escHtml(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') }
+    function showToast(msg) { ordToast(msg) }
+
+    let isAdmin = false
+    ;(function () {
+        try {
+            const user  = JSON.parse(localStorage.getItem('user') || '{}')
+            const roles = Array.isArray(user.roles) ? user.roles : []
+            const perms = Array.isArray(user.permissions) ? user.permissions : []
+            isAdmin = roles.some(r => ['Admin', 'Inventory_Admin', 'Admin_WH', 'Supervisor'].includes(r))
+            // แท็บ Pallet — เห็นเฉพาะ Admin กับคนที่มี permission WMS.UI.Pallet (เหมือนตอนอยู่หน้า Print QR)
+            if (isAdmin || perms.includes('WMS.UI.Pallet')) {
+                document.getElementById('ordPalletTab').style.display = ''
+                // loadPallets()/palOpenCreateModal() รอ promise นี้ก่อนใช้ locations/myLocations
+                window._printQrLocationsReady = Promise.all([loadLocation(), loadPerLocation()])
+            }
+        } catch (_) {}
+    })()
 
     // ══════════════════════════════════════════════════════════════════════════
     // TAB: MATERIAL REQUESTS — ต่อ API จริงแล้ว: GET /material-requests?workOrderNo=&partNo=&status=&page=&pageSize=

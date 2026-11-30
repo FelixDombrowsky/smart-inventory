@@ -70,7 +70,7 @@ async function _fetchMyLocationAccess() {
     // includeChildren = true  -> เอาแค่ลูก (ไม่เอา Parent) จาก /location/{id}/children
     // includeChildren = false -> เอาแค่ Parent (location ที่ถูกเลือกไว้ตัวเดียว) จาก _locIdMap ที่โหลดไว้แล้ว ไม่ต้องยิง API ซ้ำ
     for (let i = 0; i < myLocation.length; i++){
-        if (!myLocation[i].canRead) continue
+        if (!myLocation[i].canWrite) continue
         let locId = myLocation[i].locationId
 
         if (myLocation[i].includeChildren) {
@@ -90,7 +90,7 @@ async function _fetchMyLocationAccess() {
     }
 }
 
-// Parent ที่ได้สิทธิ์ (canRead) ทุกตัว + ถ้า includeChildren ให้รวมลูกทุกชั้นด้วย (ไล่ parentLocationId จาก location master ที่ loadLocation()
+// Parent ที่ได้สิทธิ์ (canWrite) ทุกตัว + ถ้า includeChildren ให้รวมลูกทุกชั้นด้วย (ไล่ parentLocationId จาก location master ที่ loadLocation()
 // โหลดไว้แล้ว — /location/{id}/children อาจให้แค่ลูกชั้นเดียว) + ลูกที่ได้จาก API มารวมด้วยกันพลาด — เก็บเฉพาะ location ที่ active
 function _buildPrinterLocationIds(permissions, childrenFromApi) {
     const childrenOf = new Map()
@@ -101,7 +101,7 @@ function _buildPrinterLocationIds(permissions, childrenFromApi) {
     })
     const ids = new Set(childrenFromApi.map(l => l.id))
     const visited = new Set()   // แยกจาก ids — ลูกที่ได้จาก API อยู่ใน ids แล้ว แต่ยังต้องไล่ลงไปหาหลานของมันต่อ
-    permissions.filter(p => p.canRead).forEach(p => {
+    permissions.filter(p => p.canWrite).forEach(p => {
         ids.add(p.locationId)
         if (!p.includeChildren) return
         const queue = [p.locationId]

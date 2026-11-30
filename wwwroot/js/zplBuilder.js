@@ -79,6 +79,30 @@ function resolveFieldValue(k, data) {
 }
 
 // สร้าง textFields (label+value) จาก labelFields config + ข้อมูลจริง ใช้ร่วมกันทุกจุดที่ build ZPL label
+// Template ใช้ {subWorkOrder} ไหม — โชว์บน label (labelFields.show) หรืออยู่ใน QR (qrFields.inQr)
+function layoutUsesSubWorkOrder(cfg) {
+    const has = (arr, flag) => Array.isArray(arr) && arr.some(f => f.key === 'subWorkOrder' && f[flag])
+    return has(cfg?.labelFields, 'show') || has(cfg?.qrFields, 'inQr')
+}
+
+// Re-Print: ตั้ง workOrder / subWorkOrder ของ data ตาม template ที่เลือก — ต้องมี data._curWo (W/O ปัจจุบัน) / data._initWo (initialWorkOrder)
+//  - template มี {subWorkOrder} → {subWorkOrder} = init (MO), {workOrder} = current (Main) — init = current (ยังไม่ Change W/O) → {workOrder} = "-" (เหมือนตอน Receive SMT)
+//  - template ไม่มี → {workOrder} = current ตามปกติ ไม่สน init
+// เรียกก่อน build ZPL ทุกครั้ง (เปลี่ยน template แล้วค่าเปลี่ยนตาม) — data ที่ไม่มี _curWo ไม่ยุ่ง
+function applyWorkOrderByLayout(data, cfg) {
+    if (!data || data._curWo === undefined) return data
+    const cur  = data._curWo || ''
+    const init = data._initWo || cur
+    if (layoutUsesSubWorkOrder(cfg)) {
+        data.workOrder    = cur && cur !== init ? cur : '-'
+        data.subWorkOrder = init || '-'
+    } else {
+        data.workOrder    = cur
+        data.subWorkOrder = ''
+    }
+    return data
+}
+
 function buildLabelTextFields(labelFieldsCfg, data) {
     return Array.isArray(labelFieldsCfg)
         ? labelFieldsCfg.filter(f => f.show).map(f => ({ label: f.label ?? FIELD_LABELS[f.key] ?? f.key, value: resolveFieldValue(f.key, data) }))

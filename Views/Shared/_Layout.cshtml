@@ -43,8 +43,8 @@
 <body>
 
     <!-- ── Page loader — คลุมทั้งหน้าระหว่างโหลด (กล่อง 3 ใบตกลงมาซ้อนกันบนพาเลท) — CSS ที่ css/site.css (.sf-loader)
-         ปิดเมื่อหน้าโหลดเสร็จ + api() ชุดแรกตอบครบ (ทุกหน้าอัตโนมัติ) / กำหนดจุดปิดเองได้: SF_WAIT_READY = true + sfLoaderDone()
-         หน้าที่โหลดเสร็จภายใน 1.5 วิ จะไม่เห็น loader เลย (โผล่แบบ delay — ดู .sf-loader ใน site.css) / กันค้าง: ปิดเองหลัง 10 วิเสมอ ── -->
+         โชว์เฉพาะหน้าแรกหลัง login (flag sf_after_login จาก Login.cshtml) — หน้าอื่นลบทิ้งทันที ไม่เคยเห็น
+         ปิดเมื่อหน้าโหลดเสร็จ + api() ชุดแรกตอบครบ / กำหนดจุดปิดเองได้: SF_WAIT_READY = true + sfLoaderDone() / กันค้าง: ปิดเองหลัง 10 วิเสมอ ── -->
     <div id="sfLoader" class="sf-loader" role="status" aria-live="polite">
         <div class="sf-loader-inner">
             <div class="sf-loader-boxes" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
@@ -57,17 +57,18 @@
         ;(function () {
             const el = document.getElementById('sfLoader')
             let done = false
-            // หน้าแรกหลัง login (Login.cshtml ตั้ง flag ไว้) → โชว์ทันทีไม่รอ delay + ค้างไว้อย่างน้อย 900ms ให้เห็นเป็นจังหวะเข้าระบบ
+            // หน้าแรกหลัง login (Login.cshtml ตั้ง flag ไว้) → โชว์ทันที + ค้างไว้อย่างน้อย 900ms ให้เห็นเป็นจังหวะเข้าระบบ
             let afterLogin = false
             try { afterLogin = sessionStorage.getItem('sf_after_login') === '1'; sessionStorage.removeItem('sf_after_login') } catch (_) {}
-            // หน้าที่ตั้ง ViewData["LoaderNow"] = true → โชว์ทันทีเหมือนกัน (ค้างอย่างน้อย 400ms กันกระพริบ)
-            const loaderNow = @((ViewData["LoaderNow"] as bool? ?? false) ? "true" : "false")
-            const minShow   = afterLogin ? 900 : loaderNow ? 400 : 0
+            // หน้าอื่น — ไม่ใช้ loader: ลบทิ้งเลย แต่ยังประกาศ sfLoaderDone / sfNetBegin / sfNetEnd เป็น no-op ไว้ (api.js + Dashboard เรียกอยู่)
+            if (!afterLogin) {
+                el.remove()
+                window.sfLoaderDone = window.sfNetBegin = window.sfNetEnd = () => {}
+                return
+            }
+            const minShow = 900
             const shownAt = Date.now()
-            if (afterLogin || loaderNow) el.classList.add('sf-loader-now', 'sf-loader-shown')
-            // จาง-เข้าเริ่มแล้ว (หลัง delay 1.5 วิ) → ตอนปิดให้จางออกนุ่มๆ + เริ่มบังการคลิก / ปิดก่อนนั้น = หายทันที ไม่เคยเห็น
-            // (เช็ค target — animationstart ของกล่องข้างใน bubble ขึ้นมาด้วย ตั้งแต่ 0 วิ)
-            el.addEventListener('animationstart', e => { if (e.target === el) el.classList.add('sf-loader-shown') })
+            el.classList.add('sf-loader-shown')
             window.sfLoaderDone = function () {
                 if (done) return
                 const wait = minShow - (Date.now() - shownAt)
@@ -101,11 +102,24 @@
         </a>
 
         <nav class="sf-nav" id="mainNav">
-            <div class="sf-nav-group" id="navGroupDashboards">
-                <div class="sf-nav-head pill-group-title">Dashboards</div>
-                <a class="sf-link" id="dashboardNav" href="Inventory/Dashboard"><i class="bi bi-speedometer2"></i><span class="sf-nav-label nav-label">Dashboard</span></a>
-                <a class="sf-link" id="OpDashboardNav" href="Inventory/OpDashboard"><i class="bi bi-display"></i><span class="sf-nav-label nav-label">OpDashboard</span></a>
-                <a class="sf-link" id="lineDashboardNav" href="Inventory/LineDashboard"><i class="bi bi-grid-3x3-gap"></i><span class="sf-nav-label nav-label">Line Monitoring</span></a>
+            <!-- Dashboards — ปุ่มเดียว กดแล้วเปิดแผงด้านข้าง (แบบเดียวกับ Tools — ดู toggleNavFly()) -->
+            <div class="sf-nav-group sf-tools" id="navGroupDashboards">
+                <button type="button" class="sf-link sf-tools-btn" id="dashboardsBtn" onclick="toggleNavFly(this)"
+                        aria-haspopup="true" aria-expanded="false" aria-controls="dashboardsFlyout">
+                    <i class="bi bi-grid-1x2"></i><span class="sf-nav-label pill-group-title">Dashboards</span><i class="bi bi-chevron-right sf-tools-caret" aria-hidden="true"></i>
+                </button>
+                <div class="sf-tools-fly" id="dashboardsFlyout" role="menu" aria-labelledby="dashboardsBtn">
+                    <div class="sf-tools-head">Dashboards</div>
+                    <a class="sf-link" id="dashboardNav" href="Inventory/Dashboard" role="menuitem"><i class="bi bi-speedometer2"></i><span class="sf-nav-label nav-label">Dashboard</span></a>
+                    <a class="sf-link" id="OpDashboardNav" href="Inventory/OpDashboard" role="menuitem"><i class="bi bi-display"></i><span class="sf-nav-label nav-label">OpDashboard</span></a>
+                    <a class="sf-link" id="lineDashboardNav" href="Inventory/LineDashboard" role="menuitem"><i class="bi bi-grid-3x3-gap"></i><span class="sf-nav-label nav-label">Line Monitoring</span></a>
+                </div>
+            </div>
+            <!-- Consume Stock — ลิงก์เดี่ยวใต้ Dashboards (ไม่มีหัวกลุ่ม) -->
+            <div class="sf-nav-group" id="navGroupConsume">
+                <!-- icon ขวดเคมี (Erlenmeyer) — Bootstrap Icons 1.11.3 ยังไม่มี flask เลยใช้ SVG แทน ขนาด/สีตาม <i> เหมือน icon อื่น (1em + currentColor) -->
+                <a class="sf-link" id="consumeStockNav" href="Inventory/ConsumeStock"><i class="bi"><svg viewBox="0 0 16 16" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="display:block"><rect x="5" y="1" width="6" height="2.4" rx=".6"/><path d="M6.2 3.4v3.3L2.3 13.2a1.2 1.2 0 0 0 1 1.8h9.4a1.2 1.2 0 0 0 1-1.8L9.8 6.7V3.4"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4.2 10h7.6l1.7 3a.6.6 0 0 1-.5.9H3a.6.6 0 0 1-.5-.9zM6 11.7a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0zM8.6 12.9a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0z"/></svg></i><span class="sf-nav-label nav-label">Consume Stock</span></a>
+                <a class="sf-link" id="wipNav" href="Inventory/WIP"><i class="bi bi-boxes"></i><span class="sf-nav-label nav-label">WIP</span></a>
             </div>
             <div class="sf-nav-group" id="navGroupInventory">
                 <div class="sf-nav-head pill-group-title">Inventory</div>
@@ -120,13 +134,21 @@
                 <a class="sf-link" id="splitNav" href="Inventory/Split"><i class="bi bi-scissors"></i><span class="sf-nav-label nav-label">Split</span></a>
                 <a class="sf-link" id="mergeNav" href="Inventory/Merge"><i class="bi bi-layers"></i><span class="sf-nav-label nav-label">Merge</span></a>
                 <a class="sf-link" id="assemblyNav" href="Inventory/Assembly"><i class="bi bi-puzzle"></i><span class="sf-nav-label nav-label">Assembly</span></a>
-            </div>
-            <div class="sf-nav-group" id="navGroupOther">
-                <div class="sf-nav-head pill-group-title">Tools</div>
                 <a class="sf-link" id="printQrNav" href="Inventory/PrintQR"><i class="bi bi-qr-code"></i><span class="sf-nav-label nav-label">Print QR</span></a>
-                <a class="sf-link" id="orderNav" href="Inventory/Order"><i class="bi bi-cart3"></i><span class="sf-nav-label nav-label">Order</span></a>
-                <a class="sf-link" id="searchNav" href="Inventory/Search"><i class="bi bi-search"></i><span class="sf-nav-label nav-label">Search</span></a>
-                <a class="sf-link" id="masterManagementNav" href="Inventory/MasterManagement"><i class="bi bi-sliders"></i><span class="sf-nav-label nav-label">Master</span></a>
+            </div>
+            <!-- Tools — ปุ่มฟันเฟืองปุ่มเดียว กดแล้วเปิดแผง (flyout) ด้านข้าง sidebar / <1200px (drawer) กางลงข้างล่างปุ่มแทน — ดู toggleNavFly()
+                 ลิงก์ยังอยู่ใน #mainNav + id เดิม → setNavVisibility / ไฮไลต์ active / updateNavGroups ทำงานเหมือนเดิม -->
+            <div class="sf-nav-group sf-tools" id="navGroupOther">
+                <button type="button" class="sf-link sf-tools-btn sf-tools-gear" id="toolsBtn" onclick="toggleNavFly(this)"
+                        aria-haspopup="true" aria-expanded="false" aria-controls="toolsFlyout">
+                    <i class="bi bi-gear"></i><span class="sf-nav-label pill-group-title">Tools</span><i class="bi bi-chevron-right sf-tools-caret" aria-hidden="true"></i>
+                </button>
+                <div class="sf-tools-fly" id="toolsFlyout" role="menu" aria-labelledby="toolsBtn">
+                    <div class="sf-tools-head">Tools</div>
+                    <a class="sf-link" id="orderNav" href="Inventory/Order" role="menuitem"><i class="bi bi-cart3"></i><span class="sf-nav-label nav-label">Order</span></a>
+                    <a class="sf-link" id="searchNav" href="Inventory/Search" role="menuitem"><i class="bi bi-search"></i><span class="sf-nav-label nav-label">Search</span></a>
+                    <a class="sf-link" id="masterManagementNav" href="Inventory/MasterManagement" role="menuitem"><i class="bi bi-sliders"></i><span class="sf-nav-label nav-label">Master</span></a>
+                </div>
             </div>
         </nav>
 
@@ -248,6 +270,7 @@
     <script src="lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="js/config.js"></script>
     <script src="js/api.js"></script>
+    <script src="js/consumeStock.config.js"></script>
     <script src="js/printerCache.js"></script>
     <script src="js/i18n.js"></script>
     <script src="js/notifications.js" asp-append-version="true"></script>
@@ -350,7 +373,8 @@
         let isLoggingOut = false;
 
         // Landing page: Admin (FULL_ACCESS_ROLES) -> Dashboard เสมอ
-        // ที่เหลือ: มี permission Dashboard ? ใช้ : มี OpDashboard ? ใช้ : มี Print ? ใช้ : เอาหน้าแรกใน PAGE_PERMISSIONS ที่มี permission
+        // ที่เหลือ: หน้าแรกที่มี permission ตามลำดับเมนูใน sidebar (NAV_GROUPS — Dashboards → Consume Stock → Inventory → Operations → Other)
+        // ต้อง sync กับ resolveLandingPage() ใน Views/Auth/Login.cshtml
         function goHome() {
             try {
                 const user  = JSON.parse(localStorage.getItem('user') || '{}')
@@ -362,12 +386,9 @@
                     return
                 }
 
-                const hasPerm = p => perms.includes(p)
-                let navId
-                if      (hasPerm("WMS.UI.Page.Dashboard"))   navId = "dashboardNav"
-                else if (hasPerm("WMS.UI.Page.OpDashboard")) navId = "OpDashboardNav"
-                else if (hasPerm("WMS.UI.Page.Print"))       navId = "printQrNav"
-                else    navId = PAGE_PERMISSIONS.find(p => hasPerm(p.perm))?.nav
+                const allowed = new Set(PAGE_PERMISSIONS.filter(p => perms.includes(p.perm)).map(p => p.nav))
+                const navId   = Object.values(NAV_GROUPS).flat().find(id => allowed.has(id))
+                    || PAGE_PERMISSIONS.find(p => allowed.has(p.nav))?.nav   // เผื่อเมนูที่ไม่ได้อยู่ใน NAV_GROUPS
 
                 window.location.href = (navId && NAV_URL[navId]) || 'Inventory/Dashboard'
             } catch (_) {
@@ -493,6 +514,8 @@
             ["masterManagementNav",  "masterManagementNavMobile"],
             ["printQrNav",           "printQrNavMobile"],
             ["orderNav",             "orderNavMobile"],
+            ["wipNav",               "wipNavMobile"],
+            ["consumeStockNav",      "consumeStockNavMobile"],
             ["searchNav",            "searchNavMobile"],
         ];
         // desktop nav id -> URL ปลายทาง (ใช้กับ goHome() เพื่อหา landing page จาก NAV_BY_ROLE)
@@ -511,6 +534,8 @@
             masterManagementNav: 'Inventory/MasterManagement',
             printQrNav:          'Inventory/PrintQR',
             orderNav:            'Inventory/Order',
+            wipNav:              'Inventory/WIP',
+            consumeStockNav:     'Inventory/ConsumeStock',
             searchNav:           'Inventory/Search',
         };
         // permission -> เมนู/หน้าที่อนุญาตให้เห็น (ลำดับนี้ยังใช้เป็นลำดับ fallback หา landing page ใน goHome() ข้อ 4)
@@ -529,6 +554,8 @@
             { perm: "WMS.UI.Page.Master",       nav: "masterManagementNav" },
             { perm: "WMS.UI.Page.Print",        nav: "printQrNav"          },
             { perm: "WMS.UI.Page.Order",        nav: "orderNav"            },
+            { perm: "WMS.UI.Page.WIP",          nav: "wipNav"              },
+            { perm: "WMS.UI.Page.Consume_Stock", nav: "consumeStockNav"    },   // เบิกเข้า/เบิกออก Part ที่สนใจ
             { perm: "WMS.UI.Page.Search",       nav: "searchNav"           },   // ค้นหา W/O ที่ Part รับเข้าได้
         ];
         // role ที่ได้เห็นทุกเมนูโดย default ไม่ต้องเช็ค permission เลย (ที่เหลือทั้งหมดคุมด้วย permission ล้วนๆ)
@@ -577,9 +604,10 @@
         // ชื่อหัวกลุ่มแปลตาม NAV_LABELS / ตอน sidebar ย่อเหลือไอคอน ใช้ title ของลิงก์เป็น tooltip ชื่อหน้า
         const NAV_GROUPS = {
             navGroupDashboards: ["dashboardNav", "OpDashboardNav", "lineDashboardNav"],
+            navGroupConsume:    ["consumeStockNav", "wipNav"],
             navGroupInventory:  ["lotsNav", "workOrdersNav", "transactionsNav"],
-            navGroupOperations: ["receiveNav", "moveNav", "splitNav", "mergeNav", "assemblyNav"],
-            navGroupOther:      ["printQrNav", "orderNav", "searchNav", "masterManagementNav"],
+            navGroupOperations: ["receiveNav", "moveNav", "splitNav", "mergeNav", "assemblyNav", "printQrNav"],
+            navGroupOther:      ["orderNav", "searchNav", "masterManagementNav"],
         };
 
         function updateNavGroups() {
@@ -592,6 +620,14 @@
                 const head = g.querySelector(".pill-group-title");
                 if (head && dict[gid]) head.textContent = dict[gid];
             });
+            // กลุ่มแบบปุ่ม + แผง (sf-tools) — หัวแผง + tooltip ปุ่มแปลตามชื่อกลุ่ม
+            document.querySelectorAll("#mainNav .sf-tools").forEach(g => {
+                const name = dict[g.id] || g.querySelector(".pill-group-title")?.textContent || "";
+                const head = g.querySelector(".sf-tools-head");
+                if (head) head.textContent = name;
+                const btn = g.querySelector(".sf-tools-btn");
+                if (btn) btn.title = name;
+            });
             document.querySelectorAll("#mainNav a.sf-link").forEach(a => {
                 a.title = a.querySelector(".nav-label").textContent;
             });
@@ -601,8 +637,41 @@
 
         // ── Sidebar: drawer (<1200px) + ย่อ/ขยาย (≥1200px, จำค่าใน localStorage) ──
         function openSideNav()  { document.body.classList.add("side-open") }
-        function closeSideNav() { document.body.classList.remove("side-open") }
+        function closeSideNav() { document.body.classList.remove("side-open"); closeNavFly() }
         document.addEventListener("keydown", e => { if (e.key === "Escape") closeSideNav() })
+
+        // ── กลุ่มแบบปุ่ม + แผง (Dashboards / Tools) — ≥1200px: แผงลอย (position: fixed) ข้างขวา sidebar ตรงระดับปุ่ม
+        //    <1200px: กางลงใต้ปุ่มใน drawer / เปิดได้ทีละแผง ──
+        function toggleNavFly(btn) {
+            const fly = document.getElementById(btn.getAttribute("aria-controls"))
+            const wasOpen = fly.classList.contains("open")
+            closeNavFly()
+            if (wasOpen) return
+            if (window.matchMedia("(min-width: 1200px)").matches) {
+                const r = btn.getBoundingClientRect(), side = document.getElementById("sideNav").getBoundingClientRect()
+                fly.style.left = (side.right + 10) + "px"
+                fly.classList.add("open")
+                // ชิดขอบบนของปุ่ม แต่ไม่ล้นจอล่าง
+                fly.style.top = Math.max(8, Math.min(r.top - 8, window.innerHeight - fly.offsetHeight - 8)) + "px"
+            } else {
+                fly.style.left = fly.style.top = ""
+                fly.classList.add("open")
+            }
+            btn.setAttribute("aria-expanded", "true")
+        }
+        function closeNavFly() {
+            document.querySelectorAll("#mainNav .sf-tools-fly.open").forEach(f => f.classList.remove("open"))
+            document.querySelectorAll("#mainNav .sf-tools-btn").forEach(b => b.setAttribute("aria-expanded", "false"))
+        }
+        document.addEventListener("click", e => { if (!e.target.closest("#mainNav .sf-tools")) closeNavFly() })
+        document.addEventListener("keydown", e => { if (e.key === "Escape") closeNavFly() })
+        window.addEventListener("resize", closeNavFly)
+        // drawer: แผงกางอยู่ใน nav เอง (scroll ได้ปกติ) — ปิดตอน scroll เฉพาะแบบแผงลอย
+        document.getElementById("mainNav")?.addEventListener("scroll", () => { if (window.matchMedia("(min-width: 1200px)").matches) closeNavFly() })
+        // อยู่หน้าใดหน้าหนึ่งในกลุ่ม → ไฮไลต์ปุ่มของกลุ่มด้วย (ลิงก์ซ่อนอยู่ในแผง)
+        document.querySelectorAll("#mainNav .sf-tools").forEach(g => {
+            if (g.querySelector(".sf-tools-fly a.active")) g.querySelector(".sf-tools-btn")?.classList.add("active")
+        })
         document.querySelectorAll("#mainNav a.sf-link").forEach(a => a.addEventListener("click", closeSideNav))
         function toggleSideCollapse() {
             const collapsed = document.documentElement.classList.toggle("side-collapsed")
@@ -680,7 +749,37 @@
             //console.log("User Info : ", user.roles)
 
             applyNavVisibility(user.roles, user.permissions)
+            sfInitConsumeNotice(user)
 
+        }
+
+        // ── จุดแดงที่เมนู Consume Stock = มี Order (material request) Pending ของ Part ในหน้า Consume Stock ──
+        //    เฉพาะคนที่เห็นหน้า Consume Stock + มีสิทธิ์ WMS.UI.Consume.Out (คนเตรียมของ) / Admin เห็นเสมอ — เช็คทุก 5 นาที
+        //    อยู่หน้า Consume Stock เอง → หน้านั้นเช็คอยู่แล้ว เรียก sfSetConsumeNotice(n) มาให้ (ไม่ยิงซ้ำจากตรงนี้)
+        //    รายการ Part / ฟังก์ชันดึง Order Pending อยู่ที่ js/consumeStock.config.js (ใช้ร่วมกับหน้า Consume Stock)
+        let _sfConsumeNoticeOn = false
+        function sfSetConsumeNotice(n) {
+            if (!_sfConsumeNoticeOn) return
+            ;["consumeStockNav", "consumeStockNavMobile"].forEach(id => {
+                const icon = document.querySelector(`#${id} > i`)
+                if (!icon) return
+                let dot = icon.querySelector(".sf-nav-dot")
+                if (n > 0 && !dot) { dot = document.createElement("span"); dot.className = "sf-nav-dot"; icon.appendChild(dot) }
+                if (!(n > 0)) dot?.remove()
+                if (dot && n > 0) dot.title = `มี Order รอดำเนินการ ${n} รายการ`
+            })
+        }
+        async function sfCheckConsumeNotice() {
+            const res = await consumeLoadPending(consumeNoticeStatuses())
+            if (Object.keys(res).length) sfSetConsumeNotice(Object.values(res).reduce((s, rows) => s + rows.length, 0))
+        }
+        function sfInitConsumeNotice(user) {
+            // คนเตรียม (Consume.Out) → Pending / คนสั่ง (Consume.Request) → Assigned — กติกาอยู่ที่ consumeNoticeStatuses (consumeStock.config.js)
+            _sfConsumeNoticeOn = consumeNoticeStatuses(user).length > 0
+            if (!_sfConsumeNoticeOn || !getToken()) return
+            if (window.location.pathname.toLowerCase().includes("/inventory/consumestock")) return
+            sfCheckConsumeNotice()
+            setInterval(sfCheckConsumeNotice, CONSUME_PENDING_INTERVAL)
         }
         //=======================================
         checkLogin()

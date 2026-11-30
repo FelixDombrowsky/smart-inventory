@@ -35,6 +35,29 @@
 /* card ในหน้านี้ใช้ token สีเดียวกับหน้า Master อื่น (dark mode) */
 [data-theme="dark"] .layout-card { background:var(--card); }
 .layout-card-actions .btn-action-menu { width:32px; height:32px; }
+
+/* ── Location picker (Template Name / Description / Location) — pattern เดียวกับหน้า Printers แต่ไม่ได้อยู่ใน modal เลยใช้ absolute ได้ ── */
+/* location badge บน layout card (icon + ชื่อ ย้อมสีตามประเภท) — เหมือนหน้า Printers */
+.loc-type-badge {
+    display:inline-flex; align-items:center; gap:4px;
+    padding:2px 9px 2px 7px; border-radius:20px; font-size:11px; font-weight:700;
+    white-space:nowrap; line-height:1.6; max-width:100%; overflow:hidden; text-overflow:ellipsis;
+}
+.loc-wrap { position:relative; }
+.loc-input { padding-left:34px !important; }
+.loc-icon { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--t3); pointer-events:none; }
+.loc-dd {
+    position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:1050;
+    background:#fff; border:1.5px solid var(--blue); border-radius:10px;
+    box-shadow:0 6px 24px rgba(0,0,0,.12); max-height:230px; overflow-y:auto; display:none;
+}
+.loc-item {
+    padding:9px 12px; font-size:13px; cursor:pointer;
+    border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; transition:.12s;
+}
+.loc-item:last-child { border-bottom:none; }
+.loc-item:hover { background:var(--blue-lt); }
+[data-theme="dark"] .loc-dd { background:var(--card); }
 </style>
 
 <!-- Toast container (showToast ด้านล่าง — รูปแบบเดียวกับหน้า Print QR ที่ _LabelDesign ใช้อยู่เดิม) -->
@@ -56,6 +79,9 @@
 
 @section Scripts {
 <script src="js/zplBuilder.js"></script>
+<script src="js/loadLocation.js"></script>
+<script src="js/locationAutocomplete.js"></script>
+<script src="js/locationTypeMeta.js"></script>
 <script>
     // ── Toast ──
     function showToast(msg, type) {
@@ -93,9 +119,17 @@
     }
 
     // ── Init ── ?edit={id} = เปิด layout นั้นในโหมดแก้ไขทันที (ลิงก์ "Design Layout" จากหน้า Print QR ส่งมา)
-    ;(function () {
+    // โหลด location master ก่อน list/เปิด layout เพื่อให้ badge บน card และ dsSetLocation() resolve ชื่อ location จาก _locIdMap ได้
+    ;(async function () {
         const editId = new URLSearchParams(location.search).get('edit')
+        await loadLocation()
         loadLayoutList()
+        createLocationAutocomplete({
+            inputId: 'dsLocationSearch', dropdownId: 'dsLocationDropdown',
+            locations: Array.from(_locNameMap.values()).filter(l => l.isActive !== false),
+            onSelect: loc => { document.getElementById('dsLocationId').value = loc.id },
+            onClear:  ()  => { document.getElementById('dsLocationId').value = '' }
+        })
         if (editId) openEditMode(editId)
     })()
 </script>

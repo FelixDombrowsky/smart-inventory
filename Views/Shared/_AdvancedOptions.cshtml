@@ -83,13 +83,18 @@ function toggleAdvancedOptions() {
 // ซ่อน/แสดง Skip toggle แต่ละแถวตาม permission ของ user (data-perm ต้องตรงกับ user.permissions)
 // ถ้าไม่มี permission ที่ match เลยสักแถว จะซ่อนการ์ด Advanced Options ทั้งการ์ด
 // isAdmin = true จะแสดงทุกแถว เพราะ Admin ส่ง permissions มาเป็น array ว่าง (หมายถึงทำได้ทุกสิทธิ์อยู่แล้ว)
-function applyAdvancedOptionsPermissions(permissions, isAdmin) {
+// Force: มี WMS.Force.SkipValidation.X = ติ๊ก WMS.SkipValidation.X ไว้ให้ตั้งแต่ต้น (+ โชว์แถวนั้น) — ติ๊กออกเองได้ ไม่ล็อก
+// แค่ช่วยไม่ต้องกดซ้ำทุกครั้ง / Admin ใช้ตาม permission ที่มีจริงเหมือน user ทั่วไป (isAdmin ไม่ติ๊กให้ทุกแถว)
+// card = การ์ดที่จะใช้ (ไม่ส่ง = การ์ดของ partial นี้) — หน้า Lots ส่งการ์ดสำเนาของ Quick Merge มาได้
+function applyAdvancedOptionsPermissions(permissions, isAdmin, card = document.getElementById('advAdvancedOptions')) {
     const perms = Array.isArray(permissions) ? permissions : []
-    const card  = document.getElementById('advAdvancedOptions')
     let anyVisible = false
     card.querySelectorAll('[data-perm]').forEach(row => {
-        const visible = isAdmin || perms.includes(row.dataset.perm)
+        const force   = perms.includes(row.dataset.perm.replace('WMS.SkipValidation.', 'WMS.Force.SkipValidation.'))
+        const visible = isAdmin || force || perms.includes(row.dataset.perm)
         row.style.display = visible ? '' : 'none'
+        const chk = row.querySelector('input[type="checkbox"]')
+        if (chk) chk.checked = visible && force
         anyVisible = anyVisible || visible
     })
     card.style.display = anyVisible ? '' : 'none'

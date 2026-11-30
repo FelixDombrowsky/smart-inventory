@@ -279,7 +279,7 @@
                 <div class="rp-card-head">
                     <i class="bi bi-shuffle" style="color:var(--blue)"></i>
                     <span data-i18n="childLot">Child Lot</span>
-                    <span class="count-badge" id="spCountBadge">0/10</span>
+                    <span class="count-badge" id="spCountBadge">0/20</span>
                     <div style="margin-left:auto">
                         <button onclick="spOpenAddRowModal()"
                                 style="padding:5px 14px;border:1.5px solid var(--border);border-radius:7px;background:#fff;color:var(--t2);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;white-space:nowrap"
@@ -430,6 +430,7 @@
 
 @section Scripts {
 <script src="js/api.js"></script>
+<script src="js/rawBarcodeTemplate.js"></script>
 <script src="js/zplBuilder.js"></script>
 <script src="js/printerPicker.js"></script>
 <script src="js/bluetoothPrinter.js"></script>
@@ -805,10 +806,13 @@
         spAddRowRecalc()
     }
 
-    // แถวใหม่ที่จะเพิ่มได้อีกสูงสุด (10 รวม remnant row ของ Parent ด้วย)
+    // จำนวน Lot สูงสุดต่อการ Split (รวม remnant row ของ Parent ด้วย)
+    const SP_MAX_LOTS = 20
+
+    // แถวใหม่ที่จะเพิ่มได้อีกสูงสุด (SP_MAX_LOTS รวม remnant row ของ Parent ด้วย)
     function _spMaxNewRows() {
         const existingRowCount = document.querySelectorAll('#spTable tr[data-row-id]').length
-        return 9 - existingRowCount
+        return (SP_MAX_LOTS - 1) - existingRowCount
     }
 
     function spAddRowRecalc() {
@@ -923,7 +927,7 @@
     function spAddRow(qty) {
         if (!spSourceLot) { toast(spDict().pleaseSelectLotFirst, 'err'); return }
         const rows = document.querySelectorAll('#spTable tr[data-row-id]')
-        if (rows.length + 1 >= 10) { toast(spDict().reachedMaxWithParent, 'warn'); return }
+        if (rows.length + 1 >= SP_MAX_LOTS) { toast(spDict().reachedMaxWithParent, 'warn'); return }
 
         const id  = ++_spRowSeq
         const loc = spSourceLot.location ?? spSourceLot.locationCode ?? ''
@@ -958,7 +962,7 @@
     function spUpdateTotals() {
         spRenderRemnantRow()
         const rows  = [...document.querySelectorAll('#spTable tr[data-row-id]')]
-        document.getElementById('spCountBadge').textContent = (rows.length + (spSourceLot ? 1 : 0)) + '/10'
+        document.getElementById('spCountBadge').textContent = (rows.length + (spSourceLot ? 1 : 0)) + '/' + SP_MAX_LOTS
         // Total Label = Child Lot ใหม่ทุกแถว + Parent Lot เดิม 1 ใบ (ต้องพิมพ์ label ใหม่ด้วยเพราะ qty เปลี่ยน)
         const totalLabelsEl = document.getElementById('spTotalLabels')
         if (totalLabelsEl) {
@@ -1103,7 +1107,7 @@
             po:                  spSourceLot.po ?? '',
             inventoryNo:         spSourceLot.inventoryNo ?? '',
             traceId:             spSourceLot.traceId ?? '',
-            workOrder:           spSourceLot.workOrder ?? '',
+            ...spSmtFields(qty, lotNo),   // Preview ลูกที่ยังไม่ split = "(Auto-Gen)"
             line:                spSourceLot.lineName ?? spSourceLot.line ?? '',
             lotNo:               lotNo,
             uniqueId:            '(Auto-Gen)',   // Preview เท่านั้น — uniqueId จริงจะ fetch สดตอน print จริง (ไม่ fetch ตอน preview กันยิง API ถี่เกิน)
@@ -1118,6 +1122,7 @@
             dataX: cfg.dataX ?? 373, dataY: cfg.dataY ?? 58,
             fontSize: cfg.fontSize ?? 22, lineHeight: cfg.lineHeight ?? 33, valOffset: cfg.valOffset ?? 151,
         }
+        applyWorkOrderByLayout(data, cfg)   // W/O ตาม template (spSmtFields)
         const textFields = buildLabelTextFields(cfg.labelFields, data)
         const zpl = buildZpl({ qrContent: buildQrContent(data, cfg.qrFields ?? null), textFields, ...sliders })
 
@@ -1175,6 +1180,20 @@
         }
     }
 
+    // field ของ label ที่ตามโหมด SMT — ใช้ทั้ง Preview / Lot ลูก / Lot แม่ (ดู docs/rawData_create.md ส่วนที่ 2)
+    //  - workOrder / subWorkOrder ตั้งตาม template ตอน build ZPL (applyWorkOrderByLayout) เหมือน Re-Print หน้า Lots
+    //  - rawBarCode = raw ของ Lot แม่ แก้ quantity + barcodeSerial = lotNo ของใบที่พิมพ์ (format SMT เท่านั้น — rawBarcodeWithQty)
+    function spSmtFields(qty, lotNo) {
+        const cur = String(spSourceLot.workOrder ?? '').trim()
+        return {
+            workOrder:    cur,
+            subWorkOrder: '',
+            _curWo:       cur,
+            _initWo:      String(spSourceLot.initialWorkOrder ?? '').trim() || cur,
+            rawBarCode:   rawBarcodeWithQty(spSourceLot.rawBarCode ?? '', qty, { barcodeSerial: lotNo }),
+        }
+    }
+
     // พิมพ์ label ของ Lot ลูก 1 ใบ หลัง split สำเร็จ — ใช้ Layout/Printer ที่เลือกไว้ + ข้อมูลจาก Parent Lot
     // isReprint: ครั้งแรกหลัง split = Print ปกติ / กดพิมพ์ซ้ำหลังครั้งแรกไม่สำเร็จ (spReprintChild) = Re-Print
     async function spPrintChildLabel(childLotNo, qty, isReprint = false) {
@@ -1209,8 +1228,7 @@
             po:                  spSourceLot.po ?? '',
             inventoryNo:         spSourceLot.inventoryNo ?? '',
             traceId:             spSourceLot.traceId ?? '',
-            rawBarCode:          spSourceLot.rawBarCode ?? '',
-            workOrder:           spSourceLot.workOrder ?? '',
+            ...spSmtFields(qty, childLotNo),
             line:                spSourceLot.lineName ?? spSourceLot.line ?? '',
             lotNo:               childLotNo,
             uniqueId,
@@ -1225,6 +1243,7 @@
             dataX: cfg.dataX ?? 373, dataY: cfg.dataY ?? 58,
             fontSize: cfg.fontSize ?? 22, lineHeight: cfg.lineHeight ?? 33, valOffset: cfg.valOffset ?? 151,
         }
+        applyWorkOrderByLayout(data, cfg)   // W/O ตาม template (spSmtFields)
         const textFields = buildLabelTextFields(cfg.labelFields, data)
         const zpl = buildZpl({ qrContent: buildQrContent(data, cfg.qrFields ?? null), textFields, ...sliders })
 
@@ -1265,8 +1284,7 @@
             po:                  spSourceLot.po ?? '',
             inventoryNo:         spSourceLot.inventoryNo ?? '',
             traceId:             spSourceLot.traceId ?? '',
-            rawBarCode:          spSourceLot.rawBarCode ?? '',
-            workOrder:           spSourceLot.workOrder ?? '',
+            ...spSmtFields(spSourceLot.onHandQty ?? 0, spSourceLot.lotNo),
             line:                spSourceLot.lineName ?? spSourceLot.line ?? '',
             lotNo:               spSourceLot.lotNo,
             uniqueId,
@@ -1281,6 +1299,7 @@
             dataX: cfg.dataX ?? 373, dataY: cfg.dataY ?? 58,
             fontSize: cfg.fontSize ?? 22, lineHeight: cfg.lineHeight ?? 33, valOffset: cfg.valOffset ?? 151,
         }
+        applyWorkOrderByLayout(data, cfg)   // W/O ตาม template (spSmtFields)
         const textFields = buildLabelTextFields(cfg.labelFields, data)
         const zpl = buildZpl({ qrContent: buildQrContent(data, cfg.qrFields ?? null), textFields, ...sliders })
 
@@ -1525,7 +1544,9 @@
                 const row = rows[i]
                 const qty = parseFloat(row.querySelector('[data-qty-input]')?.value) || 0
                 try {
-                    const trRes = await api('/inventory/new-lotNo', 'GET')
+                    // ขอเลข Lot ลูกให้ prefix ตรงกับ parent (เช่น LOT-xxx → LOT-yyy, SMT-xxx → SMT-yyy) — parent ไม่มี "-" ก็ขอแบบไม่ใส่ prefix
+                    const parentPrefix = String(spSourceLot.lotNo ?? '').includes('-') ? spSourceLot.lotNo.split('-')[0] : ''
+                    const trRes = await api(`/inventory/new-lotNo${parentPrefix ? `?prefix=${encodeURIComponent(parentPrefix)}` : ''}`, 'GET')
                     const childLotNo = trRes?.lotNo ?? trRes?.traceId ?? trRes?.id ?? null
                     // backend สะกด "longitude" ผิดเป็น "longtitude" (ยืนยันจาก Swagger request จริงที่ทดสอบสำเร็จ) ต้องส่งตามนี้เป๊ะๆ
                     const payload = { parentLotNo: spSourceLot.lotNo, childLotNo, qty, latitude, longtitude: longitude, heigth, options }

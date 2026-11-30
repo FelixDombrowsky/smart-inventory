@@ -71,10 +71,20 @@ const DIM_PAD = new THREE.Color('#e4e7ec')
 const SPHERE = new THREE.SphereGeometry(1, 36, 22)
 const PAD_H = 0.06
 
-// ── ผังที่เลือกได้ในหัวการ์ด (dropdown #l3dMap) — ตอนนี้มีแค่ Busrun (ผังด้านล่างทั้งหมด = PDF "New layout_ BUSRUN(WMS_OMS)")
-// เพิ่มผังใหม่: เพิ่ม entry ที่นี่ + แยก buildZoneDefs()/buildStatic() ของผังนั้น แล้วสลับตาม id ตอนเปลี่ยน dropdown
-const MAPS = [{ id: 'busrun', name: 'Busrun' }]
-const currentMap = MAPS[0]
+// ── ผังที่เลือกได้ในหัวการ์ด (dropdown #l3dMap) — Busrun = ผังในไฟล์นี้ทั้งหมด (PDF "New layout_ BUSRUN(WMS_OMS)")
+// SMT E-WIP = js/layout3d-smt.js (import ตอนเลือกครั้งแรก, URL มี version จาก Dashboard ผ่าน window.L3D_SMT_URL) — ดู switchMap()
+// ผังที่เลือกจำไว้ใน localStorage / #l3dCard[data-map] ใช้ซ่อน-แสดงปุ่มในหัวการ์ดเฉพาะผัง (.l3d-busrun-only / .l3d-smt-only)
+const MAPS = [{ id: 'busrun', name: 'Busrun' }, { id: 'smt', name: 'SMT E-WIP' }]
+const MAP_KEY = 'sf_l3d_map'
+let currentMap = MAPS[0]
+let smtMap = null, smtPromise = null
+const isBusrun = () => currentMap.id === 'busrun'
+const SMT_POS = /^\s*(FG|[A-D])\s*0*(\d{1,4})\s*$/i   // ชื่อ location ที่อยู่บนผัง SMT (A0001–D0228, FG001 ...)
+function loadSmt() {
+    return smtPromise ||= import(window.L3D_SMT_URL || './layout3d-smt.js')
+        .then(m => (smtMap = m.default))
+        .catch(err => { smtPromise = null; throw err })
+}
 
 // ── Layout (เมตร) ──
 const BLD_W = 98, BLD_D = 34.5
@@ -268,6 +278,38 @@ function init() {
     applyLang()
     start()
     loadData()
+    let saved = null
+    try { saved = localStorage.getItem(MAP_KEY) } catch (_) { }
+    if (saved && saved !== currentMap.id) switchMap(saved)
+}
+
+// สลับผัง — Busrun ซ่อน canvas/ป้าย + หยุด loop ไว้ (ไม่ทิ้ง scene / lot ที่โหลดแล้ว) ระหว่างโชว์ผังอื่น
+async function switchMap(id) {
+    const m = MAPS.find(x => x.id === id) || MAPS[0]
+    if (m === currentMap) return
+    currentMap = m
+    try { localStorage.setItem(MAP_KEY, m.id) } catch (_) { }
+    if ($('l3dMap')) $('l3dMap').value = m.id
+    $('l3dCard').dataset.map = m.id
+    hideTip()
+    const busrun = isBusrun()
+    renderer.domElement.style.display = labelRenderer.domElement.style.display = busrun ? '' : 'none'
+    if (busrun) {
+        smtMap?.hide()
+        start()
+        applyLang()   // hint / legend / panel ของ Busrun กลับมา
+        if (!S.loadedAt && !S.loading) loadData()
+        return
+    }
+    stop()
+    setHover(null)
+    showLoading(false)
+    try {
+        await loadSmt()
+        if (currentMap.id === 'smt') smtMap.show()   // ผู้ใช้อาจสลับกลับระหว่างรอโหลดโมดูล
+    } catch (err) {
+        console.error('[Layout3D] SMT map load failed', err)
+    }
 }
 
 // ── Static scene (พื้น ห้อง ถนน ป้าย) ──
@@ -865,7 +907,7 @@ function loop() {
     renderer.render(scene, camera)
     labelRenderer.render(scene, camera)
 }
-function start() { if (!running && renderer) { running = true; rafId = requestAnimationFrame(loop) } }
+function start() { if (!running && renderer && isBusrun()) { running = true; rafId = requestAnimationFrame(loop) } }
 function stop() { running = false; cancelAnimationFrame(rafId) }
 
 // ── Auto refresh จาก SignalR: ยิงเฉพาะตอนผังโชว์อยู่บนจอจริง และไม่ถี่กว่าทุก 30 วิ (ยิงทีละหลาย request ต่อ location)
@@ -917,7 +959,7 @@ function clearSelection() {
 
 function renderPanel() {
     const el = $('l3dPanel')
-    if (!el) return
+    if (!el || !isBusrun()) return   // แผงขวาใช้ร่วมกับผัง SMT — ตอนโชว์ผังอื่นอยู่ ห้ามเขียนทับ
     const d = tr()
     if (S.selected) { el.innerHTML = zonePanelHtml(S.zoneByCode.get(S.selected), d); return }
 
@@ -1017,7 +1059,7 @@ function partHtml(p, d) {
 
 function renderLegend() {
     const el = $('l3dLegend')
-    if (!el) return
+    if (!el || !isBusrun()) return
     const d = tr()
     let colors = ''
     if (S.ageOnly) {
@@ -1041,6 +1083,7 @@ function renderLegend() {
 function showLoading(on, failed = false) {
     const el = $('l3dLoading')
     if (!el) return
+    if (!isBusrun()) { el.style.display = 'none'; return }   // โหลดพังตอนอยู่ผังอื่น → กลับมา Busrun แล้ว switchMap() โหลดใหม่ให้
     const d = tr()
     if (failed) {
         el.innerHTML = `<div class="l3d-msg">${esc(d.loadFail)} <button class="l3d-link-btn" data-act="retry">${esc(d.retry)}</button></div>`
@@ -1060,7 +1103,9 @@ function wireUi() {
     if (mapSel) {
         mapSel.innerHTML = MAPS.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')
         mapSel.value = currentMap.id
+        mapSel.addEventListener('change', e => switchMap(e.target.value))
     }
+    $('l3dCard').dataset.map = currentMap.id
     $('l3dCard').addEventListener('click', e => {
         const b = e.target.closest('[data-act]')
         if (!b) return
@@ -1078,7 +1123,8 @@ function wireUi() {
         }
         else if (a === 'view') {
             const v = b.dataset.view
-            if (v === 'in') zoomBy(0.7)
+            if (!isBusrun() && v !== 'full') smtMap?.view(v)   // ปุ่มมุมมองในหัวการ์ดใช้ร่วมกัน — ผัง SMT จัดการกล้องเอง
+            else if (v === 'in') zoomBy(0.7)
             else if (v === 'out') zoomBy(1.4)
             else if (v === 'top') fit(S.selected ? zoneBoxPadded(S.selected) : areaBox('all'), true)
             else if (v === 'all') { clearSelection(); fit(areaBox('all')) }
@@ -1178,7 +1224,7 @@ function applyLang() {
     set('l3dTitle', 'textContent', d.title)
     set('l3dMap', 'title', d.mapTitle)
     set('l3dSearch', 'placeholder', d.search)
-    set('l3dHint', 'textContent', d.hint)
+    if (isBusrun()) set('l3dHint', 'textContent', d.hint)
     set('l3dRefresh', 'title', d.refresh)
     const cm = $('l3dColorMode')
     if (cm) { cm.options[0].text = d.colorType; cm.options[1].text = d.colorAvail }
@@ -1198,16 +1244,39 @@ function applyLang() {
     setUpdated()
     renderLegend()
     renderPanel()
+    smtMap?.applyLang()   // ทับ title ปุ่มมุมมองของผัง SMT + hint / แผง ถ้ากำลังโชว์ผัง SMT
 }
 
+let _partSeq = 0
 window.Layout3D = {
     // Stock Summary ส่ง locationCode ของ lot มา (LOC-xxxx) — รอ map ชื่อ zone→code เสร็จก่อน แล้วซูมไป zone นั้น (รวม location ลูก)
     async focus(code) {
         await zonesMappedPromise
+        const name = locDisplay(code)
+        if (SMT_POS.test(name)) {   // ตำแหน่งบนผัง SMT (B0110 ...) → สลับไปผัง SMT แล้วเลือกช่องนั้น
+            await switchMap('smt')
+            await loadSmt().catch(() => null)
+            $('l3dCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            smtMap?.locate(name)
+            return
+        }
         const z = S.codeToZone.get(code) || S.zoneByCode.get(code)
         if (!z) return
+        if (!isBusrun()) await switchMap('busrun')   // location จาก Stock Summary อยู่บนผัง Busrun เสมอ
         $('l3dCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         selectZone(z.code, { fly: true })
+    },
+    // ค้นหา Part No. ใน Stock Summary — locs = [{ code, name, lots, onHand, parts }] ของ location ที่มีของ
+    // มีตำแหน่งบนผัง SMT → สลับไปผัง SMT + ปักหมุด (ไม่เลื่อนหน้า เพราะค้นทุกครั้งที่พิมพ์) / query ว่างหรือไม่มีตำแหน่ง SMT → ล้างหมุด
+    async showPart(query, locs) {
+        const seq = ++_partSeq
+        const hits = (locs || []).filter(l => SMT_POS.test(l.name || ''))
+        if (!query || !hits.length) { smtMap?.mark('', []); return }
+        const prev = currentMap.id
+        await switchMap('smt')
+        await loadSmt().catch(() => null)
+        if (seq !== _partSeq) return   // พิมพ์ค้นคำใหม่แซงมาระหว่างรอโหลดโมดูล
+        if (!smtMap?.mark(query, hits) && prev !== 'smt') switchMap(prev)   // ชื่อเหมือนแต่ไม่มีช่องนั้นบนผัง → กลับผังเดิม
     },
     refreshSoon() { },   // เลิก refresh อัตโนมัติจาก SignalR แล้ว — โหลดใหม่ผ่านปุ่ม Refresh เท่านั้น (คงไว้กันโค้ดเก่าเรียก)
     applyLang,

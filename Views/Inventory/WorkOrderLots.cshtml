@@ -53,6 +53,8 @@
     text-decoration:none; display:flex; align-items:center; gap:6px;
 }
 .wo-back-btn:hover { background:rgba(255,255,255,.18); color:#fff; }
+.wo-back-btn:disabled { opacity:.55; cursor:not-allowed; }
+.wo-header-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; position:relative; z-index:1; }
 
 /* ── STAT GRID ── */
 .stat-grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:14px; }
@@ -430,8 +432,8 @@
 .wod-section       { border-top:1px solid var(--border); padding:20px 24px; }
 .wod-section-title { font-size:12px; font-weight:700; color:var(--navy); display:flex; align-items:center; gap:7px; margin-bottom:16px; }
 
-/* ── W/O Detail: Child (ซ้าย) / Parent (ขวา) อยู่บรรทัดเดียวกัน ── */
-.wod-rel-row { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--border); }
+/* ── W/O Detail: Child (ซ้าย) / Parent (กลาง) / Main (ขวา) อยู่บรรทัดเดียวกัน ── */
+.wod-rel-row { display:grid; grid-template-columns:1fr 1fr 1fr; border-top:1px solid var(--border); }
 .wod-rel-row > .wod-section { border-top:none; }
 .wod-rel-row > .wod-section + .wod-section { border-left:1px solid var(--border); }
 @@media (max-width:700px) {
@@ -441,6 +443,58 @@
 .wod-rel-list { display:flex; flex-wrap:wrap; gap:8px; }
 .wod-rel-card { display:flex; flex-direction:column; gap:2px; min-width:160px; padding:8px 12px; border:1px solid var(--border); border-radius:9px; text-decoration:none; color:inherit; transition:.15s; }
 .wod-rel-card:hover { border-color:var(--blue); }
+.wod-rel-collapsible.collapsed .wod-rel-card:nth-child(n+4) { display:none; }   /* n+4 = WOD_CHILD_PREVIEW + 1 */
+.wod-rel-more {
+    margin-top:8px; border:none; background:transparent; color:var(--blue); font-size:12px; font-weight:700;
+    cursor:pointer; font-family:inherit; padding:4px 0; display:inline-flex; align-items:center; gap:5px;
+}
+.wod-rel-more:hover { text-decoration:underline; }
+
+/* ── Family Tree (GET /workorder/tree/{main}) — แถวละ 1 W/O, children เยื้องเข้าพร้อมเส้นเชื่อม ── */
+.ft-tool-btn { border:1px solid var(--border); background:var(--card); color:var(--t2); font-size:11.5px; font-weight:600; padding:4px 10px; border-radius:7px; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:5px; }
+.ft-tool-btn:hover { border-color:var(--blue); color:var(--blue); }
+.ft-tree     { max-height:560px; overflow:auto; }
+.ft-node     { position:relative; padding-top:4px; }
+.ft-row {
+    display:flex; align-items:center; gap:10px; min-height:40px; padding:5px 12px 5px 6px;
+    border:1px solid var(--border); border-radius:10px; background:var(--card); transition:.12s;
+}
+.ft-row:hover   { border-color:var(--blue); }
+.ft-row.current { border-color:var(--blue); background:var(--blue-lt); box-shadow:0 0 0 2px rgba(37,99,235,.15); }
+.ft-toggle {
+    width:24px; height:24px; flex-shrink:0; border:none; background:transparent; border-radius:6px; color:var(--t2);
+    cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:12px;
+}
+.ft-toggle:hover:not(.leaf) { background:var(--blue-lt); color:var(--blue); }
+.ft-toggle i { transition:transform .15s; }
+.ft-toggle.leaf { cursor:default; }
+.ft-toggle.leaf i { width:6px; height:6px; border-radius:50%; background:var(--border); }
+.ft-node.collapsed > .ft-row .ft-toggle i { transform:rotate(-90deg); }
+.ft-node.collapsed > .ft-children { display:none; }
+.ft-main  { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; flex:1; }
+.ft-mo    { font-family:ui-monospace,monospace; font-size:13.5px; font-weight:700; color:var(--navy); text-decoration:none; }
+.ft-mo:hover { color:var(--blue); text-decoration:underline; }
+.ft-here  { font-size:10px; font-weight:800; padding:1px 7px; border-radius:20px; background:var(--blue); color:#fff; letter-spacing:.03em; }
+.ft-kids  { font-size:10.5px; font-weight:700; padding:1px 7px; border-radius:20px; background:#f0f2f5; color:var(--t2); }
+.ft-model { font-size:12px; color:var(--t2); }
+.ft-parent { font-size:11px; color:var(--amber); font-weight:600; }
+.ft-meta  { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+.ft-type  { font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:6px; background:#eef2ff; color:#4f46e5; white-space:nowrap; }
+.ft-prog  { display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--t2); white-space:nowrap; min-width:150px; }
+.ft-bar   { width:60px; height:6px; border-radius:20px; background:var(--border); overflow:hidden; flex-shrink:0; }
+.ft-bar i { display:block; height:100%; border-radius:20px; }
+/* เส้นเชื่อม: แนวตั้งจาก parent ลงมา + แนวนอนเข้าแต่ละแถวลูก (ลูกตัวสุดท้ายตัดเส้นแนวตั้งที่กึ่งกลางแถว) */
+.ft-children { position:relative; padding-left:26px; margin-left:17px; }
+.ft-children > .ft-node::before { content:''; position:absolute; left:-14px; top:0; bottom:0; border-left:1.5px solid var(--border); }
+.ft-children > .ft-node:last-child::before { bottom:auto; height:24px; }
+.ft-children > .ft-node::after { content:''; position:absolute; left:-14px; top:24px; width:14px; border-top:1.5px solid var(--border); }
+.ft-orphan-title { display:flex; align-items:center; gap:7px; margin:18px 0 6px; font-size:12px; font-weight:700; color:var(--amber); }
+@@media (max-width:760px) {
+    .ft-row  { flex-wrap:wrap; }
+    .ft-meta { width:100%; padding-left:34px; flex-wrap:wrap; }
+}
+[data-theme="dark"] .ft-kids { background:var(--hover); }
+[data-theme="dark"] .ft-type { background:var(--indigo-lt); color:#a5b4fc; }
 
 /* ── Timeline stepper (Schedule → Create → Start → Close → Target) ── */
 .tl-wrap  { display:flex; align-items:flex-start; overflow-x:auto; padding:4px 2px 8px; }
@@ -610,6 +664,10 @@
             <div class="modal-label"><span data-i18n="newQty">จำนวนใหม่</span> <span style="color:var(--red)">*</span></div>
             <input class="modal-input" id="adjustNewQty" type="number" min="0" placeholder="0">
         </div>
+        <div class="modal-field">
+            <div class="modal-label"><span data-i18n="adjustReason">เหตุผล</span></div>
+            <textarea class="modal-textarea" id="adjustReason" placeholder="ระบุเหตุผล..." data-i18n-placeholder="reasonPlaceholder"></textarea>
+        </div>
         <div class="modal-error" id="adjustError"></div>
         <div class="modal-actions">
             <button class="modal-btn modal-btn-cancel" onclick="closeModal('adjustModal')" data-i18n="cancel">ยกเลิก</button>
@@ -645,7 +703,15 @@
             </span>
         </div>
     </div>
-    <a href="Inventory/WorkOrders" class="wo-back-btn">← <span data-i18n="backToWorkOrders">Back to WorkOrders</span></a>
+    <div class="wo-header-actions">
+        <button type="button" class="wo-back-btn" id="btnResyncWo" title="Re-Sync W/O" onclick="resyncHeader('workorders', this)">
+            <i class="bi bi-arrow-repeat"></i> <span data-i18n="resyncWoBtn">W/O</span>
+        </button>
+        <button type="button" class="wo-back-btn" id="btnResyncParentChild" title="Re-Sync Parent/Child" onclick="resyncHeader('parentChild', this)">
+            <i class="bi bi-arrow-repeat"></i> <span data-i18n="resyncParentChildBtn">Tree</span>
+        </button>
+        <a href="Inventory/WorkOrders" class="wo-back-btn">← <span data-i18n="backToWorkOrders">Back to WorkOrders</span></a>
+    </div>
 </div>
 
 <!-- STAT CARDS — Row 1: Production Flow (Target/Input/Output/Scrap, % ของแต่ละตัวหารด้วย Target Qty) -->
@@ -1016,6 +1082,7 @@
                         <th data-i18n="colRemaining">Remaining</th>
                         <th data-i18n="colUnit">Unit</th>
                         <th style="min-width:130px" data-i18n="colProgress">Progress</th>
+                        <th data-i18n="colSapStock">SAP Stock</th>
                     </tr>
                 </thead>
                 <tbody id="bomTable"></tbody>
@@ -2168,10 +2235,23 @@
             </a>`).join('')}</div>`
     }
 
+    // Child W/O มีได้เยอะ (เช่น 16 ตัว) — หุบไว้โชว์แค่ WOD_CHILD_PREVIEW ใบแรก กดปุ่มเพื่อกาง/หุบ
+    const WOD_CHILD_PREVIEW = 3
+    function toggleWodChildren(btn) {
+        const wrap = btn.previousElementSibling
+        const collapsed = wrap.classList.toggle('collapsed')
+        btn.querySelector('i').className = collapsed ? 'bi bi-chevron-down' : 'bi bi-chevron-up'
+        btn.querySelector('span').textContent = collapsed
+            ? `${wolDict().showMoreChildren} (+${btn.dataset.more})`
+            : wolDict().showLessChildren
+    }
+
     // Lots มาจาก _allFlatLots (โหลดคนละ endpoint โดย loadLots()) ไม่ใช่ field จาก /detail — ตอน render ครั้งแรกอาจยังโหลดไม่เสร็จ
     // loadLots() จะ patch #wodLotsVal เองอีกทีตอนโหลดเสร็จ (ดูท้าย loadLots()) เพื่อแก้ตัวเลขให้ถูกต้องโดยไม่ต้อง re-render ทั้ง grid
     async function renderWoDetailTab(detail) {
         await _getWoDetailTypes()
+        const mainWo = typeof detail.mainWorkOrder === 'string' ? detail.mainWorkOrder : detail.mainWorkOrder?.moNumber
+        setTimeout(() => loadWoFamilyTree(mainWo || detail.moNumber || getMo()))
         document.getElementById('woDetailBody').innerHTML = `
             <div class="wod-grid">
                 <div class="wod-item"><div class="wod-lbl">${wolDict().moNumberLabel}</div><div class="wod-val mono">${detail.moNumber}</div></div>
@@ -2187,13 +2267,19 @@
                 <div class="wod-item"><div class="wod-lbl">${wolDict().routeCodeLabel}</div><div class="wod-val">${detail.routeCode || '—'}</div></div>
             </div>
 
-            <!-- Child (ซ้าย): detail.childrenWorkOrders [{ id, modelName, moNumber }] / Parent (ขวา): detail.parentWorkOrder — คลิกการ์ดเพื่อเปิดหน้า lots ของ W/O นั้น -->
+            <!-- Child (ซ้าย): detail.childrenWorkOrders [{ id, modelName, moNumber }] / Parent (กลาง): detail.parentWorkOrder / Main (ขวา): detail.mainWorkOrder — คลิกการ์ดเพื่อเปิดหน้า lots ของ W/O นั้น -->
             <div class="wod-rel-row">
                 <div class="wod-section">
                     <div class="wod-section-title">
                         <i class="bi bi-diagram-3" style="color:var(--blue)"></i>${wolDict().childrenWorkOrdersTitle} (${(detail.childrenWorkOrders || []).length})
                     </div>
-                    ${_woDetailRelCards(detail.childrenWorkOrders, wolDict().noChildrenWorkOrders)}
+                    <div class="wod-rel-collapsible collapsed">
+                        ${_woDetailRelCards(detail.childrenWorkOrders, wolDict().noChildrenWorkOrders)}
+                    </div>
+                    ${(detail.childrenWorkOrders || []).length > WOD_CHILD_PREVIEW ? `
+                    <button type="button" class="wod-rel-more" onclick="toggleWodChildren(this)" data-more="${(detail.childrenWorkOrders || []).length - WOD_CHILD_PREVIEW}">
+                        <i class="bi bi-chevron-down"></i> <span>${wolDict().showMoreChildren} (+${(detail.childrenWorkOrders || []).length - WOD_CHILD_PREVIEW})</span>
+                    </button>` : ''}
                 </div>
                 <div class="wod-section">
                     <div class="wod-section-title">
@@ -2201,6 +2287,27 @@
                     </div>
                     ${_woDetailRelCards([detail.parentWorkOrder], '—')}
                 </div>
+                <div class="wod-section">
+                    <div class="wod-section-title">
+                        <i class="bi bi-diagram-3" style="color:var(--blue)"></i>${wolDict().mainWorkOrderLabel}
+                    </div>
+                    ${_woDetailRelCards([detail.mainWorkOrder], '—')}
+                </div>
+            </div>
+
+            <!-- Family Tree: GET /workorder/tree/{mainWorkOrder ?? mo} — โหลดแยกหลัง render (loadWoFamilyTree) -->
+            <div class="wod-section">
+                <div class="wod-section-title" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+                    <span style="display:flex;align-items:center;gap:7px">
+                        <i class="bi bi-diagram-3" style="color:var(--blue)"></i>${wolDict().familyTreeTitle}
+                        <span class="count-badge" id="ftCount" style="display:none"></span>
+                    </span>
+                    <span style="display:flex;gap:6px">
+                        <button type="button" class="ft-tool-btn" onclick="ftToggleAll(true)"><i class="bi bi-arrows-expand"></i> ${wolDict().familyTreeExpandAll}</button>
+                        <button type="button" class="ft-tool-btn" onclick="ftToggleAll(false)"><i class="bi bi-arrows-collapse"></i> ${wolDict().familyTreeCollapseAll}</button>
+                    </span>
+                </div>
+                <div id="woFamilyTree"><div class="wh-state"><span class="spinner-border spinner-border-sm"></span></div></div>
             </div>
 
             <!-- Timeline: Schedule → Create → Start → Close → Target (updateDate เป็น metadata แยกไว้ข้างล่าง ไม่ใช่ lifecycle milestone) -->
@@ -2237,6 +2344,74 @@
                     <div>${escHtml(detail.bomSyncError)}</div>
                 </div>` : ''}
             </div>`
+    }
+
+    // ── Family Tree — GET /workorder/tree/{mainWorkOrder} (ไม่มี main → ใช้ MO ของหน้านี้แทน)
+    // response.data = array: ตัวแรกคือ root (main) ที่มี children ซ้อนกัน, ตัวที่เหลือคือ W/O ที่ parentMoNumber ไม่อยู่ใน tree (แสดงแยกกลุ่ม) ──
+    async function loadWoFamilyTree(rootMo) {
+        const box = document.getElementById('woFamilyTree')
+        if (!box) return
+        try {
+            const res   = await api(`/workorder/tree/${encodeURIComponent(rootMo)}`, 'GET')
+            const roots = Array.isArray(res) ? res : (res?.data ?? [])
+            if (!roots.length) {
+                box.innerHTML = `<div class="wh-state"><i class="bi bi-diagram-3"></i>${wolDict().familyTreeEmpty}</div>`
+                return
+            }
+            const count = n => 1 + (n.children || []).reduce((s, c) => s + count(c), 0)
+            const total = roots.reduce((s, r) => s + count(r), 0)
+            const badge = document.getElementById('ftCount')
+            badge.textContent = `${total} W/O`
+            badge.style.display = ''
+
+            // root ตัวแรก = tree หลัก, ที่เหลือ (ถ้า parentMoNumber ไม่ใช่ null) = กำพร้า หา parent ใน tree ไม่เจอ
+            const [main, ...rest] = roots
+            const orphans = rest.filter(r => r.parentMoNumber)
+            const extraRoots = rest.filter(r => !r.parentMoNumber)
+            box.innerHTML = `
+                <div class="ft-tree">${[main, ...extraRoots].map(r => _ftNode(r)).join('')}</div>
+                ${orphans.length ? `
+                <div class="ft-orphan-title"><i class="bi bi-exclamation-triangle-fill"></i>${wolDict().familyTreeOrphans} (${orphans.length})</div>
+                <div class="ft-tree">${orphans.map(r => _ftNode(r, true)).join('')}</div>` : ''}`        } catch (err) {
+            box.innerHTML = `<div class="wh-state" style="color:var(--red)"><i class="bi bi-exclamation-circle"></i>${wolDict().loadFailedPrefix}${escHtml(err.message)}</div>`
+        }
+    }
+
+    function _ftNode(n, showParent) {
+        const kids    = n.children || []
+        const target  = Number(n.targetQty) || 0
+        const output  = Number(n.outputQty) || 0
+        const pct     = target ? Math.min(100, Math.round(output / target * 100)) : 0
+        const barClr  = pct >= 100 ? 'var(--green)' : pct > 0 ? 'var(--blue)' : 'var(--border)'
+        const current = n.moNumber === getMo()
+        return `
+        <div class="ft-node">
+            <div class="ft-row${current ? ' current' : ''}">
+                ${kids.length
+                    ? `<button type="button" class="ft-toggle" onclick="this.closest('.ft-node').classList.toggle('collapsed')"><i class="bi bi-chevron-down"></i></button>`
+                    : `<span class="ft-toggle leaf"><i></i></span>`}
+                <div class="ft-main">
+                    <a class="ft-mo" href="Inventory/WorkOrderLots?mo=${encodeURIComponent(n.moNumber)}">${escHtml(n.moNumber)}</a>
+                    ${current ? `<span class="ft-here">${wolDict().familyTreeCurrent}</span>` : ''}
+                    ${kids.length ? `<span class="ft-kids">${kids.length}</span>` : ''}
+                    <span class="ft-model">${escHtml(n.modelName || '—')}</span>
+                    ${showParent ? `<span class="ft-parent">${wolDict().familyTreeParentPrefix}${escHtml(n.parentMoNumber)}</span>` : ''}
+                </div>
+                <div class="ft-meta">
+                    <span class="ft-type">${escHtml(_woDetailTypeName(n.workOrderType))}</span>
+                    ${_woDetailStatusBadge(n.status)}
+                    <div class="ft-prog" title="Output ${fmt(output)} / Target ${fmt(target)}">
+                        <div class="ft-bar"><i style="width:${pct}%;background:${barClr}"></i></div>
+                        <span>${fmt(output)} / ${fmt(target)}</span>
+                    </div>
+                </div>
+            </div>
+            ${kids.length ? `<div class="ft-children">${kids.map(c => _ftNode(c)).join('')}</div>` : ''}
+        </div>`
+    }
+
+    function ftToggleAll(expand) {
+        document.querySelectorAll('#woFamilyTree .ft-node').forEach(n => n.classList.toggle('collapsed', !expand))
     }
 
     // ── W/O Schedule — GET /schedules?moNumber=&page=&pageSize= (response: { data, pagination: { totalCount, hasNextPage, ... } }) ──
@@ -2590,11 +2765,14 @@
                         <span style="font-size:11px;font-weight:700;color:${barColor};min-width:36px;text-align:right">${pct}%</span>
                     </div>
                 </td>
+                <td>${x.sapStockQty == null ? '<span style="color:var(--t3)">—</span>' : `
+                    <div style="font-weight:600;color:${Number(x.sapStockQty) >= required ? 'var(--green)' : 'var(--red)'}">${fmt(x.sapStockQty)}</div>
+                    ${x.sapLocationStock ? `<div style="font-size:11px;color:var(--t3)">${escHtml(x.sapLocationStock)}</div>` : ''}`}</td>
             </tr>`
         }).join('')
 
         document.getElementById("bomTable").innerHTML = html ||
-            `<tr><td colspan="10" style="text-align:center;color:var(--t3);padding:32px">${wolDict().noBomItems}</td></tr>`
+            `<tr><td colspan="11" style="text-align:center;color:var(--t3);padding:32px">${wolDict().noBomItems}</td></tr>`
 
         document.getElementById("bomCount").textContent   = total + ' ' + wolDict().partsWord
         document.getElementById("bomPrev").disabled       = bomPage <= 1
@@ -2805,13 +2983,16 @@
         const _pctColor = pct => pct >= 100 ? "var(--green)" : pct >= 30 ? "var(--amber)" : "var(--red)"
         const _barCellHtml = (num, den, tailLabel) => {
             if (!(den > 0)) return `<span style="color:var(--t3)">${fmt(num)} · No data</span>`
-            const pct   = Math.min(100, (num / den) * 100)
-            const color = _pctColor(pct)
+            const rawPct = (num / den) * 100
+            const pct    = Math.min(100, rawPct)   // ความกว้าง bar ไม่เกิน 100%
+            // เกิน target → bar สีแดงเต็มแท่ง + โชว์ % จริง (เช่น 183.0%)
+            const over   = rawPct > 100 + 1e-9
+            const color  = over ? 'var(--red)' : _pctColor(pct)
             return `<div class="stock-bar"><div class="stock-bar-seg" style="width:${pct}%;background:${color};min-width:${pct > 0 ? '2px' : '0'}"></div></div>
                 <div class="stock-bar-nums">
                     <span style="color:${color};font-weight:700">${fmt(num)}</span> / <span style="color:var(--t2)">${fmt(den)}</span> ${tailLabel}
                     <span class="stock-sep">·</span>
-                    <span style="color:${color};font-weight:700">${pct.toFixed(1)}%</span>
+                    <span style="color:${color};font-weight:700">${rawPct.toFixed(1)}%</span>
                 </div>`
         }
 
@@ -3462,6 +3643,7 @@
         document.getElementById("adjustLotNo").textContent      = lotNo
         document.getElementById("adjustCurrentQty").textContent = currentQty.toLocaleString()
         document.getElementById("adjustNewQty").value = ""
+        document.getElementById("adjustReason").value = ""
         clearModalError("adjustError")
         openModal("adjustModal")
     }
@@ -3471,13 +3653,46 @@
         if (isNaN(qty) || qty < 0) { document.getElementById("adjustNewQty").focus(); return }
         clearModalError("adjustError")
         try {
-            await api("/inventory/adjust", "POST", { lotNo: _adjustLotNo, adjustQty: qty })
+            const payload = { lotNo: _adjustLotNo, adjustQty: qty, reason: document.getElementById("adjustReason").value.trim() }
+            console.log('[Adjust] payload →', payload)
+            const res = await api("/inventory/adjust", "POST", payload)
+            console.log('[Adjust] response →', res)
+            // backend ตอบ HTTP 200 แต่ success:false ได้ (เช่น "Adjust quantity must be positive") — api() ไม่ throw ให้ ต้องเช็คเอง
+            if (res?.success === false) throw new Error(res.message || wolDict().errorOccurred)
             closeModal("adjustModal")
             showToast(`Lot ${_adjustLotNo} ${wolDict().wasAdjusted}`)
             await loadLots()
             renderLotsPage()
         } catch (err) {
+            console.error('[Adjust] error →', err)
             showModalError("adjustError", err.message || wolDict().errorOccurred)
+        }
+    }
+
+    // ── Re-Sync จาก header — kind: 'workorders' (POST body [mo]) | 'parentChild' (POST ?workOrder=mo) ──
+    // สำเร็จแล้วโหลดข้อมูลหน้านี้ใหม่ทั้งชุดเหมือนตอน init
+    async function resyncHeader(kind, btn) {
+        const mo = getMo()
+        if (!mo) return
+        const orig = btn.innerHTML
+        document.querySelectorAll('.wo-header-actions button').forEach(b => b.disabled = true)
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm" style="width:12px;height:12px;border-width:2px"></span> Re-Sync…`
+        try {
+            const res = kind === 'parentChild'
+                ? await api(`/workorder/re-sync/parentChild?workOrder=${encodeURIComponent(mo)}`, 'POST')
+                : await api('/workorder/re-sync/workorders', 'POST', [mo])
+            if (res && res.success === false) {
+                showToast(`${wolDict().resyncFailed}` + (res.message ? ' — ' + res.message : ''), 'error')
+                return
+            }
+            showToast(`W/O ${mo} ${wolDict().resyncSuccess}`)
+            loadWODetail()
+            Promise.all([loadLots(), loadTransactions()]).then(() => { renderLotsPage(); return loadPrintHistoriesIntoTx() })
+        } catch (err) {
+            showToast(`${wolDict().resyncFailed} — ${err.message || wolDict().errorOccurred}`, 'error')
+        } finally {
+            btn.innerHTML = orig
+            document.querySelectorAll('.wo-header-actions button').forEach(b => b.disabled = false)
         }
     }
 
@@ -3506,6 +3721,10 @@
     async function _initWorkOrderLots() {
         applyRoleUI()
         applyWorkOrderLotsLang()
+        // Deep-link ?tab=detail (เช่น กด MO / Main MO จากหน้า Lots) → เปิดแท็บนั้นให้เลย
+        const tab    = new URL(window.location.href).searchParams.get('tab')
+        const tabBtn = tab && document.querySelector(`.wo-tab[onclick*="'${CSS.escape(tab)}'"]`)
+        if (tabBtn) switchWoTab(tab, tabBtn)
         await Promise.all([_ensureLocNameMap(), loadWoStatusTypes()])
         loadWODetail()
         const lotsPromise = loadLots()

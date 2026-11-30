@@ -405,6 +405,7 @@
 
 @section Scripts {
 <script src="js/api.js"></script>
+<script src="js/rawBarcodeTemplate.js"></script>
 <script src="js/zplBuilder.js"></script>
 <script src="js/printerPicker.js"></script>
 <script src="js/bluetoothPrinter.js"></script>
@@ -809,7 +810,19 @@
     // ดึง /inventory/new-lotNo ตั้งแต่ item แรกที่เข้า list แล้ว cache ไว้ใช้ตอน submit จริง
     // (กันเลข Lot ที่ preview ให้ดู กับเลขที่ส่งไปจริงไม่ตรงกัน)
     let mgPreviewLotNo = null
+    let mgPreviewPrefix = null   // prefix ที่ใช้ขอ mgPreviewLotNo มา — ถ้า prefix ของ list เปลี่ยน (เช่นลบแถวแรกออก) ต้องขอเลขใหม่
     let _mgPreviewFetching = false
+
+    // ขอเลข Lot ใหม่ให้ prefix ตรงกับ Lot แรกใน list (เช่น LOT-xxx → LOT-yyy, SMT-xxx → SMT-yyy) — ไม่มี "-" ก็ขอแบบไม่ใส่ prefix
+    function _mgLotPrefix(rows) {
+        const lotNo = String(rows[0]?.dataset.lotNo ?? '')
+        return lotNo.includes('-') ? lotNo.split('-')[0] : ''
+    }
+
+    async function _mgFetchNewLotNo(prefix) {
+        const trRes = await api(`/inventory/new-lotNo${prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''}`, 'GET')
+        return trRes?.lotNo ?? trRes?.traceId ?? trRes?.id ?? null
+    }
 
     // ถ้าทุกแถวมีค่าตรงกันหมด (เช่น Part No/W-O/Location เดียวกัน) ให้แสดงค่านั้น ถ้าไม่ตรงกันให้โชว์ "Mixed"
     function _mgCommonOrMixed(rows, key) {
@@ -823,6 +836,7 @@
         const tbody = document.getElementById('mgNewLotTable')
         if (rows.length < 1) {
             mgPreviewLotNo = null
+            mgPreviewPrefix = null
             tbody.innerHTML = `<tr id="mgNewLotEmptyRow"><td colspan="6" class="empty-state">${mgDict().waitingForLots}</td></tr>`
             mgRenderPreviewPanel()
             return
@@ -834,6 +848,8 @@
         const locRaw   = _mgCommonOrMixed(rows, 'loc')
         const loc      = locRaw === 'Mixed' || locRaw === '—' ? locRaw : locName(locRaw)
         const unit     = _mgCommonOrMixed(rows, 'unit')
+        const prefix   = _mgLotPrefix(rows)
+        if (mgPreviewLotNo && mgPreviewPrefix !== prefix) mgPreviewLotNo = null
 
         tbody.innerHTML = `
             <tr>
@@ -848,8 +864,8 @@
         if (!mgPreviewLotNo && !_mgPreviewFetching) {
             _mgPreviewFetching = true
             try {
-                const trRes = await api('/inventory/new-lotNo', 'GET')
-                mgPreviewLotNo = trRes?.lotNo ?? trRes?.traceId ?? trRes?.id ?? null
+                mgPreviewLotNo  = await _mgFetchNewLotNo(prefix)
+                mgPreviewPrefix = prefix
             } catch (_) {
                 mgPreviewLotNo = null
             } finally {
@@ -896,6 +912,16 @@
         return { code: match?.locationCode ?? areaCode, name: match?.displayName ?? areaCode }
     }
 
+    // Raw Barcode / DateCode ของ Lot ใหม่ — มี lot ที่ raw เป็น format SMT = ใช้ raw ของ lot ที่ DateCode เก่าที่สุด
+    // + quantity = รวม + barcodeSerial = lot ใหม่, DateCode บน label = ของ lot นั้น (rawBarcodeForMerge — ดู docs/rawData_create.md 2.3)
+    // ไม่มี = วิธีเดิม (ค่าเหมือนกันทุก lot ใช้ค่านั้น / ต่างกัน = ว่าง)
+    function mgRawAndDateCode(rows, totalQty, lotNo, clean) {
+        const smt = rawBarcodeForMerge(rows.map(r => r.dataset.rawBarCode ?? ''), totalQty, lotNo)
+        return smt
+            ? { rawBarCode: smt.raw, dateCode: smt.dateCode }
+            : { rawBarCode: clean(_mgCommonOrMixed(rows, 'rawBarCode')), dateCode: clean(_mgCommonOrMixed(rows, 'dateCode')) }
+    }
+
     // Label Preview ของ New-Lot (ก้อนเดียว ไม่มี pager เหมือนหน้า Split เพราะ Merge พิมพ์แค่ label เดียวเสมอ — Lot ใหม่ที่รวมมา)
     async function mgRenderPreviewPanel() {
         const box = document.getElementById('mgPreviewImgBox')
@@ -926,15 +952,14 @@
         const itemType     = _mgCommonOrMixed(rows, 'itemType')
         const description  = _mgCommonOrMixed(rows, 'description')
         const vendor       = _mgCommonOrMixed(rows, 'vendor')
-        const dateCode     = _mgCommonOrMixed(rows, 'dateCode')
         const tradingCode  = _mgCommonOrMixed(rows, 'tradingCode')
         const po           = _mgCommonOrMixed(rows, 'po')
         const inventoryNo  = _mgCommonOrMixed(rows, 'inventoryNo')
         const traceId      = _mgCommonOrMixed(rows, 'traceId')
-        const rawBarCode   = _mgCommonOrMixed(rows, 'rawBarCode')
         const line         = _mgCommonOrMixed(rows, 'line')
         const clean  = v => (v === 'Mixed' || v === '—') ? '' : v
         const area   = await mgResolveProductionArea(clean(wo))
+        const rc     = mgRawAndDateCode(rows, totalQty, mgPreviewLotNo || '(Auto-Gen)', clean)
 
         const data = {
             partNo:              clean(partNo),
@@ -943,12 +968,12 @@
             itemType:            clean(itemType) || 1,
             description:         clean(description),
             vendor:              clean(vendor),
-            dateCode:            clean(dateCode),
+            dateCode:            rc.dateCode,
             tradingCode:         clean(tradingCode),
             po:                  clean(po),
             inventoryNo:         clean(inventoryNo),
             traceId:             clean(traceId),
-            rawBarCode:          clean(rawBarCode),
+            rawBarCode:          rc.rawBarCode,
             lotNo:               mgPreviewLotNo || '(Auto-Gen)',
             uniqueId:            '(Auto-Gen)',   // Preview เท่านั้น — uniqueId จริงจะ fetch สดตอน print จริง (ไม่ fetch ตอน preview กันยิง API ถี่เกิน)
             workOrder:           clean(wo),
@@ -1044,15 +1069,14 @@
         const itemType     = _mgCommonOrMixed(rows, 'itemType')
         const description  = _mgCommonOrMixed(rows, 'description')
         const vendor       = _mgCommonOrMixed(rows, 'vendor')
-        const dateCode     = _mgCommonOrMixed(rows, 'dateCode')
         const tradingCode  = _mgCommonOrMixed(rows, 'tradingCode')
         const po           = _mgCommonOrMixed(rows, 'po')
         const inventoryNo  = _mgCommonOrMixed(rows, 'inventoryNo')
         const traceId      = _mgCommonOrMixed(rows, 'traceId')
-        const rawBarCode   = _mgCommonOrMixed(rows, 'rawBarCode')
         const line         = _mgCommonOrMixed(rows, 'line')
         const clean  = v => (v === 'Mixed' || v === '—') ? '' : v
         const area   = await mgResolveProductionArea(clean(wo))
+        const rc     = mgRawAndDateCode(rows, totalQty, newLotNo, clean)
 
         // createdAt ของ lot ใหม่ที่เพิ่ง merge เสร็จ — เอาจาก /inventory/lots (mergedLot) ที่ fetch มาด้านบนก่อน
         // ถ้า fetch ไม่สำเร็จ/ไม่เจอ (เช่น backend ยัง index ไม่ทัน) fallback เป็นเวลาปัจจุบันฝั่ง client แทน
@@ -1063,12 +1087,12 @@
             itemType:            clean(itemType) || 1,
             description:         clean(description),
             vendor:              clean(vendor),
-            dateCode:            clean(dateCode),
+            dateCode:            rc.dateCode,
             tradingCode:         clean(tradingCode),
             po:                  clean(po),
             inventoryNo:         clean(inventoryNo),
             traceId:             clean(traceId),
-            rawBarCode:          clean(rawBarCode),
+            rawBarCode:          rc.rawBarCode,
             lotNo:               newLotNo,
             uniqueId,
             workOrder:           clean(wo),
@@ -1173,11 +1197,10 @@
 
             // ใช้เลข Lot เดียวกับที่ preview ให้ user เห็นไว้แล้ว ไม่ fetch ใหม่ (กันเลขไม่ตรงกับที่โชว์)
             // เผื่อกรณี preview ยัง fetch ไม่เสร็จ/fail ไว้ก่อนหน้า ค่อย fetch สำรองตรงนี้
-            let newLotNo = mgPreviewLotNo
-            if (!newLotNo) {
-                const trRes = await api('/inventory/new-lotNo', 'GET')
-                newLotNo = trRes?.lotNo ?? trRes?.traceId ?? trRes?.id ?? null
-            }
+            // ถ้าเลขที่ cache ไว้ prefix ไม่ตรงกับ Lot แรกตอนนี้ (list เปลี่ยนระหว่าง fetch) ก็ขอใหม่เหมือนกัน
+            const prefix = _mgLotPrefix(rows)
+            let newLotNo = mgPreviewPrefix === prefix ? mgPreviewLotNo : null
+            if (!newLotNo) newLotNo = await _mgFetchNewLotNo(prefix)
             const lotNos   = rows.map(r => r.dataset.lotNo)
             const options  = getAdvancedOptions()
             // backend สะกด "longitude" ผิดเป็น "longtitude" (ยืนยันจาก Swagger request จริงของ /inventory/split ที่ทดสอบสำเร็จ) ต้องส่งตามนี้เป๊ะๆ

@@ -46,7 +46,19 @@ public class InventoryController : Controller
         return View();
     }
 
-    // ค้นหา Work Order ที่ Part No. รับเข้าได้ (GET /workorder/workorders/recommend/{partNo})
+    public IActionResult WIP()
+    {
+        return View();
+    }
+
+    // Consume Stock — เบิกเข้า/เบิกออก ของ Part ที่สนใจ (ตอนนี้ hardcode Part + W/O ไว้ในหน้า view)
+    public IActionResult ConsumeStock()
+    {
+        return View();
+    }
+
+    // Search — 3 หน้าย่อย: Lot Search (/inventory/lots) / Label Parse (/label/parse)
+    // / Part No. Search (/workorder/search-workorders-by-parts เทียบกับ /workorder/workorders/recommend/{partNo})
     public IActionResult Search()
     {
         return View();
@@ -134,6 +146,11 @@ public class InventoryController : Controller
     public IActionResult MasterLabelLayouts()
     {
         return View("Master/LabelLayouts");
+    }
+
+    public IActionResult MasterConsumption()
+    {
+        return View("Master/Consumption");
     }
 
     public IActionResult OpDashboard()

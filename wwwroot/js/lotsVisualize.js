@@ -188,7 +188,7 @@ async function vizApplyPreset(key, btn) {
     }
     if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>' }
 
-    ;['filterPartNo', 'filterWO', 'filterLotNo', 'filterLine', 'filterDelayMin', 'filterDelayMax', 'filterInLocMax']
+    ;['filterPartNo', 'filterWO', 'filterInitWO', 'filterLotNo', 'filterLine', 'filterDelayMin', 'filterDelayMax', 'filterInLocMax']
         .forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
     document.getElementById('filterInLocMin').value = inLoc ?? ''
     document.getElementById('filterAvailable').checked = !!p.availableOnly

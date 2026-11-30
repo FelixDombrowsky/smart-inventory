@@ -26,6 +26,19 @@
 .lsb-sched-progress-bg   { flex: 1; height: 6px; background: var(--border); border-radius: 4px; overflow: hidden; }
 .lsb-sched-progress-fill { height: 100%; background: var(--blue); border-radius: 4px; }
 .lsb-sched-progress span { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; }
+/* Schedule modal — คอลัมน์เยอะ: เลื่อนได้ทั้งแนวตั้ง/แนวนอน หัวตารางติดบน / เต็มจอ (modal-fullscreen) = body สูงเต็ม */
+.lsb-sched-body { max-height: 70vh; overflow: auto; padding: 0; }
+.modal-fullscreen .lsb-sched-body { max-height: none; }
+.lsb-sched-table th, .lsb-sched-table td { white-space: nowrap; }
+.lsb-sched-table thead th { position: sticky; top: 0; z-index: 1; background: var(--card); }
+.lsb-sched-sub { font-size: 10.5px; color: var(--t3); }
+.lsb-sched-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: middle; }
+.lsb-sched-fs-btn {
+    margin-left: auto; margin-right: 10px; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--card); color: var(--t2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.lsb-sched-fs-btn:hover { border-color: var(--blue); color: var(--blue); }
+.lsb-sched-fs-btn + .btn-close { margin-left: 0; }   /* btn-close ของ Bootstrap มี margin-left:auto — ไม่งั้นแบ่งที่ว่างกับปุ่มเต็มจอ */
 
 /* ───── LINE STATUS BOARD (ใช้ CSS var ชุดเดียวกับทั้งหน้า — flip เอง ตาม [data-theme] ที่ตั้งไว้ที่ :root ด้านบน) ───── */
 .lsb-wrap {
@@ -248,6 +261,17 @@
 .lsb-mode-select { font-weight: 600; }
 .lsb-line-dd-trigger { font-weight: 500; }
 .lsb-line-dd-menu { border-radius: 12px; box-shadow: 0 18px 40px -16px rgba(10,20,40,.35); }
+/* ช่องค้นหา Line — pill เดียวกับตัวกรอง */
+.lsb-search {
+    display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 999px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--t3); font-size: 12px; cursor: text;
+}
+.lsb-search:focus-within { border-color: var(--blue); color: var(--blue); }
+.lsb-search input {
+    width: 140px; border: none; outline: none; background: transparent; color: var(--text);
+    font-family: inherit; font-size: 12.5px; font-weight: 500;
+}
+[data-theme="dark"] .lsb-search { background: #111827; }
 .lsb-line-dd-item { border-radius: 8px; }
 .lsb-line-dd-item:hover { background: var(--hover); }
 
@@ -288,6 +312,18 @@
 .modal-header { border-bottom: 1px solid var(--border); }
 .modal-title { font-size: 16px; font-weight: 600; color: var(--navy); }
 
+/* โหมด Sub-process — 1 แถวต่อ location: badge (สี/icon ตาม type จาก locationTypeMeta.js) + เวลาเฉลี่ย */
+.loc-type-badge {
+    display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%;
+    padding: 2px 9px 2px 7px; border-radius: 20px; font-size: 11px; font-weight: 700;
+    white-space: nowrap; line-height: 1.6; overflow: hidden; text-overflow: ellipsis;
+}
+.loc-type-badge svg { flex-shrink: 0; }
+.lsb-sp-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-bottom: 6px; }
+.lsb-sp-time { font-size: 11.5px; font-weight: 600; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lsb-sp-time small { font-size: 10.5px; font-weight: 500; color: var(--t3); }
+.lsb-sched-table .lsb-sp-row { flex-wrap: nowrap; justify-content: flex-start; gap: 10px; margin: 2px 0; }
+
 @@media (prefers-reduced-motion: reduce) {
     .lsb-card, .lsb-q-row { animation: none !important; transition: none !important; }
 }
@@ -308,7 +344,7 @@
                             <span class="lsb-clock" id="lsbClock">--:--:--</span>
                         </div>
                         <!-- นับถอยหลังไปรอบ full refresh อัตโนมัติถัดไป (lsbStartFullRefreshPolling — default 5 นาที ปรับได้จาก dropdown
-                             ข้างๆ) ใช้ร่วมกันทั้ง Busrun Order/FA Tracking เพราะ timer ตัวเดียวกัน ไม่ได้แยกตาม _lsbBoardMode -->
+                             ข้างๆ) ใช้ร่วมกันทุกโหมด (Busrun Order/FA Tracking/Sub-process) เพราะ timer ตัวเดียวกัน ไม่ได้แยกตาม _lsbBoardMode -->
                         <span class="lsb-refresh-countdown" id="lsbRefreshCountdown" title="เวลาถึงรอบ auto-refresh เต็มชุดถัดไป"></span>
                         <select id="lsbRefreshIntervalSelect" class="lsb-refresh-interval-select" title="ตั้งความถี่ auto-refresh"
                                 onchange="lsbSetRefreshInterval(parseInt(this.value))">
@@ -340,10 +376,19 @@
                         <span class="lsb-legend-item" data-sev="amber"><span class="lsb-dot" style="background:var(--amber)"></span>Scrap &gt; 5<b class="lsb-cnt" data-sev="amber">—</b></span>
                         <span class="lsb-legend-item" data-sev="red"><span class="lsb-dot" style="background:var(--red)"></span>Scrap &gt; 10<b class="lsb-cnt" data-sev="red">—</b></span>
                     </span>
+                    <span id="lsbLegendPlanning" style="display:none">
+                        <span class="lsb-legend-item" data-sev="green"><span class="lsb-dot" style="background:var(--green)"></span>In Production<b class="lsb-cnt" data-sev="green">—</b></span>
+                        <span class="lsb-legend-item" data-sev="gray"><span class="lsb-dot" style="background:var(--t3)"></span>No Produce<b class="lsb-cnt" data-sev="gray">—</b></span>
+                        <span class="lsb-legend-item" data-sev="amber"><span class="lsb-dot" style="background:var(--amber)"></span>Not at Busrun<b class="lsb-cnt" data-sev="amber">—</b></span>
+                        <span class="lsb-legend-item" data-sev="red"><span class="lsb-dot" style="background:var(--red)"></span>No Lot<b class="lsb-cnt" data-sev="red">—</b></span>
+                    </span>
                     <div class="lsb-filter-bar">
                         <select id="lsbBoardModeSelect" class="lsb-mode-select" onchange="lsbSetBoardMode(this.value)">
                             <option value="busrun">Busrun Order</option>
                             <option value="fa">FA Tracking</option>
+                            <option value="subprocess">Sub-process</option>
+                            <option value="station">Station</option>
+                            <option value="planning">Planning</option>
                         </select>
                         <span class="lsb-filter-sep"></span>
                         <div class="lsb-line-dd-wrap" id="lsbPlantDdWrap">
@@ -368,6 +413,11 @@
                             </div>
                         </div>
                     </div>
+                    <!-- ค้นหา Line (ชื่อมีคำที่พิมพ์ ไม่สนตัวพิมพ์) — กรองต่อจาก Area / Line dropdown (ดู lsbFilteredLines) -->
+                    <label class="lsb-search">
+                        <i class="bi bi-search"></i>
+                        <input type="search" id="lsbLineSearch" placeholder="Search Line…" autocomplete="off" oninput="lsbLineSearchChange(this.value)">
+                    </label>
                     <span class="lsb-legend-stat"><span class="lsb-total">Lines <b id="lsbLinesTotal">—</b></span><span id="lsbLinesStat" hidden>Lines — · Calling —</span></span>
                 </div>
                 <div class="lsb-card-grid" id="lsbCardGrid">
@@ -414,33 +464,48 @@
              นอก subtree นี้ (เช่น modal เดิมที่แปะอยู่ level เดียวกับ #dashTabBoard) จะไม่ถูกวาดเลย ไม่ใช่แค่ z-index ไม่พอ กด "ดู Line
              detail" ตอน fullscreen อยู่เลยไม่เห็นอะไรขึ้นมาทั้งที่ modal เปิดจริงๆ (bootstrap.Modal().show() ทำงานปกติ) -->
         <div class="modal fade" id="lsbLineScheduleModal" tabindex="-1">
-            <div class="modal-dialog modal-dialog-centered modal-xl">
+            <div class="modal-dialog modal-dialog-centered modal-xl" id="lsbLineScheduleDialog">
                 <div class="modal-content">
                     <div class="modal-header">
                         <span class="modal-title">Schedule · <span id="lsbLineScheduleTitle">—</span></span>
+                        <!-- ขยาย/ย่อ modal เต็มจอ (modal-fullscreen ของ Bootstrap) — ดู lsbToggleScheduleFullscreen -->
+                        <button type="button" class="lsb-sched-fs-btn" id="lsbSchedFsBtn" onclick="lsbToggleScheduleFullscreen()" title="ขยายเต็มจอ" aria-label="ขยายเต็มจอ">
+                            <i class="bi bi-arrows-fullscreen"></i>
+                        </button>
                         <button class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
-                    <div class="modal-body" style="max-height:70vh;overflow-y:auto;padding:0">
-                        <table class="inv-table">
+                    <div class="modal-body lsb-sched-body">
+                        <table class="inv-table lsb-sched-table">
                             <thead>
                                 <tr>
                                     <th>WO</th>
                                     <th>Schedule No</th>
+                                    <th>Sched. Status</th>
                                     <th>Model</th>
-                                    <th>Progress</th>
+                                    <th>FG Progress</th>
+                                    <th>On Hand Rate</th>
+                                    <th id="lsbSchedSpTh" hidden>Sub-process</th>
                                     <th>Flag</th>
+                                    <th>Target Qty</th>
+                                    <th>Output Qty</th>
+                                    <th>Collection Qty</th>
                                     <th>Start Date</th>
                                     <th>Close Date</th>
-                                    <th>Output Qty</th>
+                                    <th>Schedule Date</th>
+                                    <th>Target Date</th>
                                     <th>Expected Start Time</th>
                                     <th>Expected End Time</th>
+                                    <th>DPS Start Date</th>
+                                    <th>DPS Close Date</th>
                                     <th>OPCODE</th>
+                                    <th>Side</th>
                                     <th>OI_RATE</th>
                                     <th>Pre-Change Line TIME</th>
+                                    <th>Updated</th>
                                 </tr>
                             </thead>
                             <tbody id="lsbLineScheduleBody">
-                                <tr><td colspan="13" class="lsb-sched-empty">Loading…</td></tr>
+                                <tr><td colspan="24" class="lsb-sched-empty">Loading…</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -451,6 +516,7 @@
 
 @section Scripts {
 <script src="lib/signalr/dist/browser/signalr.min.js"></script>
+<script src="js/locationTypeMeta.js"></script>
 <script>
     // หน้านี้คือบอร์ดล้วนๆ — เปิดอยู่ = active เสมอ (ใน Dashboard เดิม gate ด้วยแท็บ)
     let _lsbActive = true
@@ -622,6 +688,13 @@
             if (wo && scrap > 5)  return 'amber'
             return producing ? 'green' : 'gray'
         }
+        if (_lsbBoardMode === 'planning') {
+            // แย่สุดของ current/next — ดู lsbPlanSev
+            const sevs = [ld.current, ld.next].map(w => lsbPlanSev(w?.moNumber))
+            if (sevs.includes('red'))   return 'red'
+            if (sevs.includes('amber')) return 'amber'
+            return producing ? 'green' : 'gray'
+        }
         const orderInfo = _lsbOrdersByLine.get(ld.lineName)
         const isLate    = !!orderInfo?.isLate
         const isCalled  = !!orderInfo && !isLate
@@ -636,7 +709,7 @@
     function lsbOrderMatchesWo(lineName, moNumber) {
         // เฉพาะโหมด Busrun Order เท่านั้น — FA Tracking เป็นเรื่อง scrap ไม่เกี่ยวกับ shipment order เลย highlight นี้ไม่มีความหมาย
         // ในโหมดนั้น (แทบทุกใบติด highlight รกจอเปล่าๆ)
-        if (_lsbBoardMode === 'fa') return null
+        if (_lsbBoardMode === 'fa' || _lsbBoardMode === 'planning') return null
         if (!moNumber) return null
         return _lsbOrdersByLine.get(lineName)?.orders.find(o => o.woNo === moNumber) ?? null
     }
@@ -644,6 +717,12 @@
     // เหมือนเดิม, Late แล้ว (isLateNow) = แดง ให้ตรงกับ severity สี Order Called/Order Late ที่ใช้กับตัวการ์ดเอง
     function lsbOrderHl(lineName, moNumber) {
         const text  = _lsbEsc(moNumber ?? '—')
+        if (_lsbBoardMode === 'planning') {
+            const sev = lsbPlanSev(moNumber)
+            if (sev === 'red')   return `<span class="lsb-order-hl-late" title="${LSB_PLAN_LABEL.red}">${text}</span>`
+            if (sev === 'amber') return `<span class="lsb-order-hl" title="${LSB_PLAN_LABEL.amber}">${text}</span>`
+            return text
+        }
         const order = lsbOrderMatchesWo(lineName, moNumber)
         if (!order) return text
         const cls = order.isLateNow ? 'lsb-order-hl-late' : 'lsb-order-hl'
@@ -724,28 +803,99 @@
             <span>${pct.toFixed(2)}%</span>
         </div>`
     }
+    const LSB_SCHED_COLS = 24   // จำนวนคอลัมน์ของตาราง Schedule (colspan ของแถว Loading/Empty/Failed) — รวมคอลัมน์ Sub-process ที่ซ่อนอยู่ด้วย (colspan เกินไม่เป็นไร)
+    // On Hand Rate ของแต่ละ MO (totalOnHandRate — API คำนวณมาให้เป็น %) — GET /workorder?WorkOrder=
+    // (fetchWorkOrderDetail) ยิงหลังวาดตารางแล้ว
+    // moNumber → { totalOnHandQty, totalSummaryPlanQty } | null (ไม่เจอ/ยิงพลาด) — ไม่มี key = ยังโหลดอยู่ (spinner)
+    let _lsbSchedWo = new Map()
+    // /schedules แยกวันที่เป็น meS_* (MES) กับ dpS_* (DPS) — ชื่อ field เดิม (startDate/closeDate/planStartTime/planFinishTime) เก็บไว้เป็น fallback
+    //  Start/Close Date = MES Start/Close, Expected Start/End Time = DPS Plan Start/Finish, Schedule/Target Date = MES, DPS Start/Close = DPS จริง
     function lsbRenderLineSchedule(rows) {
         const body = document.getElementById('lsbLineScheduleBody')
-        if (!rows.length) { body.innerHTML = `<tr><td colspan="13" class="lsb-sched-empty">No schedule found</td></tr>`; return }
+        if (!rows.length) { body.innerHTML = `<tr><td colspan="${LSB_SCHED_COLS}" class="lsb-sched-empty">No schedule found</td></tr>`; return }
+        const num = v => v != null ? Number(v).toLocaleString() : '—'
+        const sub = v => v ? `<div class="lsb-sched-sub">${_lsbEsc(v)}</div>` : ''   // station ใต้ตัวเลข
+        // Dot หน้า WO — เว้นที่ว่างความกว้างเท่า dot ไว้เมื่อไม่มีสี เลข WO ตรงแนวกันทุกแถว
+        //  Busrun Order: ตาม Order (pre-shipment) ของ WO นั้น — เกณฑ์เดียวกับ lsbOrderHl ของการ์ด: Late (isLateNow) = แดง, Called = ส้ม
+        //  FA Tracking : ตาม scrapQty ของ WO — threshold เดียวกับ lsbCardSeverity: > 10 = แดง, > 5 = ส้ม
+        const dot = (color, tip) => color
+            ? `<span class="lsb-sched-dot" style="background:${color}" title="${tip}" aria-label="${tip}"></span>`
+            : `<span class="lsb-sched-dot"></span>`
+        const orderDot = s => {
+            if (_lsbBoardMode === 'fa') {
+                const scrap = lsbSchedScrapQty(s)
+                if (scrap > 10) return dot('var(--red)',   `Scrap ${scrap} > 10`)
+                if (scrap > 5)  return dot('var(--amber)', `Scrap ${scrap} > 5`)
+                return dot()
+            }
+            if (_lsbBoardMode === 'planning') {
+                const sev = lsbPlanSev(s.moNumber)
+                if (sev === 'red')   return dot('var(--red)',   LSB_PLAN_LABEL.red)
+                if (sev === 'amber') return dot('var(--amber)', LSB_PLAN_LABEL.amber)
+                return dot()
+            }
+            const order = lsbOrderMatchesWo(s.lineCode, s.moNumber)
+            if (!order) return dot()
+            return order.isLateNow ? dot('var(--red)', 'Order Late') : dot('var(--amber)', 'Order Called')
+        }
+        // แท่ง % จาก field rate ของ /workorder ตรงๆ (ไม่คำนวณเอง) — ครบ 100% = เขียว / แท่งเต็มที่ 100 แต่ตัวเลขโชว์ตามจริง
+        const rateBar = (mo, k) => {
+            if (!mo) return '—'
+            if (!_lsbSchedWo.has(mo)) return `<span class="spinner-border spinner-border-sm" style="width:11px;height:11px;border-width:2px;color:var(--t3)"></span>`
+            const v = _lsbSchedWo.get(mo)?.[k]
+            if (v == null || isNaN(Number(v))) return '—'
+            const pct = Number(v)
+            return `<div class="lsb-sched-progress" title="${_lsbEsc(`${k}: ${pct}`)}">
+                <div class="lsb-sched-progress-bg"><div class="lsb-sched-progress-fill" style="width:${Math.min(100, Math.max(0, pct))}%;background:${pct >= 100 ? 'var(--green)' : 'var(--blue)'}"></div></div>
+                <span>${pct.toFixed(2)}%</span>
+            </div>`
+        }
+        // คอลัมน์ Sub-process (เวลาผลิตเฉลี่ยของแต่ละ WO — ดู lsbSpLoadMo) โชว์/ยิงเฉพาะตอนอยู่โหมด Sub-process
+        const showSp = _lsbBoardMode === 'subprocess'
+        document.getElementById('lsbSchedSpTh').hidden = !showSp
+        const spCell = mo => showSp ? `<td>${mo ? lsbSpLocsHtml(_lsbSpByMo.get(mo), true) : '—'}</td>` : ''
         body.innerHTML = rows.map(s => {
             const flagInfo = lsbFlagInfo(s)
             const rowCls = flagInfo.cls === 'lsb-sched-status-prod' ? ' class="lsb-sched-row-prod"' : ''
             return `<tr${rowCls}>
-                <td style="font-family:ui-monospace,monospace;font-weight:700">${_lsbEsc(s.moNumber ?? '—')}</td>
+                <td style="font-family:ui-monospace,monospace;font-weight:700">${orderDot(s)}${_lsbEsc(s.moNumber ?? '—')}</td>
                 <td style="font-family:ui-monospace,monospace">${_lsbEsc(s.scheduleNo ?? '—')}</td>
+                <td>${_lsbEsc(s.scheduleStatus ?? '—')}</td>
                 <td>${_lsbEsc(s.model ?? '—')}</td>
                 <td>${lsbScheduleProgressBarHtml(lsbScheduleProgress(s), flagInfo.cls, s)}</td>
+                <td>${rateBar(s.moNumber, 'totalOnHandRate')}</td>
+                ${spCell(s.moNumber)}
                 <td><span class="lsb-sched-status ${flagInfo.cls}">${_lsbEsc(flagInfo.text)}</span></td>
-                <td>${lsbFmtSchedTime(s.startDate)}</td>
-                <td>${lsbFmtSchedTime(s.closeDate)}</td>
-                <td>${s.outputQty != null ? s.outputQty.toLocaleString() : '—'}</td>
-                <td>${lsbFmtSchedTime(s.planStartTime)}</td>
-                <td>${lsbFmtSchedTime(s.planFinishTime)}</td>
+                <td>${num(s.targetQty)}</td>
+                <td>${num(s.outputQty)}${sub(s.outputStation)}</td>
+                <td>${num(s.collectionQty)}${sub(s.collectionStation)}</td>
+                <td>${lsbFmtSchedTime(s.meS_StartDate ?? s.startDate)}</td>
+                <td>${lsbFmtSchedTime(s.meS_CloseDate ?? s.closeDate)}</td>
+                <td>${lsbFmtSchedTime(s.meS_SceheduleDate)}</td>
+                <td>${lsbFmtSchedTime(s.meS_TargetDate)}</td>
+                <td>${lsbFmtSchedTime(s.dpS_PlanStartTime ?? s.planStartTime)}</td>
+                <td>${lsbFmtSchedTime(s.dpS_PlanFinishTime ?? s.planFinishTime)}</td>
+                <td>${lsbFmtSchedTime(s.dpS_StartDate)}</td>
+                <td>${lsbFmtSchedTime(s.dpS_CloseDate)}</td>
                 <td>${_lsbEsc(s.processNo ?? '—')}</td>
+                <td>${_lsbEsc(s.side ?? '—')}</td>
                 <td>${s.oiRate ?? '—'}</td>
                 <td>${lsbFmtExchangeTime(s.exchangeTime)}</td>
+                <td>${lsbFmtSchedTime(s.updateDate)}</td>
             </tr>`
         }).join('')
+    }
+
+    // ขยาย/ย่อ modal Schedule เต็มจอ — จำสถานะไว้ตลอดอายุหน้า (เปิดครั้งถัดไปยังเต็มจออยู่)
+    function lsbToggleScheduleFullscreen() {
+        const dlg = document.getElementById('lsbLineScheduleDialog')
+        const on  = dlg.classList.toggle('modal-fullscreen')
+        dlg.classList.toggle('modal-xl', !on)
+        dlg.classList.toggle('modal-dialog-centered', !on)
+        const btn = document.getElementById('lsbSchedFsBtn')
+        btn.querySelector('i').className = on ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen'
+        btn.title = on ? 'ย่อกลับ' : 'ขยายเต็มจอ'
+        btn.setAttribute('aria-label', btn.title)
     }
     // ดึงทุกหน้าของ /schedules?lineCode=... มาเก็บไว้ทั้งหมด (response ห่อ { data, pagination: { hasNextPage, totalPages }, sorting })
     // ไม่ได้เอาแค่หน้าแรก 20 แถวแบบเดิม — เอา pattern เดียวกับ lsbFetchAllLines()/lsbFetchAllSchedules() (มี MAX_PAGES กันวนไม่รู้จบ)
@@ -761,20 +911,58 @@
         }
         return all
     }
+    // scrapQty ของ WO ในแถว Schedule — จาก GET /workorder (_lsbSchedWo) ก่อน ไม่มีค่อยดู current/next WO ของ line นั้นใน /lines
+    // (ที่มาเดียวกับการ์ด FA Tracking) — ไม่รู้ = 0 (ไม่มี dot)
+    function lsbSchedScrapQty(s) {
+        const fromWo = _lsbSchedWo.get(s.moNumber)?.scrapQty
+        if (fromWo != null) return Number(fromWo) || 0
+        const line = _lsbLines.find(l => l.name === s.lineCode)
+        const wo   = [line?.currentWorkOrder, line?.nextWorkOrder].find(w => w?.moNumber === s.moNumber)
+        return Number(wo?.scrapQty) || 0
+    }
+
+    // GET /workorder ของทุก MO ในตาราง (ไม่ซ้ำ) ทีละ 10 ตัวพร้อมกัน — ได้ครบชุดละวาดใหม่ทีหนึ่ง ให้ตัวเลขทยอยขึ้น
+    let _lsbSchedToken = 0
+    async function lsbLoadScheduleWo(rows, token) {
+        const mos = [...new Set(rows.map(s => s.moNumber).filter(Boolean))]
+        for (let i = 0; i < mos.length; i += 10) {
+            const batch = mos.slice(i, i + 10)
+            const res   = await Promise.all(batch.map(fetchWorkOrderDetail))
+            if (token !== _lsbSchedToken) return
+            batch.forEach((mo, j) => _lsbSchedWo.set(mo, res[j]))
+            lsbRenderLineSchedule(rows)
+        }
+    }
     async function lsbOpenLineSchedule(lineCode) {
         if (!lineCode) return
         document.getElementById('lsbLineScheduleTitle').textContent = lineCode
-        document.getElementById('lsbLineScheduleBody').innerHTML = `<tr><td colspan="13" class="lsb-sched-empty">Loading…</td></tr>`
+        document.getElementById('lsbLineScheduleBody').innerHTML = `<tr><td colspan="${LSB_SCHED_COLS}" class="lsb-sched-empty">Loading…</td></tr>`
         // backdrop:false — Bootstrap ปกติ append .modal-backdrop เป็น sibling แยกไว้ที่ document.body ซึ่งจะอยู่นอก subtree ของ
         // #lsbWrap เหมือนปัญหา modal เดิมที่เพิ่งย้ายเข้ามา (มองไม่เห็นตอน fullscreen) — ใช้ background+blur ของตัว .modal เองแทน
         // (ดู #lsbLineScheduleModal.show ใน CSS) ซึ่งเป็น element เดียวกับที่ย้ายเข้ามาอยู่ใน #lsbWrap แล้ว รับประกันว่าโชว์แน่นอน
         new bootstrap.Modal(document.getElementById('lsbLineScheduleModal'), { backdrop: false }).show()
+        const token = ++_lsbSchedToken   // เปิด line อื่นระหว่างโหลด = ผลของรอบเก่าไม่วาดทับ
+        _lsbSchedWo = new Map()
+        let stage = 'fetch /schedules'
         try {
             const rows = await lsbFetchLineScheduleAllPages(lineCode)
+            if (token !== _lsbSchedToken) return
+            stage = 'render'
             lsbRenderLineSchedule(rows)
+            lsbLoadScheduleWo(rows, token)
+            if (_lsbBoardMode === 'subprocess') {
+                lsbSpEnsure([...new Set(rows.map(s => s.moNumber).filter(Boolean))],
+                    () => { if (token === _lsbSchedToken) lsbRenderLineSchedule(rows) })
+            }
+            // Planning: เช็ค lot ทุก WO ในตาราง (ไม่ใช่แค่ current/next) แล้ววาด dot สีใหม่ทุกชุดที่โหลดเสร็จ
+            if (_lsbBoardMode === 'planning') {
+                lsbPlanEnsure(rows.map(s => s.moNumber).filter(Boolean),
+                    () => { if (token === _lsbSchedToken) lsbRenderLineSchedule(rows) })
+            }
         } catch (err) {
-            console.warn('lsbOpenLineSchedule:', err)
-            document.getElementById('lsbLineScheduleBody').innerHTML = `<tr><td colspan="13" class="lsb-sched-empty">Failed to load</td></tr>`
+            console.warn('lsbOpenLineSchedule:', stage, err)
+            document.getElementById('lsbLineScheduleBody').innerHTML =
+                `<tr><td colspan="${LSB_SCHED_COLS}" class="lsb-sched-empty">Failed to load (${_lsbEsc(stage)}: ${_lsbEsc(err?.message || err)})</td></tr>`
         }
     }
 
@@ -826,6 +1014,12 @@
             } else if (scrap > 5) {
                 rowCls = 'lsb-q-called'
                 subLabelHtml = `<div class="lsb-q-late-sub" style="color:var(--amber)">Scrap ${scrap.toLocaleString()}</div>`
+            }
+        } else if (_lsbBoardMode === 'planning') {
+            const sev = lsbCardSeverity(ld)
+            if (sev === 'red' || sev === 'amber') {
+                rowCls = sev === 'red' ? 'lsb-q-late' : 'lsb-q-called'
+                subLabelHtml = `<div class="lsb-q-late-sub" style="color:var(--${sev})">${LSB_PLAN_LABEL[sev]}</div>`
             }
         } else {
             const orderInfo = _lsbOrdersByLine.get(ld.lineName)
@@ -918,23 +1112,28 @@
         lsbRenderFromState()
     }
 
-    // ── Board mode: "busrun" (เดิม — สี/priority ตาม pre-shipment order) หรือ "fa" (FA Tracking — สี/priority ตาม Scrap)
+    // ── Board mode: "busrun" (เดิม — สี/priority ตาม pre-shipment order), "fa" (FA Tracking — สี/priority ตาม Scrap)
+    // หรือ "subprocess" (Sub-process — เวลาผลิตเฉลี่ยที่ location PreAssembly ของ current WO, ดู lsbRenderSubProcess)
     // ทั้งการ์ดฝั่งซ้ายและ Priority Queue ฝั่งขวา — จำ preference ไว้ต่อเบราว์เซอร์เหมือน stacked-layout toggle ──
     const LSB_BOARD_MODE_KEY = 'sf_lsb_board_mode'
+    const LSB_BOARD_MODES = ['busrun', 'fa', 'subprocess', 'station', 'planning']
+    const lsbNormalizeBoardMode = mode => LSB_BOARD_MODES.includes(mode) ? mode : 'busrun'
     let _lsbBoardMode = (() => {
-        try { return localStorage.getItem(LSB_BOARD_MODE_KEY) === 'fa' ? 'fa' : 'busrun' } catch (_) { return 'busrun' }
+        try { return lsbNormalizeBoardMode(localStorage.getItem(LSB_BOARD_MODE_KEY)) } catch (_) { return 'busrun' }
     })()
     function lsbUpdateBoardModeUI() {
-        const isFa = _lsbBoardMode === 'fa'
         const legendBusrun = document.getElementById('lsbLegendBusrun')
         const legendFa     = document.getElementById('lsbLegendFa')
-        if (legendBusrun) legendBusrun.style.display = isFa ? 'none' : 'contents'
-        if (legendFa)     legendFa.style.display     = isFa ? 'contents' : 'none'
+        // Sub-process ยังไม่มีเกณฑ์สี → ซ่อน legend ทั้งสองชุด
+        const legendPlan   = document.getElementById('lsbLegendPlanning')
+        if (legendBusrun) legendBusrun.style.display = _lsbBoardMode === 'busrun'   ? 'contents' : 'none'
+        if (legendFa)     legendFa.style.display     = _lsbBoardMode === 'fa'       ? 'contents' : 'none'
+        if (legendPlan)   legendPlan.style.display   = _lsbBoardMode === 'planning' ? 'contents' : 'none'
         const sel = document.getElementById('lsbBoardModeSelect')
         if (sel) sel.value = _lsbBoardMode
     }
     function lsbSetBoardMode(mode) {
-        _lsbBoardMode = mode === 'fa' ? 'fa' : 'busrun'
+        _lsbBoardMode = lsbNormalizeBoardMode(mode)
         try { localStorage.setItem(LSB_BOARD_MODE_KEY, _lsbBoardMode) } catch (_) {}
         lsbUpdateBoardModeUI()
         if (_lsbActive) lsbRenderFromState()
@@ -1181,6 +1380,15 @@
         return lines
     }
 
+    // ช่อง Search Line — กรองการ์ด/คิวฝั่งขวา/ตัวนับ ด้วยชื่อ line ที่มีคำนี้ (render ใหม่จาก state เดิม ไม่ fetch ใหม่)
+    // กรองเฉพาะตอน render (lsbRenderFromState) ไม่ใส่ใน lsbFilteredLines — ไม่งั้น enrichment fetch ตอนมีคำค้นค้างอยู่
+    // จะดึงข้อมูลแค่ line ที่ค้นเจอ ล้างคำค้นแล้ว line อื่นข้อมูลไม่ครบจนกว่าจะ refresh รอบถัดไป
+    let _lsbLineQuery = ''
+    function lsbLineSearchChange(v) {
+        _lsbLineQuery = String(v || '').trim().toLowerCase()
+        lsbRenderFromState()
+    }
+
     // natural sort ชื่อ line แบบ ATH_01, ATH_02, ..., STF_01, STF_02, ... (เทียบทีละ chunk ตัวอักษร/ตัวเลข แยกกัน เลข
     // เทียบเป็นค่าตัวเลขจริง ไม่ใช่ string — กัน STF_10 โผล่มาก่อน STF_2 แบบที่ lexicographic sort ธรรมดาจะทำ)
     function lsbNaturalCompare(a, b) {
@@ -1223,12 +1431,19 @@
         lsbLineDdRender()
 
         const lines = lsbFilteredLines()
+            .filter(l => !_lsbLineQuery || String(l.name || '').toLowerCase().includes(_lsbLineQuery))
 
         const lineDetails = lines.map(l => ({
             lineName: l.name,
             current:  _lsbNormalizeWo(l.currentWorkOrder),
             next:     _lsbNormalizeWo(l.nextWorkOrder),
         }))
+        if (_lsbBoardMode === 'subprocess') { lsbRenderSubProcess(lineDetails); return }
+        if (_lsbBoardMode === 'station')    { lsbRenderStation(lineDetails); return }
+        // โหมด "planning": การ์ด/คลิกเหมือน busrun แต่สีตาม lot ของ current/next WO — ยิงโหลดเบื้องหลัง เสร็จแต่ละชุดวาดใหม่เอง
+        if (_lsbBoardMode === 'planning') {
+            lsbPlanEnsure(lineDetails.flatMap(ld => [ld.current?.moNumber, ld.next?.moNumber]).filter(Boolean))
+        }
         // โหมด "fa": เรียงการ์ดฝั่งซ้ายตาม scrapQty มาก -> น้อย (แดง > ส้ม > เขียว/เทา) ให้ตรงกับสีการ์ดใน lsbCardHtml —
         // ส่วน "busrun" เรียงตามชื่อ line แบบ natural sort (ATH_01, ATH_02, ..., STF_01, STF_02, ...) ตามที่ขอ แทนลำดับเดิมตามที่ API ส่งมา
         const cardList = _lsbBoardMode === 'fa'
@@ -1239,7 +1454,7 @@
             : `<div class="lsb-empty">No active lines</div>`
         // นับไลน์ red+amber ด้วยเกณฑ์เดียวกับสีการ์ด (lsbCardSeverity) — busrun = กำลัง Calling (late+called), fa = กำลัง Scrap (>5)
         const alertCount = lineDetails.reduce((n, ld) => n + (['red', 'amber'].includes(lsbCardSeverity(ld)) ? 1 : 0), 0)
-        const alertLabel = _lsbBoardMode === 'fa' ? 'Scrap' : 'Calling'
+        const alertLabel = _lsbBoardMode === 'fa' ? 'Scrap' : _lsbBoardMode === 'planning' ? 'Alert' : 'Calling'
         document.getElementById('lsbLinesStat').textContent = `Lines ${lineDetails.length} · ${alertLabel} ${alertCount}`
         // ตัวเลขบน chip สถานะ (หัวหน้า) — นับด้วยเกณฑ์เดียวกับสีการ์ด (lsbCardSeverity)
         const sevCount = { green: 0, amber: 0, red: 0, gray: 0 }
@@ -1254,6 +1469,7 @@
         //   ตามที่ขอ — current ที่จริงๆ ยัง OK ไม่ควรโดนลาก priority ขึ้นเพราะ next ยังไม่พร้อม)
         // "fa" (FA Tracking): เรียงตาม scrapQty ของ current WO มาก -> น้อยตรงๆ เลย (scrap เยอะสุดขึ้นก่อนสุด)
         const lsbOrderPriority = ld => {
+            if (_lsbBoardMode === 'planning') return { red: 0, amber: 1 }[lsbCardSeverity(ld)] ?? 2
             const info = _lsbOrdersByLine.get(ld.lineName)
             if (info?.isLate) return 0
             if (info) return 1
@@ -1278,6 +1494,248 @@
         document.getElementById('lsbQueueWrap').innerHTML = queue.length
             ? queue.map(lsbQueueRowHtml).join('')
             : `<div class="lsb-empty">No open work orders</div>`
+        document.getElementById('lsbQueueUpdated').textContent = new Date().toLocaleTimeString('en-GB')
+    }
+
+    // ── โหมด "planning" — เช็ค lot ของ WO (current/next) จาก POST /inventory/lots { workOrder } ──
+    //  มี lot อยู่ locationType Production แล้ว หรืออยู่ Busrun แล้ว = ไม่ alert ('ok')
+    //  มี lot แต่ยังไม่มีสัก lot อยู่ Busrun/Production = เหลือง ('amber')
+    //  ไม่มี lot เลย = แดง ('red')
+    // ยิงแบบ filter locationType + pageSize 1 ดูแค่ totalLot ทีละขั้น (Production → Busrun → ทั้งหมด) หยุดทันทีที่เจอ
+    const LSB_PLAN_LABEL = { amber: 'No lot at Busrun', red: 'No lot' }
+    let _lsbPlanByMo = new Map()   // moNumber -> { status: 'loading'|'ok'|'error', fetchedAt, sev: 'ok'|'amber'|'red'|null }
+    function lsbPlanSev(moNumber) {
+        if (!moNumber) return null
+        const s = _lsbPlanByMo.get(moNumber)
+        return s?.sev ?? null   // ยังโหลดไม่เสร็จ / error = ไม่ alert ไปก่อน
+    }
+    async function lsbPlanCountLots(workOrder, locationType) {
+        const body = { workOrder, page: 1, pageSize: 1 }
+        if (locationType) body.locationType = locationType
+        const res  = await api('/inventory/lots', 'POST', body)
+        const list = Array.isArray(res) ? res : (res?.data ?? [])
+        return res?.totalLot ?? res?.totalCount ?? list.length
+    }
+    async function lsbPlanLoadMo(moNumber) {
+        const prev = _lsbPlanByMo.get(moNumber)
+        try {
+            let sev = 'ok'
+            if (!(await lsbPlanCountLots(moNumber, 'Production')) && !(await lsbPlanCountLots(moNumber, 'Busrun'))) {
+                sev = (await lsbPlanCountLots(moNumber)) ? 'amber' : 'red'
+            }
+            _lsbPlanByMo.set(moNumber, { status: 'ok', fetchedAt: Date.now(), sev })
+        } catch (err) {
+            console.warn('lsbPlanLoadMo:', moNumber, err)
+            _lsbPlanByMo.set(moNumber, { status: 'error', fetchedAt: Date.now(), sev: prev?.sev ?? null })   // พลาด = คงสีเดิมไว้
+        }
+    }
+    // ยิงเฉพาะ WO ที่ยังไม่มีข้อมูล / เก่ากว่ารอบ auto-refresh — ทีละ 6 WO, ครบแต่ละชุดวาดบอร์ดใหม่ (เหมือน lsbSpEnsure)
+    async function lsbPlanEnsure(moNumbers, onBatch) {
+        const maxAge = _lsbFullRefreshMinutes * 60 * 1000
+        const todo = [...new Set(moNumbers)].filter(mo => {
+            const s = _lsbPlanByMo.get(mo)
+            return !s || (s.status !== 'loading' && Date.now() - s.fetchedAt >= maxAge)
+        })
+        if (!todo.length) return
+        todo.forEach(mo => _lsbPlanByMo.set(mo, { ...(_lsbPlanByMo.get(mo) || {}), status: 'loading', fetchedAt: Date.now() }))
+        const CONCURRENCY = 6
+        for (let k = 0; k < todo.length; k += CONCURRENCY) {
+            await Promise.all(todo.slice(k, k + CONCURRENCY).map(lsbPlanLoadMo))
+            if (_lsbBoardMode === 'planning' && _lsbActive) lsbRenderFromState()
+            onBatch?.()
+        }
+    }
+
+    // ── โหมด "subprocess" — เวลาผลิตเฉลี่ยของ sub-process (location type PreAssembly) ของ current WO แต่ละ line ──
+    // ยิง POST /transaction/get ต่อ WO (toLocationType = PreAssembly ทุกชุด):
+    //   ขาเข้า = Transfer + Move (เช่น RE_00 → PREFORM2)   ขาออก = AssemblyOutput (ที่ PREFORM2)
+    // lot ขาเข้า (วัตถุดิบ) กับ lot ขาออก (ASSY) เป็นคนละ lot จับคู่ตรงๆ ไม่ได้ → จับคู่ตามลำดับเวลา ต่อ location:
+    //   ขาเข้า: รวม transaction ที่เวลาเดียวกัน (ระดับวินาที) เป็น 1 group แล้วเรียงเก่า → ใหม่ = group 1, 2, 3, ...
+    //   ขาออก: AssemblyOutput 1 transaction = ASSY 1 lot (qty หลายชิ้น) เรียงเก่า → ใหม่ = output 1, 2, 3, ...
+    //   d[i] = เวลา output i − เวลา group i → เวลาต่อ lot = average(d), เวลาต่อชิ้น = sum(d) / sum(qty ของ output ที่จับคู่ได้)
+    // จำนวนไม่เท่ากัน (ของยังค้างอยู่ / output ยังไม่ครบ) จับคู่แค่เท่าที่มีทั้งสองฝั่ง, d ติดลบ (ออกก่อนเข้า) ไม่นับ
+    const LSB_SP_LOC_TYPE_NAME = 'PreAssembly'
+    const LSB_SP_TX_IN  = ['Transfer', 'Move']
+    const LSB_SP_TX_OUT = 'AssemblyOutput'
+    let _lsbSpLocTypeId = null                 // id ของ location type PreAssembly จาก /location/types (ดึงครั้งเดียว)
+    let _lsbSpByMo      = new Map()            // moNumber -> { status: 'loading'|'ok'|'error', fetchedAt, locs: [{ loc, avgMin, avgPcMin, pairs, pcs }] }
+
+    // locationCode -> location จาก location master (cache ร่วมกันทุกหน้า ใน api.js) — ใช้แปลง LOC-000305 เป็นชื่อ + type ของ badge
+    let _lsbSpLocMap = new Map()
+    let _lsbSpLocMapLoad = null
+    function lsbSpLoadLocMap() {
+        return _lsbSpLocMapLoad ??= getLocationMaster()
+            .then(list => { _lsbSpLocMap = new Map(list.map(l => [l.locationCode, l])) })
+            .catch(err => { console.warn('lsbSpLoadLocMap:', err); _lsbSpLocMapLoad = null })   // พลาด → รอบหน้าลองใหม่ (badge โชว์ code ไปก่อน)
+    }
+    function lsbSpLocBadge(code) {
+        const found = _lsbSpLocMap.get(code)
+        const name  = found?.displayName ?? found?.locationCode ?? code
+        const type  = found?.typeName ?? found?.type ?? ''
+        return `<span class="loc-type-badge" style="${locTypeBadgeStyle(type)}" title="${_lsbEsc(code)}">${locHierTypeIcon(type)}${_lsbEsc(name)}</span>`
+    }
+
+    async function lsbSpGetLocTypeId() {
+        if (_lsbSpLocTypeId != null) return _lsbSpLocTypeId
+        const data  = await api('/location/types', 'GET')
+        const types = Array.isArray(data) ? data : (data?.data ?? [])
+        const found = types.find(t => String(t.name).toLowerCase() === LSB_SP_LOC_TYPE_NAME.toLowerCase())
+        if (!found) throw new Error(`location type "${LSB_SP_LOC_TYPE_NAME}" not found`)
+        return (_lsbSpLocTypeId = found.id)
+    }
+
+    // ดึง /transaction/get ครบทุกหน้า (WO เดียวไม่เยอะ — กันวนไม่จบด้วย MAX_PAGES)
+    async function lsbSpFetchTx(body) {
+        const MAX_PAGES = 20, pageSize = 200
+        const all = []
+        for (let page = 1; page <= MAX_PAGES; page++) {
+            const res  = await api('/transaction/get', 'POST', { ...body, page, pageSize, sortBy: 'CreatedAt', desc: false })
+            const rows = res?.data || []
+            all.push(...rows)
+            const totalPages = res?.totalPages || Math.ceil((res?.total || 0) / pageSize) || 1
+            if (page >= totalPages || !rows.length) break
+        }
+        return all
+    }
+
+    // จับคู่ group ขาเข้า i กับ output i ต่อ location → { loc, avgMin, avgPcMin, pairs, pcs, inGroups, outs }
+    function lsbSpCompute(ins, outs) {
+        const toEv = x => ({ loc: x.toLocation || '—', t: new Date(x.createdAt).getTime(), qty: Math.abs(Number(x.quantity) || 0) })
+        const byLoc = new Map()
+        const bucket = loc => byLoc.get(loc) || byLoc.set(loc, { ins: [], outs: [] }).get(loc)
+        ins.map(toEv).forEach(e => { if (!isNaN(e.t)) bucket(e.loc).ins.push(e.t) })
+        outs.map(toEv).forEach(e => { if (!isNaN(e.t)) bucket(e.loc).outs.push(e) })
+
+        return [...byLoc.entries()].map(([loc, { ins, outs }]) => {
+            // ขาเข้าเวลาเดียวกัน (ปัดลงระดับวินาที) = group เดียว ใช้เวลาของ group นั้นเป็นเวลาเข้า
+            const inGroups = [...new Set(ins.map(t => Math.floor(t / 1000) * 1000))].sort((a, b) => a - b)
+            outs.sort((a, b) => a.t - b.t)
+            const n = Math.min(inGroups.length, outs.length)
+            let sumMin = 0, pairs = 0, pcs = 0
+            const detail = []   // ทุกคู่ i = 1..n (รวมคู่ที่ d ติดลบ — โชว์ใน tooltip ว่าข้ามไป)
+            for (let i = 0; i < n; i++) {
+                const d = outs[i].t - inGroups[i]
+                detail.push({ inT: inGroups[i], outT: outs[i].t, dMin: d / 60000, qty: outs[i].qty })
+                if (d < 0) continue
+                sumMin += d / 60000
+                pcs    += outs[i].qty
+                pairs++
+            }
+            return {
+                loc,
+                avgMin:   pairs ? sumMin / pairs : null,
+                avgPcMin: pcs   ? sumMin / pcs   : null,   // ถ่วงตามจำนวนชิ้นจริง — lot เล็ก/เศษไม่ดึงค่าเพี้ยน
+                pairs, pcs, inGroups: inGroups.length, outs: outs.length, detail,
+            }
+        }).sort((a, b) => lsbNaturalCompare(a.loc, b.loc))
+    }
+
+    async function lsbSpLoadMo(moNumber) {
+        _lsbSpByMo.set(moNumber, { ...(_lsbSpByMo.get(moNumber) || {}), status: 'loading', fetchedAt: Date.now() })
+        try {
+            const [toLocationType] = await Promise.all([lsbSpGetLocTypeId(), lsbSpLoadLocMap()])
+            // /transaction/get รับ transactionType ได้ทีละค่า — ขาเข้ายิงแยกต่อ type แล้วรวมกัน
+            const [outs, ...insByType] = await Promise.all([
+                lsbSpFetchTx({ workOrder: moNumber, transactionType: LSB_SP_TX_OUT, toLocationType }),
+                ...LSB_SP_TX_IN.map(type => lsbSpFetchTx({ workOrder: moNumber, transactionType: type, toLocationType })),
+            ])
+            _lsbSpByMo.set(moNumber, { status: 'ok', fetchedAt: Date.now(), locs: lsbSpCompute(insByType.flat(), outs) })
+        } catch (err) {
+            console.warn('lsbSpLoadMo:', moNumber, err)
+            _lsbSpByMo.set(moNumber, { status: 'error', fetchedAt: Date.now(), locs: [] })
+        }
+    }
+
+    // ยิงเฉพาะ WO ที่ยังไม่มีข้อมูล / ข้อมูลเก่ากว่ารอบ auto-refresh — ทีละ 4 WO กันยิงพร้อมกันทีเดียวทั้งจอ
+    // เรียกได้จากหลายที่พร้อมกัน (การ์ด = current WO, modal Schedule = ทุก WO ของ line) — mark 'loading' ทั้งชุดก่อนเริ่ม
+    // กันอีกที่หยิบ WO เดียวกันไปยิงซ้ำ / ครบแต่ละชุด: วาดการ์ดใหม่ + เรียก onBatch ของผู้เรียก (เช่น วาดตารางใน modal ใหม่)
+    async function lsbSpEnsure(moNumbers, onBatch) {
+        const maxAge = _lsbFullRefreshMinutes * 60 * 1000
+        const todo = moNumbers.filter(mo => {
+            const s = _lsbSpByMo.get(mo)
+            return !s || (s.status !== 'loading' && Date.now() - s.fetchedAt >= maxAge)
+        })
+        if (!todo.length) return
+        todo.forEach(mo => _lsbSpByMo.set(mo, { ...(_lsbSpByMo.get(mo) || {}), status: 'loading', fetchedAt: Date.now() }))
+        const CONCURRENCY = 4
+        for (let k = 0; k < todo.length; k += CONCURRENCY) {
+            await Promise.all(todo.slice(k, k + CONCURRENCY).map(lsbSpLoadMo))
+            if (_lsbBoardMode === 'subprocess' && _lsbActive) lsbRenderFromState()
+            onBatch?.()
+        }
+    }
+
+    function lsbFmtDuration(min) {
+        if (min == null) return '—'
+        if (min < 1) return `${Math.round(min * 60)}s`   // ต่อชิ้นมักไม่ถึงนาที
+        const m = Math.round(min)
+        if (m < 60) return `${m}m`
+        const h = Math.floor(m / 60)
+        if (h < 24) return `${h}h ${m % 60}m`
+        return `${Math.floor(h / 24)}d ${h % 24}h`
+    }
+
+    // แถว location + เวลาเฉลี่ยของ WO หนึ่งตัว — ใช้ทั้งการ์ด และคอลัมน์ Sub-process ใน modal Schedule (inTable = ข้อความสั้น ไม่มี class การ์ด)
+    function lsbSpLocsHtml(sp, inTable) {
+        const msg = t => inTable ? `<span style="color:var(--t3)">${t}</span>` : `<div class="lsb-card-model">${t}</div>`
+        if (!sp || (sp.status === 'loading' && !sp.locs)) {
+            return inTable ? `<span class="spinner-border spinner-border-sm" style="width:11px;height:11px;border-width:2px;color:var(--t3)"></span>` : msg('Loading…')
+        }
+        if (sp.status === 'error') return msg('Load failed')
+        if (!sp.locs.length)       return msg(inTable ? '—' : 'No sub-process transactions')
+        const pad = v => String(v).padStart(2, '0')
+        const fmtT = t => { const d = new Date(t); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}` }
+        return sp.locs.map(l => {
+            // บรรทัดแรก = สรุปเดิม / ต่อด้วย 1 บรรทัดต่อคู่: in i → out i, d, qty, เวลาต่อชิ้นของคู่นั้น
+            const lines = (l.detail || []).map((p, i) => `#${i + 1}  in ${fmtT(p.inT)} → out ${fmtT(p.outT)} · `
+                + (p.dMin < 0
+                    ? 'out before in (skipped)'
+                    : `${lsbFmtDuration(p.dMin)} · ${p.qty.toLocaleString()} pcs · ${p.qty ? lsbFmtDuration(p.dMin / p.qty) : '—'}/pc`))
+            const tip = `${l.loc}: avg(output i − in-group i) · ${l.pairs} pairs / ${l.pcs.toLocaleString()} pcs (in groups ${l.inGroups} / outputs ${l.outs})`
+                + (lines.length ? '\n\n' + lines.join('\n') : '')
+            return `<div class="lsb-sp-row" title="${_lsbEsc(tip)}">${lsbSpLocBadge(l.loc)}`
+                + `<span class="lsb-sp-time">${lsbFmtDuration(l.avgMin)} <small>/lot</small> · ${lsbFmtDuration(l.avgPcMin)} <small>/pc</small></span></div>`
+        }).join('')
+    }
+
+    function lsbSubProcessCardHtml(ld) {
+        const mo = ld.current?.moNumber
+        const body = mo ? lsbSpLocsHtml(_lsbSpByMo.get(mo), false) : `<div class="lsb-card-model">No active WO</div>`
+        return `<div class="lsb-card lsb-card-gray" data-line="${_lsbEsc(ld.lineName)}" onclick="lsbOpenLineSchedule(this.dataset.line)">
+            <div class="lsb-card-top"><span class="lsb-card-dot" style="background:#64748b"></span>${_lsbEsc(ld.lineName)}</div>
+            <div class="lsb-card-mo">${mo ? _lsbEsc(mo) : '—'}</div>
+            ${body}
+        </div>`
+    }
+    function lsbRenderSubProcess(lineDetails) {
+        lsbSpEnsure([...new Set(lineDetails.map(ld => ld.current?.moNumber).filter(Boolean))])
+        const cardList = [...lineDetails].sort((a, b) => lsbNaturalCompare(a.lineName, b.lineName))
+        document.getElementById('lsbCardGrid').innerHTML = cardList.length
+            ? cardList.map(lsbSubProcessCardHtml).join('')
+            : `<div class="lsb-empty">No active lines</div>`
+        document.getElementById('lsbQueueWrap').innerHTML = `<div class="lsb-empty">Sub-process — coming soon</div>`
+        document.getElementById('lsbLinesStat').textContent = `Lines ${lineDetails.length}`
+        const tot = document.getElementById('lsbLinesTotal'); if (tot) tot.textContent = lineDetails.length
+        document.getElementById('lsbQueueUpdated').textContent = new Date().toLocaleTimeString('en-GB')
+    }
+
+    // ── โหมด "station" — placeholder (ยังไม่มีแหล่งข้อมูล station) โชว์การ์ด line + current WO ไว้ก่อน ──
+    function lsbStationCardHtml(ld) {
+        const mo = ld.current?.moNumber
+        return `<div class="lsb-card lsb-card-gray" data-line="${_lsbEsc(ld.lineName)}" onclick="lsbOpenLineSchedule(this.dataset.line)">
+            <div class="lsb-card-top"><span class="lsb-card-dot" style="background:#64748b"></span>${_lsbEsc(ld.lineName)}</div>
+            <div class="lsb-card-mo">${mo ? _lsbEsc(mo) : '—'}</div>
+            <div class="lsb-card-model">${mo ? 'Station — coming soon' : 'No active WO'}</div>
+        </div>`
+    }
+    function lsbRenderStation(lineDetails) {
+        const cardList = [...lineDetails].sort((a, b) => lsbNaturalCompare(a.lineName, b.lineName))
+        document.getElementById('lsbCardGrid').innerHTML = cardList.length
+            ? cardList.map(lsbStationCardHtml).join('')
+            : `<div class="lsb-empty">No active lines</div>`
+        document.getElementById('lsbQueueWrap').innerHTML = `<div class="lsb-empty">Station — coming soon</div>`
+        document.getElementById('lsbLinesStat').textContent = `Lines ${lineDetails.length}`
+        const tot = document.getElementById('lsbLinesTotal'); if (tot) tot.textContent = lineDetails.length
         document.getElementById('lsbQueueUpdated').textContent = new Date().toLocaleTimeString('en-GB')
     }
 

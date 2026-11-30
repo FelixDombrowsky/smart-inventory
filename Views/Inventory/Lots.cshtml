@@ -16,6 +16,7 @@
             <div class="lrp-title" id="lrpTitle"><i class="bi bi-printer"></i> Re-Print <span class="lrp-lot" id="lrpLotNo"></span></div>
             <button type="button" class="lrp-close" onclick="lrpClose()" aria-label="Close">✕</button>
         </div>
+        <div class="lrp-note" id="lrpNote" hidden></div>
         <div class="lrp-preview" id="lrpPreview"></div>
         <div class="lrp-row">
             <div class="rp-pd-wrap">
@@ -40,6 +41,113 @@
             <button type="button" class="modal-btn lrp-print-btn" id="lrpPrintBtn" onclick="lrpPrint()" disabled>
                 <i class="bi bi-printer"></i> Re-Print
             </button>
+        </div>
+    </div>
+</div>
+
+<!-- MANUAL RECEIVE MODAL — กรอกข้อมูลเองแทนการสแกน (คล้าย Manual Entry ของ Print QR) แล้วเข้ารายการรอยืนยันของ Quick Receive (ดู qmrSubmit)
+     อยู่ก่อน qrcvDupModal ใน DOM — modal ถามยืนยันซ้ำ (z-index เท่ากัน) จะได้ซ้อนอยู่ด้านบน -->
+<div class="modal-overlay" id="qmrModal">
+    <div class="modal-box qmr-box" role="dialog" aria-modal="true" aria-labelledby="qmrTitle">
+        <div class="lrp-head">
+            <div class="lrp-title" id="qmrTitle"><i class="bi bi-pencil-square"></i> Manual Receive</div>
+            <button type="button" class="lrp-close" onclick="qmrClose()" aria-label="Close">✕</button>
+        </div>
+        <div class="qmr-body">
+            <!-- MO / Main W/O (อยู่บนสุด) — MO บังคับกรอก: Receive เข้า MO แล้ว Change → Main (ถ้ากรอก Main)
+                 P/N ต้องตรงกับ modelName ของ MO (เช็คตอนกด Add to List — ดู qmrSubmit) -->
+            <div class="qmr-row">
+                <label for="qmrSubWo">MO <span class="qmr-req">*</span></label>
+                <div class="qmr-ac">
+                    <input id="qmrSubWo" class="modal-input" placeholder="พิมพ์ค้นหา Work Order…" autocomplete="off" oninput="qmrWoOk()">
+                    <div id="qmrSubWoDd" class="cwo-dd" style="display:none"></div>
+                </div>
+            </div>
+            <div class="qmr-row">
+                <label for="qmrMainWo">MAIN W/O</label>
+                <div class="qmr-ac">
+                    <input id="qmrMainWo" class="modal-input" placeholder="พิมพ์ค้นหา Work Order…" autocomplete="off" oninput="qmrWoOk()">
+                    <div id="qmrMainWoDd" class="cwo-dd" style="display:none"></div>
+                    <!-- MO มี Main หลายตัว → ให้เลือกจาก dropdown นี้ (ดู qmrLoadMains) -->
+                    <select id="qmrMainSel" class="modal-input qmr-main-sel" hidden
+                            onchange="if (this.value) { document.getElementById('qmrMainWo').value = this.value; qmrWoOk() }"></select>
+                </div>
+            </div>
+            <div class="qmr-row">
+                <label for="qmrPartNo">P/N <span class="qmr-req">*</span></label>
+                <div class="qmr-ac">
+                    <input id="qmrPartNo" class="modal-input" placeholder="พิมพ์ค้นหา P/N…" autocomplete="off"
+                           oninput="qmrFieldOk(this);qmrPnSearch(this.value)" onkeydown="qmrPnKey(event)" onblur="setTimeout(qmrPnHide, 180)">
+                    <div id="qmrPnDd" class="cwo-dd" style="display:none"></div>
+                </div>
+            </div>
+            <div class="qmr-row">
+                <label for="qmrQty">QTY <span class="qmr-req">*</span></label>
+                <input id="qmrQty" class="modal-input" inputmode="decimal" value="1" oninput="qmrFieldOk(this)">
+            </div>
+            <div class="qmr-row">
+                <label for="qmrUnit">UNIT <span class="qmr-req">*</span></label>
+                <input id="qmrUnit" class="modal-input" placeholder="UNIT" oninput="qmrFieldOk(this)">
+            </div>
+            <div class="qmr-row">
+                <label for="qmrItemType">ITEM TYPE</label>
+                <select id="qmrItemType" class="modal-input"><option value="1">— Loading… —</option></select>
+            </div>
+            <div class="qmr-row">
+                <label for="qmrDesc">DESCRIPTION</label>
+                <input id="qmrDesc" class="modal-input" placeholder="Description">
+            </div>
+            <div class="qmr-row"><label for="qmrVendor">VENDOR <span class="qmr-req">*</span></label><input id="qmrVendor" class="modal-input" placeholder="VENDOR" oninput="qmrFieldOk(this)"></div>
+            <div class="qmr-row"><label for="qmrDateCode">D/C <span class="qmr-req">*</span></label><input id="qmrDateCode" class="modal-input" placeholder="Date Code" oninput="qmrFieldOk(this)"></div>
+            <div class="qmr-row">
+                <label for="qmrTradingCode">T/C <span class="qmr-req">*</span></label>
+                <div class="qmr-ac">
+                    <input id="qmrTradingCode" class="modal-input" placeholder="Trading Code" oninput="qmrFieldOk(this)">
+                    <!-- โหมด SMT: เลือกจาก RAW_BARCODE_SMT_TRADING_CODES แทนการพิมพ์ (ช่อง input ซ่อน เก็บค่าที่เลือก — ดู qmrApplySmt) -->
+                    <select id="qmrTradingSel" class="modal-input" hidden
+                            onchange="document.getElementById('qmrTradingCode').value = this.value; qmrFieldOk(this)"></select>
+                </div>
+            </div>
+            <div class="qmr-row" hidden><label for="qmrPo">PO</label><input id="qmrPo" class="modal-input" placeholder="PO"></div>
+            <div class="qmr-row" hidden><label for="qmrInvNo">I/N</label><input id="qmrInvNo" class="modal-input" placeholder="Inventory Number"></div>
+            <div class="qmr-row"><label for="qmrTraceId">TRACE ID</label><input id="qmrTraceId" class="modal-input" placeholder="TRACE ID"></div>
+            <div class="qmr-row"><label for="qmrRaw">RAW BARCODE</label><input id="qmrRaw" class="modal-input" placeholder="Raw Barcode"></div>
+        </div>
+        <div class="modal-error" id="qmrError"></div>
+        <div class="modal-actions">
+            <button type="button" class="modal-btn modal-btn-cancel" onclick="qmrClose()">Cancel</button>
+            <button type="button" class="modal-btn lrp-print-btn" id="qmrAddBtn" onclick="qmrSubmit()">+ Add to List</button>
+        </div>
+    </div>
+</div>
+
+<!-- QUICK RECEIVE รวม (Combine) — เลือก Main W/O → Receive ทุกรายการ → Change W/O ตัวที่ไม่ตรง → Merge → ผล + ปุ่ม Print (ดู qcb*)
+     ฟอร์ม (#qcbForm) กับความคืบหน้า/ผล (#qcbSteps) อยู่ใน modal เดียว -->
+<div class="modal-overlay" id="qcbModal">
+    <div class="modal-box qmr-box" role="dialog" aria-modal="true" aria-labelledby="qcbTitle">
+        <div class="lrp-head">
+            <div class="lrp-title" id="qcbTitle"><i class="bi bi-layers"></i> รวมเป็น Lot เดียว</div>
+            <button type="button" class="lrp-close" id="qcbCloseX" onclick="qcbClose()" aria-label="Close">✕</button>
+        </div>
+        <div class="qmr-body">
+            <div id="qcbSummary" class="qcb-summary"></div>
+            <div id="qcbForm">
+                <div class="qmr-row">
+                    <label for="qcbMainWo">MAIN W/O <span class="qmr-req">*</span></label>
+                    <div class="qmr-ac">
+                        <input id="qcbMainWo" class="modal-input" placeholder="พิมพ์ค้นหา Work Order…" autocomplete="off"
+                               oninput="this.classList.remove('err');clearModalError('qcbError')">
+                        <div id="qcbMainWoDd" class="cwo-dd" style="display:none"></div>
+                    </div>
+                </div>
+            </div>
+            <div id="qcbSteps" class="qcb-steps" hidden></div>
+        </div>
+        <div class="modal-error" id="qcbError"></div>
+        <div class="modal-actions">
+            <button type="button" class="modal-btn modal-btn-cancel" id="qcbCancelBtn" onclick="qcbClose()">Cancel</button>
+            <button type="button" class="modal-btn lrp-print-btn" id="qcbOkBtn" onclick="qcbRun()">รวม</button>
+            <button type="button" class="modal-btn lrp-print-btn" id="qcbPrintBtn" onclick="qcbPrint()" hidden><i class="bi bi-printer"></i> Print</button>
         </div>
     </div>
 </div>
@@ -141,6 +249,10 @@
         <div class="modal-field">
             <div class="modal-label"><span data-i18n="newQuantity">New Quantity</span> <span style="color:var(--red)">*</span></div>
             <input class="modal-input" id="adjustNewQty" type="number" min="0" placeholder="0">
+        </div>
+        <div class="modal-field">
+            <div class="modal-label"><span data-i18n="adjustReason">Reason</span></div>
+            <textarea class="modal-textarea" id="adjustReason" placeholder="Enter reason..." data-i18n-placeholder="reasonPlaceholder"></textarea>
         </div>
         <div class="modal-error" id="adjustError"></div>
         <div class="modal-actions">
@@ -288,6 +400,13 @@
             <input id="qrcvScanInput" class="qrcv-scan" placeholder="พร้อมสแกน…" autocomplete="off">
             <div class="qrcv-status" id="qrcvStatus" aria-live="polite"></div>
         </div>
+        <!-- Manual Receive — ไม่มีบาร์โค้ด: กรอก P/N / QTY / MO / Main W/O เองใน modal (เห็นเฉพาะสิทธิ์ WMS.UI.Manual.Receive — ดู qrcvInit) -->
+        <div class="qrcv-field qrcv-field-manual" id="qrcvManualField" hidden>
+            <label aria-hidden="true">&nbsp;</label>
+            <button type="button" class="qrcv-btn qrcv-btn-print qrcv-manual-btn" onclick="qmrOpen()">
+                <i class="bi bi-pencil-square"></i> Manual Receive
+            </button>
+        </div>
     </div>
     <!-- Skip validation (Advanced Options) — partial เดียวกับหน้า Print QR Receive: เห็นเฉพาะ toggle ที่ user มี permission
          WMS.SkipValidation.* (ไม่มีสักตัว = ซ่อนทั้งการ์ด) ค่าที่ติ๊กส่งไปเป็น options ของ /inventory/receive ทุกแถว -->
@@ -297,11 +416,54 @@
     <div class="qrcv-pending" id="qrcvPending" hidden>
         <div class="qrcv-pending-head">
             <span>รอยืนยัน <b id="qrcvPendingCount">0</b> รายการ</span>
+            <!-- ตั้ง Location ให้ทุกรายการในทีเดียว (เลือกแล้วช่องนี้ว่างกลับ — รายการที่สแกนเข้ามาทีหลังยังต้องเลือกเอง) ใช้ autocomplete ชุดเดียวกับของแถว -->
+            <div class="qrcv-loc-ac qrcv-loc-all">
+                <input class="qrcv-pend-loc" data-id="all" placeholder="ตั้ง Location ทุกรายการ…" autocomplete="off"
+                       aria-label="ตั้ง Location ให้ทุกรายการ" role="combobox" aria-autocomplete="list" aria-expanded="false"
+                       onfocus="qrcvLocSearch(this, true)" oninput="qrcvLocSearch(this)"
+                       onkeydown="qrcvLocKey(event, this)" onblur="qrcvLocBlur(this)">
+                <div class="qrcv-loc-dd" role="listbox" hidden></div>
+            </div>
+            <!-- รวม — Receive ทุกรายการแล้ว Merge เป็น Lot เดียวใต้ Main W/O ที่เลือก (ดู qcbOpen) -->
+            <button type="button" class="qrcv-btn qrcv-btn-print" id="qcbBtn" onclick="qcbOpen()">
+                <i class="bi bi-layers"></i> รวม
+            </button>
             <button type="button" class="qrcv-btn qrcv-btn-ghost" onclick="qrcvClearPending()">ล้างทั้งหมด</button>
         </div>
         <div id="qrcvPendingList"></div>
     </div>
     <div class="qrcv-log" id="qrcvLog"></div>
+</div>
+
+<!-- ══ QUICK MERGE — กล่องรวม Lot เหนือตาราง: พิมพ์เลข Lot / สแกน QR ของเรา / ติ๊กจากตาราง → เข้ารายการ แล้วกด Merge (ดู qmg*) ══ -->
+<div class="qrcv-box" id="qmgBox" hidden>
+    <div class="qrcv-head">
+        <i class="bi bi-layers"></i>
+        <b>Quick Merge</b>
+        <span class="qrcv-sub">พิมพ์เลข Lot / สแกน หรือติ๊กจากตาราง — W/O และ Part No. ต้องตรงกันทุก Lot (สูงสุด 10)</span>
+        <button type="button" class="qrcv-close" onclick="qmgToggle(false)" aria-label="Close">✕</button>
+    </div>
+    <div class="qrcv-row">
+        <div class="qrcv-field qrcv-field-scan">
+            <label for="qmgInput">Lot No.</label>
+            <input id="qmgInput" class="qrcv-scan" placeholder="พิมพ์เลข Lot แล้วกด Enter หรือสแกน…" autocomplete="off" onkeydown="qmgKey(event)">
+        </div>
+    </div>
+    <!-- Skip validation (Advanced Options) ของ Quick Merge — สำเนาการ์ดของ Quick Receive (id ขึ้นต้น qmg_ ค่าแยกกัน) สร้างตอนเปิดกล่องครั้งแรก (ดู qmgInitAdv) -->
+    <div class="qrcv-adv" id="qmgAdvSlot"></div>
+    <div class="qrcv-pending" id="qmgPending" hidden>
+        <div class="qrcv-pending-head">
+            <span>รวม <b id="qmgCount">0</b>/10 Lot · รวม <b id="qmgTotal">0</b></span>
+            <button type="button" class="qrcv-btn qrcv-btn-ghost" onclick="qmgClear()">ล้างทั้งหมด</button>
+            <button type="button" class="qrcv-btn qrcv-btn-primary" id="qmgMergeBtn" onclick="qmgMerge(false)" hidden>
+                <i class="bi bi-layers"></i> Merge
+            </button>
+            <button type="button" class="qrcv-btn qrcv-btn-print" id="qmgMergePrintBtn" onclick="qmgMerge(true)">
+                <i class="bi bi-printer"></i> Merge & Print
+            </button>
+        </div>
+        <div id="qmgList"></div>
+    </div>
 </div>
 
 <!-- TABLE SECTION — เอา banner หัวหน้า (Inventory Lots + Total Lots) ออกแล้ว: ชื่อหน้าอยู่ที่แถบบนของ layout,
@@ -330,6 +492,11 @@
                     title="Export Excel" aria-label="Export Excel" data-i18n-title="exportExcel">
                 <i class="bi bi-file-earmark-excel"></i>
             </button>
+            <!-- Quick Merge — เปิด/ปิดกล่องรวม Lot เหนือตาราง + คอลัมน์ติ๊กเลือก Lot ในตาราง (ดู qmgToggle) -->
+            <button type="button" class="btn-smt btn-icon-only" id="btnQuickMerge" onclick="qmgToggle()"
+                    title="Quick Merge" aria-label="Quick Merge" aria-expanded="false" aria-controls="qmgBox">
+                <i class="bi bi-layers"></i>
+            </button>
             <!-- Quick Receive (ขวาสุด) — เปิด/ปิดกล่องรอรับ barcode scanner เหนือตาราง (ดู qrcvToggle) -->
             <button type="button" class="btn-smt btn-icon-only" id="btnQuickReceive" onclick="qrcvToggle()"
                     title="Quick Receive" aria-label="Quick Receive" aria-expanded="false" aria-controls="qrcvBox">
@@ -339,7 +506,10 @@
         <div class="filter-bar">
             <input id="filterPartNo"   class="filter-input" placeholder="Part No." data-i18n-placeholder="partNoPlaceholder"
                    oninput="lotsDebouncedSearch()">
-            <input id="filterWO"       class="filter-input" placeholder="Work Order" data-i18n-placeholder="woPlaceholder"
+            <!-- MO = initialWorkOrder / Main MO = workOrder ปัจจุบัน (ชื่อเดียวกับคอลัมน์ในโหมด SMT) -->
+            <input id="filterInitWO"   class="filter-input" placeholder="MO" data-i18n-placeholder="moPlaceholder"
+                   oninput="lotsDebouncedSearch()">
+            <input id="filterWO"       class="filter-input" placeholder="Main MO" data-i18n-placeholder="mainMoPlaceholder"
                    oninput="lotsDebouncedSearch()">
             <input id="filterLotNo" class="filter-input" placeholder="Lot No." data-i18n-placeholder="lotNoPlaceholder"
                    oninput="lotsDebouncedSearch()">
@@ -425,14 +595,15 @@
             <thead>
                 <tr>
                     <!-- data-col = key ของคอลัมน์ — lotsApplySmtMode() เรียงลำดับ th ใหม่ตาม LOTS_COLS_* และ lotRowHtml() เรียง td ตามเดียวกัน -->
+                    <th data-col="qmgSel"      class="no-sort qmg-col" title="เลือกเข้า Quick Merge"><i class="bi bi-layers"></i></th>
                     <th data-col="lotNo"       id="th-LotNo"       data-i18n="colLotNo"       onclick="sort('LotNo')">Lot No.</th>
                     <th data-col="mainMo"      class="no-sort smt-col">Main MO</th>
                     <th data-col="rawBarcode"  class="no-sort smt-col">Raw Barcode</th>
-                    <th data-col="storeName"   class="no-sort smt-col">Store Name</th>
                     <th data-col="isPrint"     class="no-sort smt-col" title="ประวัติการพิมพ์ label ของ Lot นี้ (/printer/histories)">Print</th>
                     <th data-col="partNo"      id="th-PartNo"      data-i18n="colPartNo"      onclick="sort('PartNo')">Part No.</th>
                     <th data-col="description" class="no-sort"     data-i18n="colDescription">Description</th>
                     <th data-col="workOrder"   id="th-WorkOrder"   data-i18n-title="colWorkOrder" title="Work Order" onclick="sort('WorkOrder')" data-i18n="colWO">W/O</th>
+                    <th data-col="initWo"      class="no-sort" title="Initial Work Order">Init W/O</th>
                     <th data-col="line"        id="th-LineName"    data-i18n="colLine"        onclick="sort('LineName')">Line</th>
                     <th data-col="location"    id="th-Location"    data-i18n="colLocation"    onclick="sort('Location')">Location</th>
                     <th data-col="status"      id="th-Status"      data-i18n="colStatus">Status</th>
@@ -484,6 +655,7 @@
 <script src="js/hwScanner.js"></script>
 <script src="js/workOrderAutocomplete.js"></script>
 <script src="js/woTypeMeta.js"></script>
+<script src="js/rawBarcodeTemplate.js"></script>
 <!-- Re-Print modal: สร้าง/preview ZPL + printer picker + ส่งพิมพ์ (ชุดเดียวกับ Split.cshtml) -->
 <script src="js/zplBuilder.js"></script>
 <script src="js/loadPrinter.js"></script>
@@ -556,7 +728,7 @@
         if (v == null || isNaN(Number(v))) return `<td style="color:var(--t3);font-size:12px">—</td>`
         const n = Number(v), days = Math.floor(Math.max(0, n) / 1440)
         const d = Math.floor(Math.abs(n) / 1440), h = Math.floor((Math.abs(n) % 1440) / 60), m = Math.floor(Math.abs(n) % 60)
-        return `<td style="color:var(--t2);font-size:12px;white-space:nowrap" title="${d}d ${h}h ${m}m">${days.toLocaleString()}</td>`   // หัวคอลัมน์บอกหน่วยแล้ว (Store Days) — แสดงแค่ตัวเลข
+        return `<td style="color:var(--t2);font-size:12px;white-space:nowrap" title="${d}d ${h}h ${m}m">${days.toLocaleString()}</td>`   // หัวคอลัมน์บอกหน่วยแล้ว (Days) — แสดงแค่ตัวเลข
     }
     function lotLocType(x) { return x.locationTypeName ?? x.locationType ?? _locNameMap.get(x.location)?.typeName ?? '' }
     async function loadPartTypes(rows) {
@@ -838,9 +1010,21 @@
             s.value = ''
             lotLocPickRenderTypes()
             lotLocPickRenderList()
+            lotLocPickPlace()
             setTimeout(() => s.focus(), 0)
         }
     }
+    // แผงเป็น position:fixed (lots.css) — .section-card มี overflow:hidden ถ้า absolute จะโดนตัด/ตารางบัง
+    // วางใต้ปุ่ม ชิดซ้าย ไม่ล้นขอบขวาจอ + ขยับตาม resize/scroll (แบบเดียวกับ _rngPlace ใน lotsRangeFilter.js)
+    function lotLocPickPlace() {
+        const panel = document.getElementById('lotLocPickPanel')
+        if (panel.hidden) return
+        const r = document.getElementById('lotLocPickTrigger').getBoundingClientRect()
+        panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - panel.offsetWidth - 8)) + 'px'
+        panel.style.top  = (r.bottom + 8) + 'px'
+    }
+    window.addEventListener('resize', lotLocPickPlace)
+    window.addEventListener('scroll', lotLocPickPlace, true)
     function lotLocPickSetType(val) {
         if (val === document.getElementById('filterLocationType').value) return
         // location ที่เลือกอยู่ไม่ใช่ type ใหม่ → ล้างก่อน (ไม่งั้นได้ผลว่างเพราะ 2 filter ขัดกัน)
@@ -939,7 +1123,8 @@
     function _buildLotsFilterBody() {
         const partNo      = document.getElementById("filterPartNo").value.trim()
         const workOrder   = document.getElementById("filterWO").value.trim()
-        const lotNo       = document.getElementById("filterLotNo").value.trim()
+        const initialWorkOrder = document.getElementById("filterInitWO").value.trim()
+        const lotNo      = document.getElementById("filterLotNo").value.trim()
         const line        = document.getElementById("filterLine").value.trim()
         const availableOnly = document.getElementById("filterAvailable").checked
         const locationType = document.getElementById("filterLocationType").value
@@ -956,6 +1141,7 @@
         const body = {}
         if (partNo)       body.partNo       = partNo
         if (workOrder)    body.workOrder    = workOrder
+        if (initialWorkOrder) body.initialWorkOrder = initialWorkOrder
         if (lotNo)        body.lotNo        = lotNo
         if (line)         body.line         = line
         if (locationType) body.locationType = locationType
@@ -972,79 +1158,64 @@
         return body
     }
 
-    // ลำดับคอลัมน์ (key ตรงกับ data-col ของ th) — โหมด SMT: Lot No., MO, Model, Qty, Main MO, Location, Created At, Store Days (In Loc), Status, Store Name, Raw Barcode, isPrint, Action
+    // ลำดับคอลัมน์ (key ตรงกับ data-col ของ th) — โหมด SMT: Lot No., MO, Model, Qty, Main MO, Location, Created At, Days (In Loc), Status, Raw Barcode, isPrint, Action
     // (คอลัมน์ที่ไม่อยู่ในลิสต์ของโหมดนั้น ไม่ render td และซ่อน th — ดู lotsApplySmtMode)
-    // (mainMo/rawBarcode/storeName/isPrint เป็น .smt-col — โหมดปกติซ่อนด้วย CSS)
-    const LOTS_COLS_NORMAL = ['lotNo','mainMo','rawBarcode','storeName','isPrint','partNo','description','workOrder','line','location','status','oh','rs','cs','av','createdAt','locEnter','pdDeadline','delay','inLoc','action']
-    const LOTS_COLS_SMT    = ['lotNo','workOrder','partNo','oh','mainMo','location','createdAt','inLoc','status','storeName','rawBarcode','isPrint','action']
+    // (mainMo/rawBarcode/isPrint เป็น .smt-col — โหมดปกติซ่อนด้วย CSS)
+    // qmgSel = ช่องติ๊กเลือกเข้า Quick Merge — โชว์เฉพาะตอนเปิดกล่อง Quick Merge (#lotsMainTable.qmg-on)
+    const LOTS_COLS_NORMAL = ['qmgSel','lotNo','mainMo','rawBarcode','isPrint','partNo','description','workOrder','initWo','line','location','status','oh','rs','cs','av','createdAt','locEnter','pdDeadline','delay','inLoc','action']
+    const LOTS_COLS_SMT    = ['qmgSel','lotNo','workOrder','partNo','oh','mainMo','location','createdAt','inLoc','status','rawBarcode','isPrint','action']
     const lotsIsSmt    = () => document.getElementById('lotsMainTable').classList.contains('smt-mode')
     const lotsColOrder = () => lotsIsSmt() ? LOTS_COLS_SMT : LOTS_COLS_NORMAL
 
-    // ── MO / Main MO (โหมด SMT เท่านั้น): อ่านจาก Raw Barcode ของ lot — ส่งเข้า /label/parse แล้วใช้
-    //    MO = subWorkder (สะกดตาม API), Main MO = mainWorkOrder (ตามจริง เป็น "-" ได้)
-    //    parse ไม่ได้/ไม่มี raw barcode/ไม่มี 2 field นี้ → MO = W/O ของ lot, Main MO = "—"
-    const _lotsRawParse = new Map()   // rawBarcode → { sub, main } (null = parse ไม่สำเร็จ) — cache ตลอดอายุหน้า
     const _lotsRaw = x => String(x.rawBarcode ?? x.rawBarCode ?? '').trim()
-    async function lotsParseRawBarcodes(list) {
-        const raws = [...new Set(list.map(_lotsRaw)
-            .filter(raw => raw && (!_lotsRawParse.has(raw) || _lotsRawParse.get(raw) === null)))]   // null = เคยพลาด → ลองใหม่
-        await Promise.all(raws.map(async raw => {
+    // ── MO / Main MO (โหมด SMT เท่านั้น): จาก initialWorkOrder (init) + workOrder (current) ของ /inventory/lots
+    //    (Receive เข้า MO ก่อนแล้ว Change W/O → Main — ดู qrcvReceiveOne)
+    //    checkMain(init) = GET /workorder/tree/{init} → mainWorkOrder ของ node ที่ moNumber = init (ไม่เจอ node นั้น = mainWorkOrder ทุก node)
+    //    init ≠ current และ checkMain(init) = current → MO = init (เขียว)  / Main MO = current
+    //    init = current                                → MO = init (น้ำเงิน) / Main MO = "-"
+    //    init ≠ current และ checkMain(init) ≠ current → MO = init (น้ำเงิน) / Main MO = current
+    const _lotsInitMains = new Map()   // init W/O → [Main W/O] (null = โหลดไม่สำเร็จ) — cache ตลอดอายุหน้า
+    const _lotsInitWo = x => String(x.initialWorkOrder ?? '').trim() || String(x.workOrder ?? '').trim()
+    // ดึง mainWorkOrder ของ init เฉพาะ lot ที่ init ≠ current (init = current ไม่ต้องรู้ Main ก็ตัดสินได้)
+    async function lotsLoadInitMains(list) {
+        const inits = [...new Set(list.filter(x => _lotsInitWo(x) !== String(x.workOrder ?? '').trim()).map(_lotsInitWo)
+            .filter(wo => wo && (!_lotsInitMains.has(wo) || _lotsInitMains.get(wo) === null)))]   // null = เคยพลาด → ลองใหม่
+        await Promise.all(inits.map(async wo => {
             try {
-                const d = (await api('/label/parse', 'POST', { rawData: raw }))?.data
-                _lotsRawParse.set(raw, {
-                    sub:  String(d?.subWorkder ?? d?.subWorkOrder ?? '').trim(),
-                    main: String(d?.mainWorkOrder ?? '').trim(),
-                })
-            } catch (_) { _lotsRawParse.set(raw, null) }
+                const res   = await api(`/workorder/tree/${encodeURIComponent(wo)}`, 'GET')
+                const nodes = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []
+                const self  = nodes.filter(n => String(n?.moNumber ?? '').trim() === wo)
+                _lotsInitMains.set(wo, [...new Set((self.length ? self : nodes)
+                    .map(n => String(n?.mainWorkOrder ?? '').trim()).filter(_qrcvHas))])
+            } catch (_) { _lotsInitMains.set(wo, null) }
         }))
     }
-    // { mo, mainMo } ของ lot ในโหมด SMT — null = ยัง parse ไม่เสร็จ
+    // { mo, mainMo, related } ของ lot ในโหมด SMT — related = checkMain(init) ตรงกับ current / null = ยังโหลด Main ของ init ไม่เสร็จ
     function lotsSmtMo(x) {
-        const raw      = _lotsRaw(x)
-        const fallback = { mo: (x.workOrder || '').trim() || '—', mainMo: '—' }
-        if (!raw) return fallback
-        if (!_lotsRawParse.has(raw)) return null
-        const p = _lotsRawParse.get(raw)
-        if (!p || (!p.sub && !p.main)) return fallback
-        // W/O จริงของ lot ไม่ตรงทั้ง MO (sub) และ Main MO (main) จากบาร์โค้ด (เช่น เคย Change W/O แล้ว) → ช่อง Main MO แสดง W/O จริงแทน
-        // ไฮไลต์เขียว (ดู lotsSmtMoHtml) — barcodeMain เก็บค่า Main MO เดิมจากบาร์โค้ดไว้โชว์ใน tooltip
-        const wo = (x.workOrder || '').trim()
-        if (wo && wo !== p.sub && wo !== p.main)
-            return { mo: p.sub || '—', mainMo: wo, mismatch: true, barcodeMain: p.main || '—' }
-        return { mo: p.sub || '—', mainMo: p.main || '—' }
+        const wo   = String(x.workOrder ?? '').trim()
+        const init = _lotsInitWo(x)
+        if (!init) return { mo: '—', mainMo: '-', related: false }
+        if (init === wo) return { mo: init, mainMo: '-', related: false }
+        if (!_lotsInitMains.has(init)) return null
+        return { mo: init, mainMo: wo || '-', related: (_lotsInitMains.get(init) || []).includes(wo) }
     }
-    // Store Name (โหมด SMT) = displayName ของ location แม่ของ location ที่ lot อยู่ — ใช้ location master ที่ cache ไว้แล้ว
-    // (parentLocationId มากับ getLocationMaster() / _locIdMap ของ loadLocation.js) ไม่ต้องยิง API เพิ่ม
-    function lotsStoreName(x) {
-        const loc    = _locNameMap.get(x.location)
-        const parent = loc?.parentLocationId != null ? _locIdMap.get(loc.parentLocationId) : null
-        return parent ? (parent.displayName || parent.locationCode || '') : ''
-    }
-
-    // badge Store Name — สีตามชื่อ store (ไม่สนตัวพิมพ์): มีคำว่า BLUE (เช่น EWIP_STOCK_BLUE) = ฟ้า, GREEN = เขียว, อื่นๆ = เทา
-    function lotsStoreBadge(name) {
-        if (!name) return `<span style="color:var(--t3);font-size:12px">—</span>`
-        const n = name.toUpperCase()
-        const [bg, fg] = n.includes('BLUE')  ? ['var(--blue-lt)',  'var(--blue)']
-                       : n.includes('GREEN') ? ['var(--green-lt)', 'var(--green)']
-                       : ['#f0f2f5', '#475569']
-        return `<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:700;background:${bg};color:${fg};border:1px solid ${fg}">
-            <span style="width:6px;height:6px;border-radius:50%;background:${fg}"></span>${_escHtml(name)}</span>`
-    }
-
-    // เนื้อหาช่อง MO / Main MO — ค่าที่ตรงกับ workOrder จริงของ lot (จาก /inventory/lots) ไฮไลต์เป็นชิปสีน้ำเงิน
-    // ให้เห็นว่า lot นี้ผูกกับ W/O ตัวไหนจริงในระบบ (อาจเป็น MO หรือ Main MO ก็ได้)
     // ── Type ของ W/O ในคอลัมน์ MO / Main MO (โหมด SMT) — ไอคอน Type หน้าเลข W/O (Mainline = กล่องน้ำเงิน, SMT = แผ่น PCB เขียว
     // จาก woTypeMeta.js) ชี้เมาส์ดูชื่อ Type ได้ — type หาจาก /workorder?WorkOrder= ผ่าน _cwoWoTypeId (cache ร่วมกับ Change W/O modal)
     // ยังไม่รู้ type = เว้นที่ว่างความกว้างเท่าไอคอนไว้ เลข W/O จะได้ตรงแนวกันทุกแถว
     const _lotsIsWo = v => !!v && v !== '-' && v !== '—'
-    function lotsWoCell(value, x, smtMo) {
+    // smtMo = ผลของ lotsSmtMo(x) — ส่งมาเฉพาะช่อง MO ให้เป็นชิปสี (เขียว = Main ของ MO ตรงกับ W/O ปัจจุบัน / น้ำเงิน = ไม่ตรงหรือยังไม่ Change)
+    function lotsWoCell(value, smtMo) {
         const typeId = _lotsIsWo(value) ? _woTypeResolved.get(value) : null
         const name   = typeId != null ? _cwoTypeName(typeId) : ''
         const icon   = name && typeof woTypeIcon === 'function'
             ? `<span class="lot-wo-ico" title="Type: ${_escHtml(name)}" aria-label="${_escHtml(name)}">${woTypeIcon(name, 15)}</span>`
             : `<span class="lot-wo-ico"></span>`
-        return `<span class="lot-wo-cell">${_lotsIsWo(value) ? icon : ''}${lotsSmtMoHtml(value, x, smtMo)}</span>`
+        return `<span class="lot-wo-cell">${_lotsIsWo(value) ? icon : ''}${lotsWoLink(value, lotsSmtMoHtml(value, smtMo))}</span>`
+    }
+    // กด MO / Main MO → เปิดแท็บ W/O Detail ของหน้า WorkOrderLots (?tab=detail) — ไม่ใช่ W/O จริง ("—"/"-") = ไม่ทำลิงก์
+    function lotsWoLink(value, inner = _escHtml(value)) {
+        if (!_lotsIsWo(value)) return inner
+        return `<a class="lot-wo-link" href="Inventory/WorkOrderLots?mo=${encodeURIComponent(value)}&tab=detail" title="เปิดดู W/O Detail" onclick="event.stopPropagation()">${inner}</a>`
     }
     // ดึง type ของ W/O ทั้งหมดที่โชว์ในคอลัมน์ MO / Main MO ของหน้านี้ (เฉพาะตัวที่ยังไม่รู้) — คืน true ถ้ามีตัวใหม่ได้มา
     async function lotsLoadWoTypes(list) {
@@ -1056,19 +1227,17 @@
         return true
     }
 
-    // smtMo = ผลของ lotsSmtMo(x) — ส่งมาเฉพาะช่อง Main MO เพื่อเช็คกรณี W/O จริงไม่ตรงกับบาร์โค้ด (ชิปเขียว)
-    function lotsSmtMoHtml(value, x, smtMo) {
-        const wo = (x.workOrder || '').trim()
-        if (smtMo?.mismatch)
-            return `<span title="Work Order ของ Lot นี้ในระบบ — ไม่ตรงกับ MO/Main MO ในบาร์โค้ด (Main MO จากบาร์โค้ด: ${_escHtml(smtMo.barcodeMain)})" style="display:inline-block;padding:2px 8px;border-radius:6px;background:var(--green-lt);color:var(--green);font-weight:700;border:1px solid var(--green)">${_escHtml(value)}</span>`
-        if (wo && value === wo)
-            return `<span title="Work Order ของ Lot นี้ในระบบ" style="display:inline-block;padding:2px 8px;border-radius:6px;background:var(--blue-lt);color:var(--blue);font-weight:700;border:1px solid var(--blue)">${_escHtml(value)}</span>`
-        return _escHtml(value)
+    function lotsSmtMoHtml(value, smtMo) {
+        if (!smtMo || !_lotsIsWo(value)) return _escHtml(value)
+        const [c, tip] = smtMo.related
+            ? ['green', `Initial W/O — Main W/O ของ MO นี้คือ ${smtMo.mainMo} (ตรงกับ W/O ปัจจุบัน)`]
+            : ['blue',  smtMo.mainMo === '-' ? 'Initial W/O = W/O ปัจจุบันของ Lot' : `Initial W/O — Main W/O ของ MO นี้ไม่ใช่ ${smtMo.mainMo} (W/O ปัจจุบัน)`]
+        return `<span title="${_escHtml(tip)}" style="display:inline-block;padding:2px 8px;border-radius:6px;background:var(--${c}-lt);color:var(--${c});font-weight:700;border:1px solid var(--${c})">${_escHtml(value)}</span>`
     }
 
     // ── Raw Barcode cell: หุบไว้ (ตัดท้ายเป็น "…") ดูเต็มได้ 2 ทาง — hover (title) หรือกด See more ขยายในช่องเดิม (See less หุบกลับ) ──
     // จำ lot ที่ขยายไว้ (_lotsRawOpen) — ตารางถูกวาดใหม่เองหลัง parse/ดึงสถานะ Print เสร็จ จะได้ไม่หุบกลับเอง
-    const LOTS_RAW_SHORT = 20   // สั้นกว่านี้แสดงครบอยู่แล้ว ไม่ต้องมี See more
+    const LOTS_RAW_SHORT = 40  // สั้นกว่านี้แสดงครบอยู่แล้ว ไม่ต้องมี See more
     const _lotsRawOpen = new Set()
     function lotsRawCell(x) {
         const raw = _lotsRaw(x)
@@ -1126,9 +1295,9 @@
               s.state === 'printed' ? ['var(--green-lt)', 'var(--green)', 'bi-check-circle-fill', 'Printed',     `พิมพ์สำเร็จ ${s.count} ครั้ง${when}`]
             : s.state === 'failed'  ? ['var(--red-lt)',   'var(--red)',   'bi-x-circle-fill',     'Failed',      `มีประวัติพิมพ์แต่ไม่สำเร็จ${when}`]
             :                         ['#f0f2f5',         '#6b7280',      'bi-dash-circle',        'Not Printed', 'ยังไม่เคยพิมพ์ label']
-        // แค่แสดงสถานะ — Re-Print เปิดจากเมนู ⋯ (Action) ของแถวเท่านั้น
-        return `<span title="${_escHtml(tip)}" style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:700;background:${bg};color:${fg}">
-            <i class="bi ${icon}"></i>${text}</span>`
+        // แค่แสดงสถานะ (icon อย่างเดียว — ข้อความอยู่ใน tooltip) — Re-Print เปิดจากเมนู ⋯ (Action) ของแถวเท่านั้น
+        return `<span title="${_escHtml(`${text} — ${tip}`)}" aria-label="${text}" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;font-size:13px;background:${bg};color:${fg};cursor:default">
+            <i class="bi ${icon}"></i></span>`
     }
 
     // หลังโหลดตาราง/เปิดโหมด SMT — parse raw barcode + ดึงสถานะการพิมพ์ของ lot ที่ยังไม่รู้ แล้ววาดแถวใหม่
@@ -1136,8 +1305,8 @@
     function lotsRefreshSmtMo(list) {
         if (!lotsIsSmt() || !list.length) return
         const redraw = () => { if (lotsIsSmt() && _lastLotRows === list) renderLotRows(list) }
-        // parse เสร็จ → วาด MO/Main MO ก่อน แล้วค่อยดึง Type ของ W/O ที่เห็น ได้มาแล้ววาดซ้ำ (badge Type โผล่ตามมาทีหลัง)
-        lotsParseRawBarcodes(list).then(() => { redraw(); return lotsLoadWoTypes(list) }).then(got => { if (got) redraw() })
+        // ได้ Main ของ init ครบ → วาด MO/Main MO ก่อน แล้วค่อยดึง Type ของ W/O ที่เห็น ได้มาแล้ววาดซ้ำ (badge Type โผล่ตามมาทีหลัง)
+        lotsLoadInitMains(list).then(() => { redraw(); return lotsLoadWoTypes(list) }).then(got => { if (got) redraw() })
         lotsLoadPrintStatus(list).then(redraw)
     }
 
@@ -1149,21 +1318,28 @@
         const pct = onHand > 0 ? (av / onHand * 100) : 0
         const avCls = pct >= 30 ? 'num-ok' : 'num-bad'
         const cells = {
+            qmgSel:      `<td class="qmg-col"><input type="checkbox" class="qmg-chk" aria-label="เลือก ${_escHtml(x.lotNo ?? '')} เข้า Quick Merge"
+                              data-lot="${_escHtml(x.lotNo ?? '')}" ${_qmgList.some(l => l.lotNo === x.lotNo) ? 'checked' : ''} onchange="qmgCheck(this, '${_escHtml(x.lotNo ?? '')}')"></td>`,
             lotNo:       `<td><a href="Inventory/LotDetail?lot=${encodeURIComponent(x.lotNo ?? '')}" class="mono" style="text-decoration:none;color:var(--blue)">${x.lotNo ?? ""}</a></td>`,
-            storeName:   `<td class="smt-col" style="white-space:nowrap">${lotsStoreBadge(lotsStoreName(x))}</td>`,
             isPrint:     `<td class="smt-col" style="white-space:nowrap">${lotsIsSmt() ? lotsPrintBadge(x) : ''}</td>`,
             rawBarcode:  lotsRawCell(x),
             partNo:      `<td class="lot-part-cell" data-part="${x.partNo ?? ""}">${partNoBadge(x.partNo, x.itemTypeName ?? x.itemType)}</td>`,
             description: `<td><div class="lot-desc-cell" title="${String(x.description ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}">${x.description ?? "—"}</div></td>`,
-            // โหมดปกติ = W/O ของ lot ตรงๆ, โหมด SMT = subWorkder จาก Raw Barcode (ดู lotsSmtMo)
+            // โหมดปกติ = W/O ของ lot ตรงๆ, โหมด SMT = initialWorkOrder (ดู lotsSmtMo)
             workOrder:   lotsIsSmt()
-                ? `<td style="color:var(--t2);font-size:12px">${smtMo ? lotsWoCell(smtMo.mo, x) : loadingCell}</td>`
-                : `<td style="color:var(--t2);font-size:12px">${x.workOrder ?? "—"}</td>`,
-            mainMo:      `<td class="smt-col" style="color:var(--t2);font-size:12px">${smtMo ? lotsWoCell(smtMo.mainMo, x, smtMo) : (lotsIsSmt() ? loadingCell : '')}</td>`,
+                ? `<td style="color:var(--t2);font-size:12px">${smtMo ? lotsWoCell(smtMo.mo, smtMo) : loadingCell}</td>`
+                : `<td style="color:var(--t2);font-size:12px">${lotsWoLink((x.workOrder || '').trim() || "—")}</td>`,
+            // W/O แรกตอนรับ lot เข้า (initialWorkOrder จาก /inventory/lots) — โหมดปกติเท่านั้น (ไม่อยู่ใน LOTS_COLS_SMT)
+            initWo:      `<td style="color:var(--t2);font-size:12px">${lotsWoLink((x.initialWorkOrder || '').trim() || "—")}</td>`,
+            mainMo:      `<td class="smt-col" style="color:var(--t2);font-size:12px">${smtMo ? lotsWoCell(smtMo.mainMo) : (lotsIsSmt() ? loadingCell : '')}</td>`,
             line:        `<td class="lot-line-cell" data-wo="${x.workOrder ?? ""}">${lotLineCell(x)}</td>`,
             location:    `<td>${locBadgeForCode(x.location)}</td>`,
-            status:      `<td>${lotStatusBadge(x.status)}</td>`,
-            oh:          `<td style="font-weight:600">${(x.onHandQty ?? 0).toLocaleString()}</td>`,
+            // โหมด SMT = icon อย่างเดียว (ชื่อ status อยู่ใน tooltip) แบบเดียวกับคอลัมน์ Print
+            status:      lotsIsSmt() && x.status
+                ? `<td><span title="${_escHtml(lotStatusLabel(x.status))}" aria-label="${_escHtml(lotStatusLabel(x.status))}" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;${lotStatusBadgeStyle(x.status)};cursor:default">${lotStatusIcon(x.status)}</span></td>`
+                : `<td>${lotStatusBadge(x.status)}</td>`,
+            // lot ที่ติดจอง (มี reservedQty หรือ status = Reserved) → Qty สีเหลืองเดียวกับคอลัมน์ Reserved
+            oh:          `<td style="font-weight:600${(x.reservedQty ?? 0) > 0 || String(x.status ?? '').toLowerCase() === 'reserved' ? ';color:var(--amber)' : ''}">${(x.onHandQty ?? 0).toLocaleString()}</td>`,
             rs:          `<td style="color:var(--amber);font-weight:600">${(x.reservedQty ?? 0).toLocaleString()}</td>`,
             cs:          `<td style="color:var(--t2)">${(x.consumedQty ?? 0).toLocaleString()}</td>`,
             av:          `<td class="${avCls}">${av.toLocaleString()}</td>`,
@@ -1184,7 +1360,7 @@
 
     function renderLotRows(list) {
         document.getElementById("lotTable").innerHTML = list.map(lotRowHtml).join("") ||
-            `<tr><td colspan="21" style="text-align:center;color:var(--t3);padding:32px">${lotsDict().noLotsFound}</td></tr>`
+            `<tr><td colspan="23" style="text-align:center;color:var(--t3);padding:32px">${lotsDict().noLotsFound}</td></tr>`
     }
 
     async function loadLots() {
@@ -1219,7 +1395,7 @@
         } catch (err) {
             console.error(err)
             document.getElementById("lotTable").innerHTML =
-                `<tr><td colspan="21" style="text-align:center;color:var(--red);padding:32px">${lotsDict().loadFailed}: ${err.message}</td></tr>`
+                `<tr><td colspan="23" style="text-align:center;color:var(--red);padding:32px">${lotsDict().loadFailed}: ${err.message}</td></tr>`
         }
     }
 
@@ -1406,8 +1582,8 @@
             items.push(`<div class="lot-action-item amber" onclick="closeLotActionMenu();openChangeStatus('${lotNo}')"><i class="bi bi-arrow-repeat"></i>${d.changeStatus}</div>`)
             // Change W/O — สิทธิ์เดียวกับ Adjust/Change Status (WMS.Lot.Update) ทำไม่ได้กับ lot ที่ Void แล้ว
             items.push(isVoided
-                ? `<div class="lot-action-item disabled" title="${d.alreadyVoided}"><i class="bi bi-arrow-left-right"></i>Change W/O</div>`
-                : `<div class="lot-action-item amber" onclick="closeLotActionMenu();openChangeWo('${lotNo}')"><i class="bi bi-arrow-left-right"></i>Change W/O</div>`)
+                ? `<div class="lot-action-item disabled" title="${d.alreadyVoided}"><i class="bi bi-arrow-left-right"></i>${d.changeWo}</div>`
+                : `<div class="lot-action-item amber" onclick="closeLotActionMenu();openChangeWo('${lotNo}')"><i class="bi bi-arrow-left-right"></i>${d.changeWo}</div>`)
         }
         if (canVoid) {
             items.push(isVoided
@@ -1439,8 +1615,9 @@
         canExportExcel = isAdmin || userPermis.includes("WMS.UI.Export.Excel")
 
         document.getElementById("btnExportExcel").style.display  = canExportExcel ? "" : "none"
-        // Quick Receive — เห็นเฉพาะ Admin / permission WMS.UI.Lots.QuickReceive (ปุ่ม SMT ซ่อน/แสดงใน IIFE โหมด SMT ด้านล่าง)
-        document.getElementById("btnQuickReceive").style.display = _lotsHasPerm('WMS.UI.Lots.QuickReceive') ? "" : "none"
+        // Quick Receive — เห็นเฉพาะโหมด SMT + Admin / permission WMS.UI.Lots.QuickReceive (ดู lotsSyncQuickReceiveBtn)
+        lotsSyncQuickReceiveBtn()
+        document.getElementById("btnQuickMerge").style.display   = _lotsHasPerm('WMS.UI.Page.Merge') ? "" : "none"   // สิทธิ์เดียวกับเมนูหน้า Merge
     }
 
     // role Admin = ได้ทุกสิทธิ์ (เหมือน applyRoleUI) ไม่งั้นต้องมี permission นั้น — function declaration ให้เรียกได้ตั้งแต่ IIFE ตอนโหลดสคริปต์
@@ -1508,6 +1685,7 @@
         document.getElementById("adjustLotNo").textContent       = lotNo
         document.getElementById("adjustCurrentQty").textContent  = currentQty.toLocaleString()
         document.getElementById("adjustNewQty").value = ""
+        document.getElementById("adjustReason").value = ""
         clearModalError("adjustError")
         openModal("adjustModal")
     }
@@ -1608,7 +1786,7 @@
         document.getElementById('cwoCurrentType').innerHTML = ''
         document.getElementById('cwoNewWo').value  = ''
         document.getElementById('cwoNewType').innerHTML = ''
-        document.getElementById('cwoRemark').value = ''
+        document.getElementById('cwoRemark').value = lotsIsSmt() ? 'SMT : Single -> Main MO' : ''   // โหมด SMT = เหตุผลตั้งต้น (แก้/ลบได้)
         document.getElementById('cwoWoDd').style.display = 'none'
         clearModalError('cwoError')
         if (!_cwoAcInited) {
@@ -1698,17 +1876,25 @@
         if (isNaN(qty) || qty < 0) { document.getElementById("adjustNewQty").focus(); return }
         clearModalError("adjustError")
         try {
-            await api("/inventory/adjust", "POST", { lotNo: _adjustLotNo, adjustQty: qty })
+            const payload = { lotNo: _adjustLotNo, adjustQty: qty, reason: document.getElementById("adjustReason").value.trim() }
+            console.log('[Adjust] payload →', payload)
+            const res = await api("/inventory/adjust", "POST", payload)
+            console.log('[Adjust] response →', res)
+            // backend ตอบ HTTP 200 แต่ success:false ได้ (เช่น "Adjust quantity must be positive") — api() ไม่ throw ให้ ต้องเช็คเอง
+            if (res?.success === false) throw new Error(res.message || lotsDict().errorOccurred)
             closeModal("adjustModal")
             showToast(`Lot ${_adjustLotNo} ${lotsDict().wasAdjusted}`)
             loadLots()
         } catch (err) {
+            console.error('[Adjust] error →', err)
             showModalError("adjustError", err.message || lotsDict().errorOccurred)
         }
     }
 
     // คลิกพื้นหลังเพื่อปิด modal — ยกเว้น modal Loading ของ Visualize (ต้องกด Cancel เพื่อหยุดโหลดจริงๆ)
-    document.querySelectorAll(".modal-overlay:not(#vizLoadingModal):not(#exportProgressModal)").forEach(el =>
+    // และ modal ของ Quick Receive ที่มีงานรอผลอยู่ (Promise ของ qrcvConfirmDuplicate / qmrOpen, ขั้นตอนของ รวม) — ต้องปิดผ่านปุ่มของมันเอง
+    // ไม่งั้นปิดไปแล้ว Promise ไม่ resolve → คิวสแกนค้าง
+    document.querySelectorAll(".modal-overlay:not(#vizLoadingModal):not(#exportProgressModal):not(#qmrModal):not(#qrcvDupModal):not(#qcbModal)").forEach(el =>
         el.addEventListener("click", e => { if (e.target === el) closeModal(el.id) })
     )
 
@@ -1768,12 +1954,13 @@
         return false
     }
     // หัวคอลัมน์ที่เปลี่ยนชื่อในโหมด SMT
-    const LOTS_SMT_HEADERS = { workOrder: 'MO', partNo: 'Model', oh: 'Qty', inLoc: 'Store Days' }
+    const LOTS_SMT_HEADERS = { workOrder: 'MO', partNo: 'Model', oh: 'Qty', inLoc: 'Days' }
 
     function lotsApplySmtMode(on) {
         const table = document.getElementById('lotsMainTable')
         table.classList.toggle('smt-mode', on)
         document.getElementById('btnSmtMode').classList.toggle('active', on)
+        lotsSyncQuickReceiveBtn()
         // เรียง th ตามลำดับของโหมด (td เรียงตาม lotsColOrder() ใน lotRowHtml)
         const tr    = table.querySelector('thead tr')
         const byKey = Object.fromEntries([...tr.querySelectorAll('th[data-col]')].map(th => [th.dataset.col, th]))
@@ -1907,15 +2094,23 @@
     // QUICK RECEIVE — กล่องเหนือตาราง: สแกนด้วย barcode scanner (keyboard wedge) แล้ว Receive ทันที ไม่พิมพ์ label / ไม่ถ่ายรูป
     // ทีละบาร์โค้ด: /label/parse → เช็คซ้ำ (/scan/seach-raw-barcode) → POST /inventory/receive (payload เดียวกับ _Receive.cshtml)
     // W/O ตามเงื่อนไข SMT เดิม: mainWorkOrder ถ้ามี (ไม่ใช่ "-") ไม่งั้น subWorkder — ไม่มีทั้งคู่ = ไม่ Receive (ใช้หน้า Print QR แทน)
+    // ก่อนเข้ารายการเช็ค Main / Sub กับระบบตาม SMT_FLOW_v2 (ดู qrcvPrepare) — ไม่ผ่าน = แก้ผ่าน Manual modal (qmrOpen)
     // ══════════════════════════════════════════════════════════════════════════
     // Receive Location ไม่มีค่าเริ่มต้น/ไม่จำค่า — ทุกรายการในรายการรอยืนยันต้องเลือก Location เองก่อนกด Receive
     let _qrcvInited = false, _qrcvScanner = null
     let _qrcvQueue = [], _qrcvBusy = false
     let _qrcvGps = null   // { lat, lng, alt, at } — ใช้ซ้ำได้ 60 วินาที ไม่ต้องขอ GPS ทุกใบ
 
+    // ปุ่ม Quick Receive โชว์เฉพาะโหมด SMT + มีสิทธิ์ — ปิดโหมด SMT ตอนกล่องเปิดอยู่ = ปิดกล่องด้วย (รายการรอยืนยันยังอยู่)
+    function lotsSyncQuickReceiveBtn() {
+        const show = lotsIsSmt() && _lotsHasPerm('WMS.UI.Lots.QuickReceive')
+        document.getElementById('btnQuickReceive').style.display = show ? '' : 'none'
+        if (!show && !document.getElementById('qrcvBox').hidden) qrcvToggle(false)
+    }
+
     async function qrcvToggle(force) {
         const box  = document.getElementById('qrcvBox')
-        const open = (force ?? box.hidden) && _lotsHasPerm('WMS.UI.Lots.QuickReceive')   // ไม่มีสิทธิ์ = เปิดไม่ได้ (ปิดได้เสมอ)
+        const open = (force ?? box.hidden) && lotsIsSmt() && _lotsHasPerm('WMS.UI.Lots.QuickReceive')   // นอกโหมด SMT / ไม่มีสิทธิ์ = เปิดไม่ได้ (ปิดได้เสมอ)
         box.hidden = !open
         const btn = document.getElementById('btnQuickReceive')
         btn.classList.toggle('active', open)
@@ -1933,14 +2128,9 @@
             const user = JSON.parse(localStorage.getItem('user') || '{}')
             applyAdvancedOptionsPermissions(user.permissions, (user.roles || []).includes('Admin'))
         } catch (_) { applyAdvancedOptionsPermissions([], false) }
-        // GPS / Upload Images ถูกบังคับข้ามเสมอใน Quick Receive (ดู options ใน qrcvReceiveOne) — ซ่อน toggle 2 ตัวนี้ กันเข้าใจผิดว่าปิดได้
-        // แล้วเช็คใหม่ว่ายังเหลือ toggle ให้เห็นไหม ไม่เหลือ = ซ่อนทั้งการ์ด
-        const advCard = document.getElementById('advAdvancedOptions')
-        advCard.querySelectorAll('[data-perm="WMS.SkipValidation.Gps"], [data-perm="WMS.SkipValidation.UploadImages"]')
-            .forEach(row => { row.style.display = 'none' })
-        const anyAdv = [...advCard.querySelectorAll('[data-perm]')].some(row => row.style.display !== 'none')
-        advCard.style.display = anyAdv ? '' : 'none'
         if (typeof applyAdvancedOptionsLang === 'function') applyAdvancedOptionsLang()
+        document.getElementById('qrcvManualField').hidden = !_qrcvPerms().manual
+        document.getElementById('qcbBtn').hidden = !_lotsHasPerm('WMS.UI.Page.Merge')   // รวม = Merge — สิทธิ์เดียวกับ Quick Merge
         await loadPerLocation()   // myLocations — ตัวเลือก Location ของแต่ละแถว (เฉพาะที่ user มีสิทธิ์, cache หลัง login อยู่แล้ว)
         try { localStorage.removeItem('sf_lots_qrcv_loc') } catch (_) {}   // ล้างค่า Location ที่เวอร์ชันก่อนเคยจำไว้
         // createHwScanner ทิ้งบาร์โค้ดที่เข้ามาระหว่างกำลังทำงาน — เลยแค่โยนเข้าคิวแล้วคืนทันที ให้ qrcvDrain() ทำทีละใบเอง
@@ -1951,6 +2141,7 @@
         })
         document.getElementById('qrcvStatus').textContent = 'พร้อมสแกน…'
     }
+
 
     async function qrcvDrain() {
         if (_qrcvBusy) return
@@ -1999,43 +2190,101 @@
         if (!d || d.formatType === 'UNKNOWN') { fail('ไม่รู้จักรูปแบบบาร์โค้ดนี้'); return }
 
         const rawBarCode = d.rawData || raw
-        // เช็คซ้ำ 2 ชั้น สิทธิ์เหมือนหน้า Print QR (ดู _qrcvPerms):
-        //  1) สแกนซ้ำในรอบนี้ (อยู่ในรายการรอยืนยันแล้ว) — WMS.UI.Check.Scan.Duplicate: มีสิทธิ์ = ถามยืนยัน, ไม่มี = ปฏิเสธ
-        //  2) เคย Receive ไปแล้วในระบบ — WMS.UI.Check.Receive.Already: มีสิทธิ์ = ถามยืนยัน, ไม่มี = ปฏิเสธ
+        if (!(await qrcvCheckDup(rawBarCode, fail))) return
+
+        
+
+        const main = String(d.mainWorkOrder ?? '').trim()
+        const sub  = String(d.subWorkder ?? d.subWorkOrder ?? '').trim()
+        // loc = Location ที่จะรับลงของแถวนี้ — เริ่มว่างเสมอ user ต้องเลือกเองทุกแถว
+        // wo = MO ของแถว / mainWo = Main ที่ Receive เข้าตรงๆ พร้อมส่ง initialWorkOrderNo = wo (ว่าง = Receive เข้า wo) — ได้ initialWorkOrder = MO, workOrder = Main
+        const add  = (wo, mainWo = '') => { _qrcvPending.push({ id: ++_qrcvSeq, raw, rawBarCode, d, wo, mainWo, main, sub, loc: '', busy: false }); qrcvRenderPending() }
+
+        // บาร์โค้ดแบบ other (ไม่มีทั้ง Main / Sub) — flow ยังไม่กำหนด: ใช้ workOrder ของบาร์โค้ดตรงๆ เหมือนเดิม ไม่เช็คความสัมพันธ์
+        if (!_qrcvHas(main) && !_qrcvHas(sub)) {
+            if (!_qrcvHas(d.workOrder)) { fail('บาร์โค้ดไม่มี Work Order — ใช้หน้า Print QR เพื่อเลือก Work Order'); return }
+            add(String(d.workOrder).trim())
+            return
+        }
+
+        // FETCH W/O (main + sub) แล้วดู detail ของ Sub (ไม่มี Sub = ของ Main) — ไม่ได้ detail = เปิด Manual ให้แก้ W/O (กรอบแดง)
+        const scan = { raw, rawBarCode, d, main, sub }
+        let mains
+        try {
+            mains = _qrcvMainsOf(await qrcvFetchWo([main, sub], _qrcvHas(sub) ? sub : main))
+        } catch (err) {
+            const msg = `ไม่พบ W/O ${_qrcvHas(sub) ? sub : main} — ${err.message || 'โหลด W/O ไม่สำเร็จ'}`
+            fail(msg)
+            await qmrOpen({ scan, woErr: msg })
+            return
+        }
+        if (!_qrcvHas(sub)) { add(main); return }   // มีแค่ Main — ได้ detail ของ Main แล้วพอ
+
+        // เทียบ Main ของบาร์โค้ดกับ Main ในระบบ (mainWorkOrder ของ detail ของ Sub)
+        let reason
+        if (_qrcvHas(main)) {
+            if (mains.includes(main)) { add(sub, main); return }   // Receive เข้า Main + initialWorkOrderNo = MO
+            reason = mains.length ? `Main W/O ไม่ตรง — บาร์โค้ด ${main} แต่ในระบบ ${mains.join(', ')}`
+                                  : `ไม่มี Main W/O ของ MO ${sub} ในระบบ (บาร์โค้ด ${main})`
+        } else {
+            if (!mains.length) { add(sub); return }
+            reason = `MO ${sub} มี Main W/O ในระบบ (${mains.join(', ')})`
+        }
+        // แก้ได้ผ่าน Manual modal เท่านั้น — ไม่มีสิทธิ์ Manual Receive = ไม่รับใบนี้
+        if (!_qrcvPerms().manual) { fail(reason); return }
+        const ok = await qrcvConfirmDuplicate({ title: 'W/O ไม่ตรงกับระบบ', okLabel: 'แก้ไข', body: `${_escHtml(reason)}<br>ต้องการแก้ไขหรือไม่?` })
+        if (!ok) { fail(`${reason} — ยกเลิก`); return }
+        await qmrOpen({ scan })
+    }
+
+    const _qrcvHas = v => { const s = String(v ?? '').trim(); return !!s && s !== '-' }
+
+    // Main W/O ของ W/O detail — ใช้ mainWorkOrder (ไม่ใช้ parentWorkOrder แล้ว) รองรับ null / "" / string / { moNumber } / array
+    function _qrcvMainsOf(detail) {
+        const v = detail?.mainWorkOrder
+        return [...new Set((Array.isArray(v) ? v : [v])
+            .map(x => String((typeof x === 'object' ? x?.moNumber ?? x?.workOrder : x) ?? '').trim())
+            .filter(_qrcvHas))]
+    }
+
+    // FETCH W/O — ใช้ทั้ง Scan และ Manual: re-sync parentChild (ทีละ W/O) → re-sync workorders → GET detail ของ detailWo
+    // re-sync ไม่สำเร็จ = ทำต่อได้ (แค่ให้ข้อมูล parent-child อัปเดต) / detail ไม่สำเร็จ = throw
+    async function qrcvFetchWo(wos, detailWo) {
+        const list = [...new Set(wos.filter(_qrcvHas).map(w => String(w).trim()))]
+        await Promise.all(list.map(w => api(`/workorder/re-sync/parentChild?workOrder=${encodeURIComponent(w)}`, 'POST').catch(() => {})))
+        if (list.length) await resyncWork(list)   // ไม่ throw (คืน { success:false } แทน)
+        return api(`/workorder/${encodeURIComponent(detailWo)}/detail`, 'GET')
+    }
+
+    // เช็คซ้ำ 2 ชั้น สิทธิ์เหมือนหน้า Print QR (ดู _qrcvPerms) — ใช้ทั้งตอนสแกนและ Manual Receive ที่กรอก Raw Barcode มา
+    //  1) สแกนซ้ำในรอบนี้ (อยู่ในรายการรอยืนยันแล้ว) — WMS.UI.Check.Scan.Duplicate: มีสิทธิ์ = ถามยืนยัน, ไม่มี = ปฏิเสธ
+    //  2) เคย Receive ไปแล้วในระบบ — WMS.UI.Check.Receive.Already: มีสิทธิ์ = ถามยืนยัน, ไม่มี = ปฏิเสธ
+    // คืน true = ผ่าน (เพิ่มเข้ารายการได้), false = ไม่ผ่าน (แจ้งผ่าน fail(msg) แล้ว)
+    async function qrcvCheckDup(rawBarCode, fail) {
         if (_qrcvPending.some(p => p.rawBarCode === rawBarCode)) {
-            if (!_qrcvPerms().scanDup) { fail('บาร์โค้ดนี้อยู่ในรายการรอยืนยันแล้ว (Scan Duplicate)'); return }
+            if (!_qrcvPerms().scanDup) { fail('บาร์โค้ดนี้อยู่ในรายการรอยืนยันแล้ว (Scan Duplicate)'); return false }
             const ok = await qrcvConfirmDuplicate({
                 title: 'สแกนซ้ำ', okLabel: 'Add to List',
                 body:  'บาร์โค้ดนี้อยู่ในรายการรอยืนยันแล้ว<br>ต้องการเพิ่มเข้ารายการอีกครั้งหรือไม่?',
             })
-            if (!ok) { fail('สแกนซ้ำ — ยกเลิก'); return }
+            if (!ok) { fail('สแกนซ้ำ — ยกเลิก'); return false }
         }
         try {
             const dup = await api(`/scan/seach-raw-barcode?rawbarcode=${encodeURIComponent(rawBarCode)}`, 'POST')
             if (Array.isArray(dup) && dup.length) {
-                if (!_qrcvPerms().receiveAlready) { fail('บาร์โค้ดนี้เคย Receive ไปแล้ว'); return }
+                if (!_qrcvPerms().receiveAlready) { fail('บาร์โค้ดนี้เคย Receive ไปแล้ว'); return false }
                 const ok = await qrcvConfirmDuplicate({
                     title: 'Lot Duplicate', okLabel: 'Receive',
                     body:  'Barcode นี้เคยถูก Receive ไปแล้ว<br>ต้องการ Receive อีกครั้งหรือไม่?',
                 })
-                if (!ok) { fail('เคย Receive ไปแล้ว — ยกเลิก'); return }
+                if (!ok) { fail('เคย Receive ไปแล้ว — ยกเลิก'); return false }
             }
         } catch (_) { /* เช็คซ้ำไม่ได้ — ปล่อยให้ backend ตัดสิน (skipLotDuplicateValidation = false) */ }
-
-        const has  = v => { const s = String(v ?? '').trim(); return !!s && s !== '-' }
-        const main = String(d.mainWorkOrder ?? '').trim()
-        const sub  = String(d.subWorkder ?? d.subWorkOrder ?? '').trim()
-        const wo   = has(main) ? main : has(sub) ? sub : (has(d.workOrder) ? String(d.workOrder).trim() : '')
-        if (!wo) { fail('บาร์โค้ดไม่มี Work Order — ใช้หน้า Print QR เพื่อเลือก Work Order'); return }
-
-        // loc = Location ที่จะรับลงของแถวนี้ — เริ่มว่างเสมอ user ต้องเลือกเองทุกแถว
-        _qrcvPending.push({ id: ++_qrcvSeq, raw, rawBarCode, d, wo, main, sub, loc: '', busy: false })
-        qrcvRenderPending()
-        // ยิง detail ของ W/O ที่จะรับเข้าไว้ตอนเข้ารายการ (แค่ยิง ไม่ใช้ผล — ไม่รอ, error ก็ไม่แจ้ง)
-        api(`/workorder/${encodeURIComponent(wo)}/detail`, 'GET').catch(() => {})
+        return true
     }
 
     // สิทธิ์ข้ามการเช็คซ้ำ — ชุดเดียวกับ PrintQR.cshtml (canCheckReceiveAlready / canCheckScanDuplicate)
+    // manual = ปุ่ม Manual Receive — permission เดียวกับปุ่ม Manual ของ Print QR (canManualEntry)
     function _qrcvPerms() {
         try {
             const user  = JSON.parse(localStorage.getItem('user') || '{}')
@@ -2045,12 +2294,15 @@
             return {
                 receiveAlready: admin || perms.includes('WMS.UI.Check.Receive.Already'),
                 scanDup:        admin || perms.includes('WMS.UI.Check.Scan.Duplicate'),
+                manual:         admin || perms.includes('WMS.UI.Manual.Receive'),
+                relation:       admin || perms.includes('WMS.UI.WorkOrder.Relation.Check'),   // Main W/O ไม่ตรงกับระบบ → Continue ได้
             }
-        } catch (_) { return { receiveAlready: false, scanDup: false } }
+        } catch (_) { return { receiveAlready: false, scanDup: false, manual: false, relation: false } }
     }
 
     // modal ถามยืนยันแบบ Promise (true = ยืนยัน) — เหมือน confirmDuplicate() ใน PrintQR.cshtml
-    function qrcvConfirmDuplicate({ title, body, okLabel }) {
+    // focusBack = ช่องที่โฟกัสหลังปิด (เปิดจากใน Manual modal → กลับไปช่องใน modal ไม่ใช่ช่องสแกนข้างหลัง)
+    function qrcvConfirmDuplicate({ title, body, okLabel, focusBack = 'qrcvScanInput' }) {
         document.getElementById('qrcvDupTitle').textContent = title
         document.getElementById('qrcvDupBody').innerHTML    = body
         document.getElementById('qrcvDupOkBtn').textContent = okLabel
@@ -2060,7 +2312,7 @@
                 closeModal('qrcvDupModal')
                 document.getElementById('qrcvDupOkBtn').onclick     = null
                 document.getElementById('qrcvDupCancelBtn').onclick = null
-                document.getElementById('qrcvScanInput').focus()
+                document.getElementById(focusBack)?.focus()
                 resolve(ok)
             }
             document.getElementById('qrcvDupOkBtn').onclick     = () => done(true)
@@ -2078,12 +2330,15 @@
         const act   = document.activeElement
         const keep  = act?.classList?.contains('qrcv-pend-loc') ? { id: act.dataset.id, value: act.value, s: act.selectionStart, e: act.selectionEnd } : null
         const locName = code => { const l = myLocations.find(x => x.locationCode === code); return l ? (l.displayName || l.locationCode) : code }
+        const canEdit = _qrcvPerms().manual   // ปุ่มแก้ไข (เปิด Manual Receive modal พร้อมข้อมูลแถว) — สิทธิ์เดียวกับปุ่ม Manual Receive
         document.getElementById('qrcvPendingList').innerHTML = _qrcvPending.map(p => `
             <div class="qrcv-pend-row">
                 <div class="qrcv-pend-info">
+                    ${p.manual ? '<span class="qrcv-pend-tag" title="กรอกเองผ่าน Manual Receive">Manual</span>' : ''}
+                    ${p.smtRaw ? '<span class="qrcv-pend-tag" title="Raw Barcode สร้างจาก format SMT ตอน Receive (barcodeSerial = เลข Lot)">SMT Raw</span>' : ''}
                     <span class="qrcv-pend-part">${_escHtml(p.d.partNo || '—')}</span>
                     <span class="qrcv-pend-qty">× ${(+(p.d.qty ?? p.d.quantity) || 0).toLocaleString()} ${_escHtml(p.d.unit || '')}</span>
-                    <span class="qrcv-pend-wo" title="Work Order ที่จะ Receive เข้า">W/O <b>${_escHtml(p.wo)}</b></span>
+                    <span class="qrcv-pend-wo" title="${p.mainWo ? 'Receive เข้า Main โดยมี Initial W/O = MO' : 'Work Order ที่จะ Receive เข้า'}">W/O <b>${_escHtml(p.wo)}</b>${p.mainWo ? ` → <b>${_escHtml(p.mainWo)}</b>` : ''}</span>
                     ${p.main || p.sub ? `<span class="qrcv-pend-sub">MO : ${_escHtml(p.sub || '—')} · MO Main : ${_escHtml(p.main || '—')}</span>` : ''}
                 </div>
                 <div class="qrcv-pend-actions">
@@ -2096,6 +2351,9 @@
                                onkeydown="qrcvLocKey(event, this)" onblur="qrcvLocBlur(this)" ${p.busy ? 'disabled' : ''}>
                         <div class="qrcv-loc-dd" role="listbox" hidden></div>
                     </div>
+                    ${canEdit ? `<button type="button" class="qrcv-btn qrcv-btn-edit" onclick="qmrOpen(${p.id})" ${p.busy ? 'disabled' : ''} title="แก้ไขรายการ (Manual)" aria-label="แก้ไขรายการนี้">
+                        <i class="bi bi-pencil-square"></i>
+                    </button>` : ''}
                     <button type="button" class="qrcv-btn qrcv-btn-ghost" onclick="qrcvRemovePending(${p.id})" ${p.busy ? 'disabled' : ''} aria-label="ลบรายการนี้">
                         <i class="bi bi-x-lg"></i>
                     </button>
@@ -2149,7 +2407,12 @@
     function qrcvLocPick(inp, i) {
         const l = inp.nextElementSibling._hits?.[i]
         if (!l) return
-        qrcvSetRowLoc(+inp.dataset.id, l.locationCode)   // วาดใหม่ → ช่องขอบปกติ แสดงชื่อ Location
+        if (inp.dataset.id === 'all') {   // ช่องบนหัวรายการ → ทุกแถวที่ไม่ได้กำลัง Receive
+            _qrcvPending.forEach(p => { if (!p.busy) p.loc = l.locationCode })
+            inp.value = ''
+            inp.nextElementSibling.hidden = true
+            qrcvRenderPending()
+        } else qrcvSetRowLoc(+inp.dataset.id, l.locationCode)   // วาดใหม่ → ช่องขอบปกติ แสดงชื่อ Location
         document.getElementById('qrcvScanInput').focus()  // กลับไปพร้อมสแกนใบต่อไป
     }
     function qrcvLocKey(e, inp) {
@@ -2215,13 +2478,17 @@
         return ok
     }
 
-    async function qrcvReceiveOne({ raw, rawBarCode, d, wo, loc }) {
+    // mainWo ต่างจาก wo = Receive เข้า mainWo ตรงๆ + initialWorkOrderNo = wo (ไม่ต้อง Change W/O ทีหลัง)
+    // opts.mainWo = ใช้แทน mainWo ของแถว (ปุ่ม รวม ส่ง Main W/O ของการรวมมา)
+    async function qrcvReceiveOne({ raw, rawBarCode, d, wo, mainWo, main, sub, smtRaw, loc }, opts = {}) {
         const fail = msg => { qrcvLog('error', raw, msg); return false }
+        if ('mainWo' in opts) mainWo = opts.mainWo
+        const receiveWo = _qrcvHas(mainWo) ? mainWo : wo
 
-        let itemType = 1, description = d.description || ''
+        let itemType = +d.itemType || 1, description = d.description || ''
         try {
             const m = await api(`/master/items/${encodeURIComponent(d.partNo || '')}`, 'GET')
-            itemType    = m?.itemType || 1
+            itemType    = +d.itemType || m?.itemType || 1   // Manual Receive เลือก Item Type เองมาแล้ว — ใช้ค่านั้นก่อน
             description = description || m?.itemName || ''
         } catch (_) {}
 
@@ -2231,12 +2498,33 @@
             lotNo = r?.lotNo ?? r?.traceId ?? r?.id ?? (r != null ? String(r) : null)
         } catch (err) { return fail('ขอเลข Lot ไม่สำเร็จ: ' + err.message) }
 
-        const gps  = await qrcvGetGps()
+        // Manual Receive โหมด SMT ที่ไม่ได้กรอก Raw Barcode (smtRaw — ดู qmrSubmit) — สร้างตอนนี้เพราะ barcodeSerial = เลข Lot ใหม่ (SMT-…)
+        // subWorkder / mainWorkOrder = MO / Main W/O ที่กรอกใน modal (ไม่ใช่ Main ของปุ่ม รวม) — Main ว่าง = "-"
+        if (smtRaw) {
+            if (!lotNo) return fail('ขอเลข Lot ไม่สำเร็จ — สร้าง Raw Barcode (SMT) ไม่ได้')
+            rawBarCode = buildRawBarcode('SMT', {
+                partNo:        d.partNo,
+                quantity:      String(+(d.qty ?? d.quantity) || 0),
+                unit:          d.unit,
+                vendor:        d.vendor,   // ช่อง VENDOR (default "SMT" — ดู qmrApplySmt)
+                dateCode:      d.dateCode,
+                tradingCode:   d.tradingCode,
+                subWorkder:    sub,
+                mainWorkOrder: main,
+                barcodeSerial: lotNo,
+            })
+        }
+
+        // options = ค่าที่ติ๊กใน Advanced Options (โชว์ตาม WMS.SkipValidation.* / ติ๊กให้ตั้งต้นตาม WMS.Force.SkipValidation.*)
+        // ไม่ติ๊ก Skip GPS = ส่งพิกัดจริงไปด้วย (หาไม่ได้ = 0 ให้ backend ตัดสิน) / ไม่ติ๊ก Skip Upload Images = ส่งไปโดยไม่มีรูป
+        const options = getAdvancedOptions()
+        const gps  = options.skipGpsValidation ? null : await qrcvGetGps()
         const item = {
             lotNo,
             partNo:       d.partNo ?? '',
             description,
-            workOrderNo:  wo,
+            workOrderNo:  receiveWo,
+            ...(receiveWo !== wo ? { initialWorkOrderNo: wo } : {}),
             locationCode: loc,
             quantity:     +(d.qty ?? d.quantity) || 0,
             unit:         d.unit ?? '',
@@ -2249,16 +2537,7 @@
             productionDeadlineAt: null,
             rawBarCode,
             itemType,
-            // latitude:     gps.lat,
-            // longitude:    gps.lng,
-            // zHeigth:      gps.alt ?? 0,
-        }
-        // options = ค่าที่ติ๊กใน Advanced Options (ตาม permission ของ user) — ยกเว้น GPS / Upload Images ที่บังคับข้ามเสมอ
-        // เพราะ Quick Receive ไม่ส่งพิกัด GPS และไม่แนบรูปเลย (คงตามที่ตั้งไว้เดิม)
-        const options = {
-            ...getAdvancedOptions(),
-            skipGpsValidation:          true,
-            skipUploadImagesValidation: true,
+            ...(gps ? { latitude: gps.lat, longitude: gps.lng, zHeigth: gps.alt ?? 0 } : {}),
         }
         try {
             const res  = await apiForm('/inventory/receive', { command: { items: [item] }, options }, [], 10000)
@@ -2268,7 +2547,7 @@
             // สำเร็จ: แจ้งผ่าน toast ลอยๆ อย่างเดียว (ไม่ลงรายการผล) + ล้าง error เก่าของบาร์โค้ดนี้ออกจากรายการ
             const locName = _locNameMap.get(loc)?.displayName || loc
             qrcvClearErrors(raw)
-            showToast(_escHtml(`Receive สำเร็จ — ${lotNo} · ${item.partNo} × ${item.quantity.toLocaleString()} · W/O ${wo} · ${locName}`), 'success')
+            showToast(_escHtml(`Receive สำเร็จ — ${lotNo} · ${item.partNo} × ${item.quantity.toLocaleString()} · W/O ${receiveWo === wo ? wo : `${wo} → ${receiveWo}`} · ${locName}`), 'success')
             loadLots()   // ให้เห็น lot ใหม่ในตารางทันที
             return lotNo || true   // lotNo ของ lot ใหม่ — Receive & Print เอาไปเปิด Print modal ต่อ
         } catch (err) {
@@ -2297,9 +2576,737 @@
     }
 
     // ══════════════════════════════════════════════════════════════════════════
+    // รวม (Combine) — ปุ่มบนหัวรายการรอยืนยัน: Receive ทุกรายการแล้วรวมเป็น Lot เดียวใต้ Main W/O ที่เลือก
+    //  1) อย่างน้อย 2 รายการ / เลือก Location ครบและเป็น Location เดียวกัน / P/N เดียวกัน (Merge ข้าม Part ไม่ได้)
+    //  2) กรอก Main W/O (ตั้งต้น = W/O ร่วมของทุกรายการ ถ้ามี) — ต้องมีในระบบ
+    //  3) Receive ทีละรายการเข้า Main W/O (qrcvReceiveOne — W/O ของแถวไม่ตรงกับ Main = ส่ง initialWorkOrderNo = W/O ของแถว)
+    //     ไม่สำเร็จสักตัว = หยุดก่อน Merge
+    //  4) Merge (lotsMergeLots — ใช้ Advanced Options ของ Quick Receive) → แจ้งผล + ปุ่ม Print Lot ใหม่
+    // ══════════════════════════════════════════════════════════════════════════
+    let _qcbInited = false, _qcbBusy = false, _qcbRows = [], _qcbNewLot = null, _qcbSteps = []
+
+    function qcbOpen() {
+        if (!_lotsHasPerm('WMS.UI.Page.Merge') || _qcbBusy) return
+        const fail = msg => qrcvLog('error', 'รวม', msg)
+        const rows = _qrcvPending.filter(p => !p.busy)
+        if (rows.length < 2) return fail('ต้องมีอย่างน้อย 2 รายการถึงจะรวมได้')
+        if (rows.some(p => !p.loc)) return fail('กรุณาเลือก Location ให้ครบทุกรายการก่อนรวม')
+        if (new Set(rows.map(p => p.loc)).size > 1) return fail('ทุกรายการต้องอยู่ Location เดียวกันถึงจะรวมได้')
+        const pns = [...new Set(rows.map(p => String(p.d.partNo ?? '').trim()))]
+        if (pns.length > 1) return fail(`ทุกรายการต้องเป็น P/N เดียวกันถึงจะรวมได้ (${pns.join(', ')})`)
+        if (!_qcbInited) {
+            _qcbInited = true
+            createWorkOrderAutocomplete({
+                inputId: 'qcbMainWo', dropdownId: 'qcbMainWoDd',
+                renderItem: (x, i) => `<div class="loc-item" data-idx="${i}">
+                    <i class="bi bi-box-seam" style="color:var(--blue);flex-shrink:0"></i>
+                    <strong>${_escHtml(x.moNumber)}</strong>
+                    ${x.lineName ? `<span style="margin-left:auto;font-size:11px;color:var(--t3)">${_escHtml(x.lineName)}</span>` : ''}
+                </div>`,
+                onSelect: x => { if (x) { document.getElementById('qcbMainWo').classList.remove('err'); clearModalError('qcbError') } },
+            })
+        }
+        _qcbRows   = rows
+        _qcbNewLot = null
+        _qcbSteps  = []
+        // Main W/O ตั้งต้น — ทุกแถวมี Main (หรือ W/O ที่จะรับ) ตัวเดียวกัน = ใช้ตัวนั้น
+        const cands = [...new Set(rows.map(p => _qrcvHas(p.mainWo) ? p.mainWo : p.wo))]
+        const inp = document.getElementById('qcbMainWo')
+        inp.value = cands.length === 1 ? cands[0] : ''
+        inp.classList.remove('err')
+        const qty  = rows.reduce((s, p) => s + (+(p.d.qty ?? p.d.quantity) || 0), 0)
+        const unit = rows[0].d.unit || ''
+        const loc  = _locNameMap.get(rows[0].loc)?.displayName || rows[0].loc
+        document.getElementById('qcbSummary').innerHTML =
+            `<b>${rows.length}</b> รายการ · P/N <b>${_escHtml(pns[0] || '—')}</b> · รวม <b>${qty.toLocaleString()} ${_escHtml(unit)}</b> · <i class="bi bi-geo-alt"></i> ${_escHtml(loc)}`
+        document.getElementById('qcbForm').hidden  = false
+        document.getElementById('qcbSteps').hidden = true
+        document.getElementById('qcbOkBtn').hidden    = false
+        document.getElementById('qcbPrintBtn').hidden = true
+        document.getElementById('qcbCancelBtn').textContent = 'Cancel'
+        clearModalError('qcbError')
+        openModal('qcbModal')
+        setTimeout(() => inp.focus(), 50)
+    }
+
+    function qcbClose() {
+        if (_qcbBusy) return
+        closeModal('qcbModal')
+        document.getElementById('qrcvScanInput').focus()
+    }
+
+    function qcbPrint() {
+        if (!_qcbNewLot) return
+        closeModal('qcbModal')
+        lotsOpenReprint(_qcbNewLot, 'print')
+    }
+
+    // ขั้นตอนใน modal — state: run / ok / err
+    function _qcbStep(i, text, state) {
+        _qcbSteps[i] = { text, state }
+        const icon = { run: '<span class="spinner-border spinner-border-sm"></span>', ok: '<i class="bi bi-check-circle-fill"></i>', err: '<i class="bi bi-x-circle-fill"></i>' }
+        document.getElementById('qcbSteps').innerHTML = _qcbSteps.map(s =>
+            `<div class="qcb-step ${s.state}">${icon[s.state]}<span>${s.text}</span></div>`).join('')
+    }
+
+    function _qcbSetBusy(on) {
+        _qcbBusy = on
+        ;['qcbOkBtn', 'qcbCancelBtn', 'qcbCloseX'].forEach(id => { document.getElementById(id).disabled = on })
+    }
+
+    async function qcbRun() {
+        if (_qcbBusy) return
+        const inp  = document.getElementById('qcbMainWo')
+        const main = inp.value.trim()
+        clearModalError('qcbError')
+        if (!_qrcvHas(main)) { inp.classList.add('err'); inp.focus(); showModalError('qcbError', 'กรุณากรอก Main W/O'); return }
+        // รายการต้องยังอยู่ครบและไม่ได้กำลัง Receive (อาจถูกลบ/กด Receive ไประหว่างเปิด modal)
+        const rows = _qcbRows
+        if (rows.some(p => !_qrcvPending.includes(p) || p.busy)) {
+            showModalError('qcbError', 'รายการรอยืนยันเปลี่ยนไประหว่างเปิดหน้าต่างนี้ — ปิดแล้วกดรวมใหม่'); return
+        }
+        _qcbSetBusy(true)
+        try {
+            try { await api(`/workorder/${encodeURIComponent(main)}/detail`, 'GET') }
+            catch (err) { inp.classList.add('err'); showModalError('qcbError', `ไม่พบ Main W/O ${main} — ${err.message || 'โหลด W/O ไม่สำเร็จ'}`); return }
+
+            document.getElementById('qcbForm').hidden  = true
+            document.getElementById('qcbSteps').hidden = false
+            const stopNote = lots => lots.length
+                ? `<br><small>Receive แล้วแต่ยังไม่ได้รวม: ${lots.map(_escHtml).join(', ')} — รวมต่อได้ที่ Quick Merge</small>` : ''
+
+            // ── Receive ทีละรายการ ──
+            rows.forEach(p => { p.busy = true })
+            qrcvRenderPending()
+            const done = [], failed = []
+            for (const [i, p] of rows.entries()) {
+                _qcbStep(0, `Receive ${i + 1}/${rows.length}…`, 'run')
+                const lot = await qrcvReceiveOne(p, { mainWo: main })   // Receive เข้า Main W/O ของการรวมเลย
+                ;(typeof lot === 'string' ? done : failed).push({ p, lotNo: typeof lot === 'string' ? lot : null, ok: !!lot })
+            }
+            // ตัวที่ Receive สำเร็จออกจากรายการรอยืนยัน (แม้ไม่ได้เลข Lot กลับมา) ที่เหลือคืนให้กดเองได้
+            _qrcvPending = _qrcvPending.filter(p => !rows.includes(p) || failed.some(f => f.p === p && !f.ok))
+            rows.forEach(p => { p.busy = false })
+            qrcvRenderPending()
+            const lotNos = done.map(d => d.lotNo)
+            if (failed.length) {
+                const noLot = failed.filter(f => f.ok).length
+                _qcbStep(0, `Receive ไม่สำเร็จ ${failed.length - noLot} รายการ${noLot ? ` / ไม่ได้เลข Lot กลับมา ${noLot} รายการ` : ''} — หยุดก่อนรวม (ดู error ในกล่อง Quick Receive)${stopNote(lotNos)}`, 'err')
+                return
+            }
+            _qcbStep(0, `Receive ครบ ${rows.length} รายการ → W/O ${_escHtml(main)}`, 'ok')
+
+            // ── Merge ──
+            _qcbStep(1, `Merge ${lotNos.length} Lot…`, 'run')
+            let newLot
+            try {
+                newLot = await lotsMergeLots(lotNos, getAdvancedOptions())
+            } catch (err) {
+                _qcbStep(1, `Merge ไม่สำเร็จ: ${_escHtml(err.message || 'Merge failed')}${stopNote(lotNos)}`, 'err')
+                return
+            }
+            _qcbNewLot = newLot
+            _qcbStep(1, `Merge สำเร็จ — ${lotNos.length} Lot → <b>${_escHtml(newLot)}</b> (W/O ${_escHtml(main)})`, 'ok')
+            document.getElementById('qcbPrintBtn').hidden = false
+            showToast(_escHtml(`รวมสำเร็จ — ${lotNos.length} Lot → ${newLot}`), 'success')
+            loadLots()
+        } finally {
+            _qcbSetBusy(false)
+            // จบแล้ว (สำเร็จ/หยุดกลางทาง) → เหลือแค่ปิด / Print — ยังอยู่หน้าฟอร์ม (Main W/O ไม่ผ่าน) = กดรวมใหม่ได้
+            if (!document.getElementById('qcbSteps').hidden) {
+                document.getElementById('qcbOkBtn').hidden = true
+                document.getElementById('qcbCancelBtn').textContent = 'ปิด'
+            }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // MANUAL RECEIVE — ไม่มีบาร์โค้ด: กรอก P/N / QTY / UNIT / MO / Main W/O ฯลฯ เองใน modal (คล้าย Manual Entry ของ Print QR)
+    // กด Add → เข้ารายการรอยืนยันของ Quick Receive เหมือนสแกน (เลือก Location แล้วกด Receive / Receive & Print ต่อในแถวนั้น)
+    // W/O ที่ Receive เข้า = Main W/O ถ้ามี (ไม่ใช่ "-") ไม่งั้น MO — เงื่อนไขเดียวกับ qrcvPrepare
+    // ══════════════════════════════════════════════════════════════════════════
+    const QMR_TEXT_IDS = ['qmrPartNo', 'qmrUnit', 'qmrDesc', 'qmrSubWo', 'qmrMainWo', 'qmrVendor', 'qmrDateCode', 'qmrTradingCode', 'qmrPo', 'qmrInvNo', 'qmrTraceId', 'qmrRaw']
+    let _qmrInited = false, _qmrBusy = false, _qmrItemTypes = null
+    let _qmrPnTimer = null, _qmrPnHits = [], _qmrPnToken = 0
+    let _qmrEditId = null   // id ของแถวในรายการรอยืนยันที่กำลังแก้ (ปุ่มดินสอท้ายแถว) — null = เพิ่มรายการใหม่
+    let _qmrScan   = null   // บาร์โค้ดที่เปิด modal มาจาก Scan (W/O ไม่ผ่าน ยังไม่เข้ารายการ) { raw, rawBarCode, d, main, sub }
+    let _qmrSession = null  // { promise, resolve } ของรอบที่ modal เปิดอยู่ — Scan รอจนปิดก่อนทำบาร์โค้ดใบต่อไปในคิว
+    let _qmrMainsToken = 0
+
+    function qmrVal(id) { return document.getElementById(id).value.trim() }
+
+    // src: null = Manual ใหม่ / number = id แถวในรายการรอยืนยัน (ปุ่มดินสอ) / { scan, woErr } = มาจาก Scan ที่ W/O ไม่ผ่าน
+    // มีค่าเดิม (แถวที่แก้ / บาร์โค้ดที่สแกนมา) → เติมลงช่องให้แก้ต่อ (ลบทิ้งได้)
+    // คืน Promise ที่ resolve ตอนปิด modal (Add / Save / Cancel)
+    async function qmrOpen(src = null) {
+        if (!_qrcvPerms().manual) return
+        while (_qmrSession) await _qmrSession.promise
+        const edit = typeof src === 'number' ? _qrcvPending.find(x => x.id === src && !x.busy) : null
+        if (typeof src === 'number' && !edit) return
+        _qmrEditId = edit ? edit.id : null
+        _qmrScan   = src?.scan || null
+        if (!_qmrInited) {
+            _qmrInited = true
+            // MO / Main W/O — autocomplete Work Order ตัวเดียวกับ Change W/O (พิมพ์เองแล้ว Enter ได้ถ้าไม่เจอในรายการ)
+            ;[['qmrSubWo', 'qmrSubWoDd'], ['qmrMainWo', 'qmrMainWoDd']].forEach(([inputId, dropdownId]) => createWorkOrderAutocomplete({
+                inputId, dropdownId,
+                renderItem: (x, i) => `<div class="loc-item" data-idx="${i}">
+                    <i class="bi bi-box-seam" style="color:var(--blue);flex-shrink:0"></i>
+                    <strong>${_escHtml(x.moNumber)}</strong>
+                    ${x.lineName ? `<span style="margin-left:auto;font-size:11px;color:var(--t3)">${_escHtml(x.lineName)}</span>` : ''}
+                </div>`,
+                onSelect: x => {
+                    if (inputId === 'qmrSubWo') qmrLoadMains(x?.moNumber)   // null (กำลังพิมพ์) = ซ่อน dropdown Main + ทิ้งผลที่ยังโหลดค้าง
+                    if (x) qmrWoOk()
+                },
+            }))
+        }
+        ;[...QMR_TEXT_IDS, 'qmrQty'].forEach(id => { const el = document.getElementById(id); el.value = ''; el.classList.remove('err') })
+        qmrLoadMains(null)
+        const from = edit || _qmrScan   // แหล่งค่าเดิม
+        if (!from) document.getElementById('qmrQty').value = '1'
+        else {
+            // อ่าน field แบบเดียวกับ qrcvRenderPending / qrcvReceiveOne (แถวสแกนมี qty / invoiceNo / barcodeSerial จาก /label/parse)
+            const d = from.d
+            // แถวสแกนที่ได้ W/O จาก workOrder ของบาร์โค้ด (ไม่มี main/sub) — ใส่ W/O นั้นในช่อง MO ให้ Receive เข้า W/O เดิม
+            const noMoMain = !from.main && !from.sub
+            Object.entries({
+                qmrPartNo:      d.partNo,
+                qmrQty:         d.qty ?? d.quantity,
+                qmrUnit:        d.unit,
+                qmrDesc:        d.description,
+                qmrSubWo:       noMoMain ? from.wo : from.sub,
+                qmrMainWo:      from.main,
+                qmrVendor:      d.vendor,
+                qmrDateCode:    d.dateCode,
+                qmrTradingCode: d.tradingCode,
+                qmrPo:          d.po,
+                qmrInvNo:       d.invoiceNo ?? d.inventoryNo,
+                qmrTraceId:     d.barcodeSerial || d.wH_TraceId || d.traceId,
+                qmrRaw:         from.rawBarCode,
+            }).forEach(([id, v]) => { document.getElementById(id).value = String(v ?? '').trim() })
+        }
+        document.getElementById('qmrTitle').innerHTML = `<i class="bi bi-pencil-square"></i> ${edit ? 'Edit Item' : _qmrScan ? 'Edit Scanned Item' : 'Manual Receive'}`
+        document.getElementById('qmrAddBtn').textContent = edit ? 'Save' : '+ Add to List'
+        _qmrPnHits = []   // กัน qmrPnHide เติม UNIT / DESCRIPTION ทับค่าเดิมของแถวจากผลค้นหารอบก่อน
+        qmrPnHide()
+        clearModalError('qmrError')
+        openModal('qmrModal')
+        if (src?.woErr) {   // มาจาก Scan ที่ดึง W/O ไม่ได้ — กรอบแดงที่ช่อง W/O + error ใน modal
+            ['qmrSubWo', 'qmrMainWo'].forEach(id => document.getElementById(id).classList.add('err'))
+            showModalError('qmrError', src.woErr)
+        }
+        setTimeout(() => document.getElementById('qmrSubWo').focus(), 50)   // MO อยู่บนสุดแล้ว — เริ่มที่ MO เสมอ
+        qmrLoadItemTypes(from ? (from.d.itemType ?? null) : null)
+        let resolve
+        const promise = new Promise(r => { resolve = r })
+        _qmrSession = { promise, resolve }
+        qmrApplySmt()
+        return promise
+    }
+
+    // โหมด SMT: VENDOR = SMT, D/C = วันที่ของ server (DDMMYYYY), T/C = dropdown (RAW_BARCODE_SMT_TRADING_CODES)
+    // Raw Barcode ว่าง = สร้างจาก template SMT ตอน Receive (ต้องรอเลข Lot — ดู qrcvReceiveOne)
+    // เติมเฉพาะช่องที่ยังว่าง — แถวที่แก้ / บาร์โค้ดที่สแกนมาคงค่าเดิมไว้
+    let _qmrSmt = false
+    async function qmrApplySmt() {
+        _qmrSmt = lotsIsSmt()
+        const tcInp = document.getElementById('qmrTradingCode'), tcSel = document.getElementById('qmrTradingSel')
+        tcInp.hidden = _qmrSmt
+        tcSel.hidden = !_qmrSmt
+        tcSel.classList.remove('err')
+        document.getElementById('qmrRaw').placeholder = _qmrSmt ? 'ว่าง = สร้างอัตโนมัติตอน Receive (format SMT)' : 'Raw Barcode'
+        if (!_qmrSmt) return
+        // ค่าเดิมที่ไม่อยู่ในรายการ (เช่น จากบาร์โค้ดที่สแกนมา) → ใส่เป็นตัวเลือกด้วย ไม่ให้หายไปเงียบๆ
+        const tc    = tcInp.value.trim()
+        const codes = !tc || RAW_BARCODE_SMT_TRADING_CODES.includes(tc) ? RAW_BARCODE_SMT_TRADING_CODES : [tc, ...RAW_BARCODE_SMT_TRADING_CODES]
+        tcSel.innerHTML = '<option value="">— เลือก T/C —</option>' + codes.map(c => {
+            const name = RAW_BARCODE_SMT_TRADING_NAMES[c]
+            return `<option value="${_escHtml(c)}">${_escHtml(name ? `${c} - ${name}` : c)}</option>`
+        }).join('')
+        tcSel.value = tc
+        const vendor = document.getElementById('qmrVendor')
+        if (!vendor.value.trim()) vendor.value = 'SMT'
+        const dc = document.getElementById('qmrDateCode')
+        if (dc.value.trim()) return
+        const s   = _qmrSession
+        const now = await _fetchServerPrintedAt()   // fetch ไม่ได้ = เวลาเครื่อง (zplBuilder.js)
+        if (s === _qmrSession && !dc.value.trim()) dc.value = rawBarcodeDateCode(now)
+    }
+
+    // ปิดรอบของ modal — ล้างสถานะแก้/Scan แล้วปล่อยให้ Scan ที่รออยู่ทำต่อ
+    function _qmrEnd() {
+        const s = _qmrSession
+        _qmrSession = _qmrScan = _qmrEditId = null
+        closeModal('qmrModal')
+        s?.resolve()
+    }
+
+    function qmrClose() {
+        if (_qmrBusy) return
+        if (_qmrScan) qrcvLog('error', _qmrScan.raw, 'ยกเลิกการแก้ไข — ไม่ได้เพิ่มเข้ารายการ')
+        _qmrEnd()
+        document.getElementById('qrcvScanInput').focus()
+    }
+
+    // Item Type จาก /master/items/item-type (cache ตลอดอายุหน้า) — ค่าเริ่มต้น 1 เหมือน Print QR
+    // selected = Item Type เดิมของแถวที่แก้ (ไม่มีในรายการ = ใช้ 1)
+    async function qmrLoadItemTypes(selected = null) {
+        const sel = document.getElementById('qmrItemType')
+        if (!_qmrItemTypes) {
+            try { _qmrItemTypes = await api('/master/items/item-type', 'GET') } catch (_) {}
+            if (!Array.isArray(_qmrItemTypes) || !_qmrItemTypes.length) {
+                _qmrItemTypes = null
+                sel.innerHTML = '<option value="1">— โหลดไม่สำเร็จ —</option>'
+                return
+            }
+        }
+        sel.innerHTML = _qmrItemTypes.map(x => `<option value="${x.id}">${_escHtml(x.name)}</option>`).join('')
+        sel.value = selected != null && [...sel.options].some(o => o.value === String(selected)) ? String(selected) : '1'
+    }
+
+    // เลือก MO แล้ว → FETCH W/O แล้วดู mainWorkOrder: 0 ตัว = ช่อง Main ว่าง / 1 ตัว = เติมให้ / หลายตัว = dropdown ให้เลือก
+    // ไม่ได้ detail = ช่อง MO แดง + error / mo ว่าง = แค่ซ่อน dropdown / ช่อง MO เปลี่ยนไประหว่างรอ = ทิ้งผล
+    async function qmrLoadMains(mo) {
+        const token = ++_qmrMainsToken
+        const sel = document.getElementById('qmrMainSel')
+        sel.hidden = true
+        sel.innerHTML = ''
+        mo = String(mo ?? '').trim()
+        if (!_qrcvHas(mo)) return
+        let mains
+        try {
+            mains = _qrcvMainsOf(await qrcvFetchWo([mo], mo))
+        } catch (err) {
+            if (token !== _qmrMainsToken) return
+            document.getElementById('qmrSubWo').classList.add('err')
+            showModalError('qmrError', `ไม่พบ W/O ${mo} — ${err.message || 'โหลด W/O ไม่สำเร็จ'}`)
+            return
+        }
+        if (token !== _qmrMainsToken || qmrVal('qmrSubWo') !== mo) return
+        const main = document.getElementById('qmrMainWo')
+        if (mains.length <= 1) {
+            main.value = mains[0] || ''
+        } else {
+            if (!mains.includes(main.value.trim())) main.value = ''
+            sel.innerHTML = `<option value="">— เลือก Main W/O (${mains.length}) —</option>`
+                + mains.map(m => `<option value="${_escHtml(m)}">${_escHtml(m)}</option>`).join('')
+            sel.value  = main.value.trim()
+            sel.hidden = false
+        }
+        qmrWoOk()
+    }
+
+    function qmrFieldOk(el) { el.classList.remove('err'); clearModalError('qmrError') }
+    function qmrWoOk() {
+        ['qmrSubWo', 'qmrMainWo'].forEach(id => document.getElementById(id).classList.remove('err'))
+        clearModalError('qmrError')
+    }
+
+    // ── P/N autocomplete จาก item master (/master/items?PartNo=) — เลือกแล้วเติม UNIT / ITEM TYPE / DESCRIPTION ให้ ──
+    function qmrPnSearch(text) {
+        const dd = document.getElementById('qmrPnDd')
+        const q  = (text || '').trim()
+        _qmrPnHits = []
+        clearTimeout(_qmrPnTimer)
+        if (!q) { dd.style.display = 'none'; return }
+        dd.innerHTML = `<div class="loc-item" style="color:var(--t2);cursor:default">
+            <span class="spinner-border spinner-border-sm me-2" style="width:14px;height:14px;border-width:2px"></span>กำลังค้นหา…</div>`
+        dd.style.display = 'block'
+        const token = ++_qmrPnToken
+        _qmrPnTimer = setTimeout(async () => {
+            try {
+                const res = await api(`/master/items?PartNo=${encodeURIComponent(q)}&page=1&pageSize=20`, 'GET')
+                if (token !== _qmrPnToken) return
+                _qmrPnHits = res?.data || []
+                dd.innerHTML = _qmrPnHits.length
+                    ? _qmrPnHits.map((x, i) => `<div class="loc-item" onmousedown="event.preventDefault();qmrPnPick(${i})">
+                            <strong>${_escHtml(x.partNo)}</strong>
+                            ${x.itemName ? `<span style="color:var(--t2);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_escHtml(x.itemName)}</span>` : ''}
+                            ${x.baseUnit ? `<span style="margin-left:auto;font-size:11px;color:var(--t3)">${_escHtml(x.baseUnit)}</span>` : ''}
+                        </div>`).join('')
+                    : `<div class="loc-item" style="color:var(--t2);cursor:default"><i class="bi bi-search me-2"></i>ไม่พบรายการ</div>`
+            } catch (_) {
+                if (token !== _qmrPnToken) return
+                dd.innerHTML = `<div class="loc-item" style="color:var(--red);cursor:default"><i class="bi bi-exclamation-circle me-2"></i>โหลดไม่สำเร็จ</div>`
+            }
+        }, 300)
+    }
+    function qmrPnKey(e) {
+        if (e.key !== 'Enter') return
+        e.preventDefault()
+        if (document.getElementById('qmrPnDd').style.display !== 'none' && _qmrPnHits.length) qmrPnPick(0)
+    }
+    function qmrPnPick(i) {
+        const x = _qmrPnHits[i]
+        if (!x) return
+        document.getElementById('qmrPartNo').value = x.partNo
+        qmrPnHide()
+    }
+    // ปิด dropdown — ถ้า P/N ที่พิมพ์ตรงกับผลค้นหาเป๊ะ เติม UNIT / ITEM TYPE / DESCRIPTION จาก item master (เหมือน rcHidePnDropdown)
+    function qmrPnHide() {
+        document.getElementById('qmrPnDd').style.display = 'none'
+        const partNo = document.getElementById('qmrPartNo').value.trim()
+        const x = partNo ? _qmrPnHits.find(h => h.partNo === partNo) : null
+        if (!x) return
+        if (x.baseUnit) { const u = document.getElementById('qmrUnit'); u.value = x.baseUnit; u.classList.remove('err') }
+        if (x.itemName) document.getElementById('qmrDesc').value = x.itemName
+        const sel = document.getElementById('qmrItemType')
+        if (x.itemType && [...sel.options].some(o => o.value === String(x.itemType))) sel.value = String(x.itemType)
+    }
+
+    // Validate ตอน Add / Save: P/N ต้องมีใน Item Master → P/N ต้องตรงกับ modelName ของ MO (ไม่ตรง = ช่อง P/N แดง)
+    // → ความสัมพันธ์ MO กับ Main W/O ตาม workdetail ของ MO
+    //  - Main ที่กรอกตรงกับ mainWorkOrder / MO ไม่มี Main และไม่ได้กรอก Main = ผ่าน
+    //  - ไม่ตรง / มี Main แต่ไม่กรอก / MO ไม่มี Main แต่กรอก Main มา → มี WMS.UI.WorkOrder.Relation.Check = warning + Continue, ไม่มี = error
+    //  - กรอกแค่ Main = เช็คแค่ว่ามี Main นั้นในระบบ (ได้ detail)
+    async function qmrSubmit() {
+        if (_qmrBusy) return
+        const val = qmrVal
+        const bad = (id, msg) => {
+            const el = document.getElementById(id)
+            el.classList.add('err')
+            el.focus()
+            showModalError('qmrError', msg)
+        }
+        clearModalError('qmrError')
+
+        const partNo = val('qmrPartNo'), unit = val('qmrUnit'), qty = parseFloat(val('qmrQty'))
+        if (!partNo) return bad('qmrPartNo', 'กรุณากรอก P/N')
+        if (!(qty > 0)) return bad('qmrQty', 'QTY ต้องมากกว่า 0')
+        if (!unit)   return bad('qmrUnit', 'กรุณากรอก UNIT')
+
+        const has  = _qrcvHas
+        const main = val('qmrMainWo'), sub = val('qmrSubWo')
+        // MO บังคับกรอก — กรอก Main ด้วย = Receive เข้า Main + initialWorkOrderNo = MO / ไม่กรอก Main = Receive เข้า MO ตรงๆ
+        if (!has(sub)) return bad('qmrSubWo', 'กรุณากรอก MO')
+        const wo     = sub
+        const mainWo = has(main) ? main : ''
+        // VENDOR / D/C / T/C บังคับกรอก — T/C โหมด SMT เป็น dropdown (qmrTradingSel) ไม่งั้นพิมพ์เอง (ดู qmrApplySmt)
+        if (!val('qmrVendor'))      return bad('qmrVendor', 'กรุณากรอก VENDOR')
+        if (!val('qmrDateCode'))    return bad('qmrDateCode', 'กรุณากรอก D/C')
+        if (!val('qmrTradingCode')) return _qmrSmt ? bad('qmrTradingSel', 'กรุณาเลือก T/C') : bad('qmrTradingCode', 'กรุณากรอก T/C')
+        // โหมด SMT + ไม่กรอก Raw Barcode = สร้างจาก template SMT ตอน Receive (MO / T/C บังคับอยู่แล้ว) / Main ว่าง = "-"
+        const smtRaw = _qmrSmt && !val('qmrRaw')
+
+        // แก้แถวเดิม — แถวต้องยังอยู่และไม่ได้กำลัง Receive (อาจถูกลบ/ล้างทั้งหมด หรือกด Receive ไประหว่างเปิด modal)
+        const edit = _qmrEditId != null ? _qrcvPending.find(x => x.id === _qmrEditId) : null
+        if (_qmrEditId != null && (!edit || edit.busy)) { showModalError('qmrError', 'รายการนี้ไม่อยู่ในรายการรอยืนยันแล้ว'); return }
+        const base = edit || _qmrScan   // ค่าเดิม (แถวที่แก้ / บาร์โค้ดที่สแกนมา)
+
+        // กรอก Raw Barcode มา = เช็คซ้ำแบบเดียวกับตอนสแกน (ไม่กรอก = ไม่มีอะไรให้เช็ค) — เช็คเฉพาะเมื่อ Raw Barcode ต่างจากค่าเดิม
+        // (ค่าเดิมเช็คไปแล้วตอนสแกน / อยู่ในรายการรอยืนยันอยู่แล้ว เช็คไปก็เจอว่าซ้ำกับตัวเอง)
+        const rawBarCode = val('qmrRaw')
+        const btn = document.getElementById('qmrAddBtn')
+        _qmrBusy = btn.disabled = true
+        try {
+            let item = null
+            try { item = await api(`/master/items/${encodeURIComponent(partNo)}`, 'GET') } catch (_) {}
+            if (!item) return bad('qmrPartNo', `ไม่พบ P/N ${partNo} ใน Item Master`)
+
+            if (has(sub)) {
+                let detail
+                try {
+                    detail = await api(`/workorder/${encodeURIComponent(sub)}/detail`, 'GET')
+                } catch (err) { return bad('qmrSubWo', `ไม่พบ MO ${sub} — ${err.message || 'โหลด W/O ไม่สำเร็จ'}`) }
+                // P/N ต้องตรงกับ modelName ของ MO (ไม่สนตัวพิมพ์) — MO ไม่มี modelName = ข้าม
+                const model = String(detail?.modelName ?? '').trim()
+                if (model && model.toUpperCase() !== partNo.toUpperCase())
+                    return bad('qmrPartNo', `P/N ${partNo} ไม่ตรงกับ Model ของ MO ${sub} (${model})`)
+                const mains = _qrcvMainsOf(detail)
+                const why = has(main)
+                    ? (mains.includes(main) ? null
+                        : mains.length ? `Main W/O ${main} ไม่ตรงกับในระบบ (${mains.join(', ')})`
+                        : `MO ${sub} ไม่มี Main W/O ในระบบ แต่กรอก Main W/O ${main} มา`)
+                    : (mains.length ? `MO ${sub} มี Main W/O ในระบบ (${mains.join(', ')}) แต่ไม่ได้กรอก Main W/O` : null)
+                if (why) {
+                    if (!_qrcvPerms().relation) return bad('qmrMainWo', why)
+                    const go = await qrcvConfirmDuplicate({
+                        title: 'W/O ไม่ตรงกับระบบ', okLabel: 'Continue', focusBack: 'qmrMainWo',
+                        body:  `${_escHtml(why)}<br>ต้องการเพิ่มเข้ารายการต่อหรือไม่?`,
+                    })
+                    if (!go) return
+                }
+            } else {
+                try { await api(`/workorder/${encodeURIComponent(main)}/detail`, 'GET') }
+                catch (err) { return bad('qmrMainWo', `ไม่พบ Main W/O ${main} — ${err.message || 'โหลด W/O ไม่สำเร็จ'}`) }
+            }
+
+            if (rawBarCode && rawBarCode !== base?.rawBarCode && !(await qrcvCheckDup(rawBarCode, msg => bad('qmrRaw', msg)))) return
+        } finally {
+            _qmrBusy = btn.disabled = false
+        }
+
+        // d = shape เดียวกับผล /label/parse — qrcvRenderPending / qrcvReceiveOne อ่าน field ชุดเดียวกัน
+        const d = {
+            partNo, quantity: qty, unit,
+            itemType:    parseInt(document.getElementById('qmrItemType').value) || 1,
+            description: val('qmrDesc'),
+            vendor:      val('qmrVendor'),
+            dateCode:    val('qmrDateCode'),
+            tradingCode: val('qmrTradingCode'),
+            po:          val('qmrPo'),
+            inventoryNo: val('qmrInvNo'),
+            traceId:     val('qmrTraceId'),
+        }
+        // raw = key ของแถวใน log error (qrcvLog / qrcvClearErrors) — ไม่มี Raw Barcode ใช้ข้อความบอกว่ามาจาก Manual แทน
+        // แถวที่แก้: Raw Barcode เดิม = คง key เดิมไว้ (error เก่าของแถวนี้ยังลบได้ตอน Receive สำเร็จ)
+        // แถวที่แก้ / บาร์โค้ดที่สแกนมา: Raw Barcode เดิม = คง key เดิมไว้ (error เก่าของบาร์โค้ดนี้ยังลบได้ตอน Receive สำเร็จ)
+        const raw = base && rawBarCode === base.rawBarCode ? base.raw : (rawBarCode || `Manual · ${partNo}`)
+        if (edit) {
+            // แทน d ทั้งก้อน ไม่ merge — field จาก /label/parse (qty / invoiceNo / barcodeSerial) ถูกอ่านก่อนค่าที่แก้ใน qrcvReceiveOne
+            // Location ที่เลือกไว้แล้วของแถวคงไว้
+            Object.assign(edit, { raw, rawBarCode, d, wo, mainWo, main, sub, smtRaw, manual: true })
+        } else {
+            _qrcvPending.push({ id: ++_qrcvSeq, raw, rawBarCode, d, wo, mainWo, main, sub, smtRaw, loc: '', busy: false, manual: true })
+        }
+        const rowId = edit ? edit.id : _qrcvSeq
+        qrcvRenderPending()
+        _qmrEnd()
+        // โฟกัสช่อง Location ของแถว (ยังไม่เลือก = ต้องเลือกก่อนกด Receive) ไม่งั้นกลับไปพร้อมสแกน
+        const locInp = document.querySelector(`#qrcvPendingList .qrcv-pend-loc[data-id="${rowId}"]`)
+        if (locInp && !(edit && edit.loc)) locInp.focus()
+        else document.getElementById('qrcvScanInput').focus()
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // QUICK MERGE — กล่องเหนือตาราง: รวม Lot (W/O + Part No. เดียวกัน 2–10 Lot) เป็น Lot ใหม่ แบบเดียวกับหน้า Merge
+    // เข้ารายการได้ 3 ทาง: พิมพ์เลข Lot + Enter / สแกน QR ของเรา (JSON มี lotNo) / ติ๊กช่องหน้าแถวในตาราง (โชว์ตอนเปิดกล่อง)
+    // Merge = POST /inventory/merge (payload เดียวกับ doMerge ของ Merge.cshtml) — ไม่มีขั้นถ่ายรูป, GPS ส่งเมื่อไม่ติ๊ก Skip GPS (เหมือน Quick Receive)
+    // Merge & Print = Merge แล้วเปิด Print modal ของ Lot ใหม่ (lotsOpenReprint) / Merge อย่างเดียว = ต้องมี WMS.UI.Merge.SkipPrint (เหมือนหน้า Merge)
+    // ══════════════════════════════════════════════════════════════════════════
+    const QMG_MAX = 10
+    var _qmgList = []   // lot (shape ของ /inventory/lots) ที่จะรวม — var เพราะ lotRowHtml อ่านตอนวาดตาราง
+    let _qmgBusy = false
+
+    function qmgToggle(force) {
+        const box  = document.getElementById('qmgBox')
+        const open = (force ?? box.hidden) && _lotsHasPerm('WMS.UI.Page.Merge')   // ไม่มีสิทธิ์ = เปิดไม่ได้ (ปิดได้เสมอ)
+        box.hidden = !open
+        const btn = document.getElementById('btnQuickMerge')
+        btn.classList.toggle('active', open)
+        btn.setAttribute('aria-expanded', String(open))
+        document.getElementById('lotsMainTable').classList.toggle('qmg-on', open)   // โชว์คอลัมน์ติ๊กเลือก
+        document.getElementById('qmgMergeBtn').hidden = !_lotsHasPerm('WMS.UI.Merge.SkipPrint')
+        if (!open) return
+        qmgInitAdv()
+        document.getElementById('qmgInput').focus()
+    }
+
+    // Advanced Options ของ Quick Merge — partial _AdvancedOptions ใส่ได้ที่เดียว (id ตายตัว อยู่ในกล่อง Quick Receive)
+    // เลยโคลนการ์ดนั้นมาเปลี่ยน id เป็น qmg_* ให้ค่าแยกจาก Quick Receive แล้วโชว์ toggle ตาม permission แบบเดียวกัน
+    let _qmgAdvInited = false
+    function qmgInitAdv() {
+        if (_qmgAdvInited) return
+        _qmgAdvInited = true
+        const card = document.getElementById('advAdvancedOptions').cloneNode(true)
+        card.id = 'qmgAdvCard'
+        card.querySelectorAll('[id]').forEach(el => { el.id = 'qmg_' + el.id })
+        const head = card.firstElementChild
+        head.removeAttribute('onclick')   // toggleAdvancedOptions() เปิด/ปิดของการ์ดต้นฉบับ — ผูกของตัวเองแทน
+        head.addEventListener('click', () => {
+            const body = card.querySelector('#qmg_advOptBody'), icon = card.querySelector('#qmg_advOptIcon')
+            const show = body.style.display === 'none'
+            body.style.display   = show ? '' : 'none'
+            icon.style.transform = show ? 'rotate(180deg)' : ''
+        })
+        card.querySelector('#qmg_advOptBody').style.display = 'none'
+        card.querySelector('#qmg_advOptIcon').style.transform = ''
+        let perms = [], admin = false
+        try {
+            const user = JSON.parse(localStorage.getItem('user') || '{}')
+            perms = Array.isArray(user.permissions) ? user.permissions : []
+            admin = (user.roles || []).includes('Admin')   // เหมือน qrcvInit
+        } catch (_) {}
+        applyAdvancedOptionsPermissions(perms, admin, card)   // โชว์ตาม permission + ติ๊กให้ตาม WMS.Force.SkipValidation.*
+        document.getElementById('qmgAdvSlot').appendChild(card)
+        if (typeof applyAdvancedOptionsLang === 'function') applyAdvancedOptionsLang()
+    }
+
+    // แบบเดียวกับ getAdvancedOptions() แต่อ่านจากการ์ด qmg_*
+    function qmgAdvancedOptions() {
+        const on = id => document.getElementById('qmg_' + id)?.checked ?? false
+        return {
+            skipGpsValidation:             on('advSkipGps'),
+            skipPrintedValidation:         on('advSkipPrinted'),
+            skipWorkOrderValidation:       on('advSkipWO'),
+            skipLocationValidation:        on('advSkipLoc'),
+            skipLotDuplicateValidation:    on('advSkipDup'),
+            skipReservedLotValidation:     on('advSkipRes'),
+            skipManualLotValidation:       on('advSkipManual'),
+            skipUniquenIdValidation:       on('advSkipUid'),
+            skipUploadImagesValidation:    on('advSkipImg'),
+            allowToCreateNewWoItem:        on('advAllowNewWoItem'),
+            allowToOverReceive:            on('advAllowOverReceive'),
+            skipWorkOrderActiveValidation: on('advSkipWoActive'),
+        }
+    }
+
+    function qmgFail(msg) { showToast(_escHtml(msg), 'error', { duration: 4000 }) }
+
+    // Enter = scanner ส่ง Enter ท้ายบาร์โค้ดเอง / พิมพ์เองแล้วกด Enter
+    function qmgKey(e) {
+        if (e.key !== 'Enter') return
+        e.preventDefault()
+        const raw = e.target.value.trim()
+        e.target.value = ''
+        if (raw) qmgAddByText(raw)
+    }
+
+    // QR ของเรา = JSON ที่มี lotNo / ไม่ใช่ JSON = เลข Lot ตรงๆ — ต้องเจอ Lot ที่เลขตรงเป๊ะ (ไม่สนตัวพิมพ์เล็ก-ใหญ่)
+    async function qmgAddByText(raw) {
+        let lotNo = raw
+        try { const o = JSON.parse(raw); if (o?.lotNo) lotNo = String(o.lotNo).trim() } catch (_) {}
+        if (_qmgList.some(l => l.lotNo === lotNo)) return qmgFail(`${lotNo} อยู่ในรายการแล้ว`)
+        let lot
+        try {
+            const res  = await api('/inventory/lots', 'POST', { lotNo, page: 1, pageSize: 20 })
+            const list = Array.isArray(res) ? res : (res?.data ?? [])
+            lot = list.find(l => String(l.lotNo ?? '').toLowerCase() === lotNo.toLowerCase())
+        } catch (err) { return qmgFail(`ค้นหา Lot ไม่สำเร็จ: ${err.message}`) }
+        if (!lot) return qmgFail(`ไม่พบ Lot ${lotNo}`)
+        qmgAdd(lot)
+    }
+
+    // จุดเดียวที่เพิ่มเข้ารายการ — กันซ้ำ / เกิน 10 / W/O หรือ Part No. ไม่ตรงกับ Lot แรก (เหมือน _mgTryAddLot) คืน true = เพิ่มแล้ว
+    function qmgAdd(lot) {
+        if (_qmgBusy) return false
+        if (_qmgList.some(l => l.lotNo === lot.lotNo)) { qmgFail(`${lot.lotNo} อยู่ในรายการแล้ว`); return false }
+        if (_qmgList.length >= QMG_MAX) { qmgFail(`รวมได้สูงสุด ${QMG_MAX} Lot`); return false }
+        const wo = l => String(l.workOrder ?? '').trim(), pn = l => String(l.partNo ?? '').trim()
+        const first = _qmgList[0]
+        if (first && (wo(lot) !== wo(first) || pn(lot) !== pn(first))) {
+            qmgFail(`${lot.lotNo} — W/O / Part No. ไม่ตรงกับ Lot แรก (W/O "${wo(first) || '—'}" / Part "${pn(first) || '—'}")`)
+            return false
+        }
+        _qmgList.push(lot)
+        qmgRender()
+        return true
+    }
+
+    // ติ๊ก/เอาติ๊กออกในตาราง — เพิ่มไม่ผ่านก็เอาติ๊กออกคืน (qmgRender sync ช่องติ๊กตามรายการให้อยู่แล้ว)
+    function qmgCheck(chk, lotNo) {
+        if (!chk.checked) { qmgRemove(lotNo); return }
+        const lot = _lastLotRows.find(x => x.lotNo === lotNo)
+        if (!lot || !qmgAdd(lot)) chk.checked = false
+    }
+
+    function qmgRemove(lotNo) {
+        if (!_qmgBusy) _qmgList = _qmgList.filter(l => l.lotNo !== lotNo)
+        qmgRender()
+    }
+    function qmgClear() {
+        if (!_qmgBusy) _qmgList = []
+        qmgRender()
+        document.getElementById('qmgInput').focus()
+    }
+
+    const _qmgQty = l => +(l.onHandQty ?? l.available) || 0
+    const _qmgTotalText = () => `${_qmgList.reduce((s, l) => s + _qmgQty(l), 0).toLocaleString()} ${_qmgList[0]?.unit ?? ''}`.trim()
+
+    function qmgRender() {
+        document.getElementById('qmgPending').hidden = !_qmgList.length
+        document.getElementById('qmgCount').textContent = _qmgList.length
+        document.getElementById('qmgTotal').textContent = _qmgTotalText()
+        const canMerge = _qmgList.length >= 2 && !_qmgBusy
+        ;['qmgMergeBtn', 'qmgMergePrintBtn'].forEach(id => { document.getElementById(id).disabled = !canMerge })
+        document.getElementById('qmgList').innerHTML = _qmgList.map(l => `
+            <div class="qrcv-pend-row">
+                <div class="qrcv-pend-info">
+                    <span class="qmg-lot">${_escHtml(l.lotNo)}</span>
+                    <span class="qrcv-pend-part">${_escHtml(l.partNo || '—')}</span>
+                    <span class="qrcv-pend-qty">× ${_qmgQty(l).toLocaleString()} ${_escHtml(l.unit || '')}</span>
+                    <span class="qrcv-pend-wo">W/O <b>${_escHtml(l.workOrder || '—')}</b></span>
+                    <span class="qrcv-pend-sub"><i class="bi bi-geo-alt"></i> ${_escHtml(_locNameMap.get(l.location)?.displayName || l.location || '—')}</span>
+                </div>
+                <div class="qrcv-pend-actions">
+                    <button type="button" class="qrcv-btn qrcv-btn-ghost" onclick="qmgRemove('${_escHtml(l.lotNo)}')" ${_qmgBusy ? 'disabled' : ''} aria-label="เอา ${_escHtml(l.lotNo)} ออก">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+            </div>`).join('')
+        document.querySelectorAll('#lotTable .qmg-chk').forEach(c => {
+            c.checked  = _qmgList.some(l => l.lotNo === c.dataset.lot)
+            c.disabled = _qmgBusy
+        })
+    }
+
+    // Merge lotNos เป็น Lot ใหม่ (ใช้ทั้ง Quick Merge และ รวม ของ Quick Receive) — คืนเลข Lot ใหม่ / ไม่สำเร็จ = throw
+    // เลข Lot ใหม่ prefix ตาม Lot แรก (LOT-xxx → LOT-yyy, SMT-xxx → SMT-yyy) เหมือน _mgLotPrefix ของหน้า Merge
+    // ไม่ติ๊ก Skip GPS = ส่งพิกัดจริง (หาไม่ได้ = 0) / ไม่ติ๊ก Skip Images = ส่งโดยไม่มีรูป
+    // backend สะกด longitude เป็น "longtitude" (เหมือน payload ของ Merge.cshtml)
+    async function lotsNewMergeLotNo(lotNos) {
+        const first  = String(lotNos[0] ?? '')
+        const prefix = first.includes('-') ? first.split('-')[0] : ''
+        const r = await api(`/inventory/new-lotNo${prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''}`, 'GET')
+        const newLotNo = r?.lotNo ?? r?.traceId ?? r?.id ?? null
+        if (!newLotNo) throw new Error('ขอเลข Lot ใหม่ไม่สำเร็จ')
+        return newLotNo
+    }
+    // newLotNo = เลข Lot ที่ขอไว้แล้ว (Merge & Print ขอก่อนเพื่อทำ Preview) — ไม่ส่ง = ขอใหม่ตอนนี้
+    async function lotsMergeLots(lotNos, options, newLotNo = null) {
+        newLotNo = newLotNo || await lotsNewMergeLotNo(lotNos)
+        const gps = options.skipGpsValidation ? null : await qrcvGetGps()
+        await apiForm('/inventory/merge', {
+            lotNos, newLotNo,
+            latitude: gps?.lat ?? null, longtitude: gps?.lng ?? null, heigth: gps?.alt ?? null, options,
+        }, [], 10000, 'POST', 'files')
+        return newLotNo
+    }
+
+    async function qmgMerge(andPrint) {
+        if (_qmgBusy || _qmgList.length < 2) return
+        if (!andPrint && !_lotsHasPerm('WMS.UI.Merge.SkipPrint')) return
+        const lots = [..._qmgList]
+        if (andPrint) return qmgMergePreview(lots)   // Merge & Print = Preview label ก่อน แล้ว Merge จริงตอนกดใน Print modal
+        const ok = await qrcvConfirmDuplicate({
+            title: 'Quick Merge', okLabel: 'Merge', focusBack: 'qmgInput',
+            body:  `รวม ${lots.length} Lot (${_escHtml(_qmgTotalText())}) เป็น Lot ใหม่<br>ต้องการ Merge หรือไม่?`,
+        })
+        if (!ok) return
+        _qmgBusy = true
+        qmgRender()
+        try {
+            // options = Advanced Options ของกล่อง Quick Merge เอง
+            const newLotNo = await lotsMergeLots(lots.map(l => l.lotNo), qmgAdvancedOptions())
+            _qmgList = []
+            showToast(_escHtml(`Merge สำเร็จ — ${lots.length} Lot → ${newLotNo}`), 'success')
+            loadLots()
+        } catch (err) {
+            qmgFail(`Merge ไม่สำเร็จ: ${err.message || 'Merge failed'}`)
+        } finally {
+            _qmgBusy = false
+            qmgRender()
+        }
+    }
+
+    // Merge & Print: ขอเลข Lot ใหม่ไว้ก่อน → Preview label จากข้อมูล Lot ที่เลือก (Qty รวม) ใน Print modal (โหมด 'merge')
+    // ยังไม่ Merge จนกว่าจะกดปุ่ม Merge & Print ใน modal (ดู lrpDoMerge) — ปิด modal = ไม่ Merge
+    async function qmgMergePreview(lots) {
+        _qmgBusy = true
+        qmgRender()
+        try {
+            const lotNos   = lots.map(l => l.lotNo)
+            const newLotNo = await lotsNewMergeLotNo(lotNos)
+            const qty      = lots.reduce((s, l) => s + (+l.onHandQty || 0), 0)
+            // label จริงพิมพ์จากข้อมูล Lot ใหม่หลัง Merge — preview นี้เป็นค่าประมาณจาก Lot แรก (W/O / Part No. เดียวกันทุก Lot อยู่แล้ว)
+            // initialWorkOrder คงของ Lot แรกไว้ (backend ส่งต่อ init ให้ Lot ใหม่) — {subWorkOrder} = MO / {workOrder} = Main ตรงกับหลัง Merge
+            const lot = { ...lots[0], lotNo: newLotNo, onHandQty: qty,
+                          rawBarCode: '', traceId: '', createdAt: new Date().toISOString() }
+            _lrpMerge = { lotNos, options: qmgAdvancedOptions(), newLotNo, count: lots.length }
+            await _lrpOpen(lot, 'merge')
+        } catch (err) {
+            qmgFail(`เตรียม Preview ไม่สำเร็จ: ${err.message || 'error'}`)
+        } finally {
+            _qmgBusy = false
+            qmgRender()
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
     // RE-PRINT MODAL — พิมพ์ label ซ้ำจากหน้านี้ได้เลย (เปิดจากเมนู ⋯ ของแถว หรือกด badge ในคอลัมน์ Print)
     // logic เดียวกับแท็บ Re-Print ของ Print QR (_Reprint.cshtml: rprAddFromData / rprDoPrint / _rprPrintItem):
-    //  - ข้อมูล label จากแถวของ /inventory/lots — W/O ตามเงื่อนไข SMT: ถ้า Raw Barcode แปลได้ {workOrder} = mainWorkOrder, {subWorkOrder} = subWorkder
+    //  - ข้อมูล label จากแถวของ /inventory/lots — {subWorkOrder} = MO (initialWorkOrder), {workOrder} = Main MO (workOrder ปัจจุบัน, init = current → "-") เหมือนคอลัมน์ MO / Main MO ดู lrpBuildData
     //  - uniqueId ใหม่ทุกครั้ง, {printedAt} = เวลา server ตอนกดพิมพ์จริง, ส่งผ่าน printerSend() (รองรับเครื่อง Bluetooth/LAN) แบบ isReprint
     //  - สิทธิ์: WMS.UI.Print.Reprint (เห็นปุ่ม) / WMS.UI.Reprint.Location (พิมพ์ข้าม location type ได้) — Admin ได้ทั้งคู่
     // ══════════════════════════════════════════════════════════════════════════
@@ -2325,25 +3332,38 @@
 
     // mode: 'reprint' (เมนู ⋯ ของแถว — ต้องมีสิทธิ์ WMS.UI.Print.Reprint) | 'print' (Receive & Print ใน Quick Receive — พิมพ์ครั้งแรก
     // ของ lot ที่เพิ่งรับเข้า ไม่ต้องใช้สิทธิ์ Re-Print เหมือนหน้า Print QR ที่ Receive แล้วพิมพ์ได้เลย)
+    //   | 'merge' (Merge & Print ของ Quick Merge — Preview ก่อน Merge จริง: กดปุ่มแล้ว Merge → เปลี่ยนเป็นโหมด 'print' แล้วพิมพ์ต่อ)
     let _lrpMode = 'reprint'
+    let _lrpMerge = null   // { lotNos, options, newLotNo, count } — มีเฉพาะโหมด 'merge'
+    const _lrpModeLabel = () => ({ print: 'Print', merge: 'Merge & Print' })[_lrpMode] || 'Re-Print'
     function _lrpSetMode(mode) {
         _lrpMode = mode
-        const label = mode === 'print' ? 'Print' : 'Re-Print'
+        const label = _lrpModeLabel()
         document.getElementById('lrpTitle').innerHTML = `<i class="bi bi-printer"></i> ${label} <span class="lrp-lot" id="lrpLotNo"></span>`
         document.getElementById('lrpPrintBtn').innerHTML = `<i class="bi bi-printer"></i> ${label}`
+        const note = document.getElementById('lrpNote')
+        note.hidden = mode !== 'merge'
+        if (mode === 'merge') note.textContent = `Preview ก่อน Merge — ยังไม่ได้รวม ${_lrpMerge?.count ?? ''} Lot กด Merge & Print เพื่อ Merge แล้วพิมพ์`
     }
 
     async function lotsOpenReprint(lotNo, mode = 'reprint') {
         if (mode === 'reprint' && !lrpCanReprint()) return
         // lot ที่เพิ่ง Receive อาจยังไม่อยู่ในตาราง (หรืออยู่คนละหน้า/ถูก filter ออก) → ดึงจาก /inventory/lots ตรงๆ
-        let lot = _lastLotRows.find(x => x.lotNo === lotNo)
+        // mode 'print' (หลัง Receive / Change W/O / รวม) ดึงสดเสมอ — แถวในตารางอาจยังเป็นข้อมูลก่อน Change W/O
+        let lot = mode === 'print' ? null : _lastLotRows.find(x => x.lotNo === lotNo)
         if (!lot) {
             try { lot = (await api('/inventory/lots', 'POST', { lotNo, page: 1, pageSize: 1 }))?.data?.find(x => x.lotNo === lotNo) } catch (_) {}
         }
         if (!lot) { showToast(_escHtml(`ไม่พบ Lot ${lotNo}`), 'error'); return }
+        _lrpMerge = null
+        await _lrpOpen(lot, mode)
+    }
+
+    // เปิด modal พร้อมข้อมูล lot (โหมด 'merge' = lot จำลองจาก Lot ที่จะรวม — ตั้ง _lrpMerge ก่อนเรียก)
+    async function _lrpOpen(lot, mode) {
         _lrp = null
         _lrpSetMode(mode)
-        document.getElementById('lrpLotNo').textContent = lotNo
+        document.getElementById('lrpLotNo').textContent = lot.lotNo
         document.getElementById('lrpPreview').innerHTML = `<div class="lrp-msg"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div>`
         document.getElementById('lrpPrintBtn').disabled = true
         lrpShowError('')
@@ -2410,28 +3430,31 @@
 
     async function lrpBuildData(lot) {
         const raw = _lotsRaw(lot)
-        if (raw && !_lotsRawParse.has(raw)) await lotsParseRawBarcodes([lot])
-        const p   = raw ? _lotsRawParse.get(raw) : null
         const workOrder = lot.workOrder || lot.workOrderNo || ''
         let area = lot.productionArea ? { code: lot.productionArea, name: '' } : await _lrpAreaFromWo(workOrder)
+        // workOrder / subWorkOrder ตั้งตาม template ตอน build ZPL (applyWorkOrderByLayout ใน zplBuilder.js — ดู lrpBuildZpl)
+        //  template มี {subWorkOrder} = เหมือนคอลัมน์ MO / Main MO (lotsSmtMo) / ไม่มี = {workOrder} = current ตามปกติ
+        const init = _lotsInitWo(lot), cur = String(workOrder).trim()
+        const quantity = String(lot.onHandQty ?? lot.onHandQuantity ?? lot.quantity ?? '')
         return {
             lotNo:          lot.lotNo,
             traceId:        lot.traceId || lot.wH_TraceId || lot.wHTraceId || '',
             partNo:         lot.partNo || '',
-            quantity:       String(lot.onHandQty ?? lot.onHandQuantity ?? lot.quantity ?? ''),
+            quantity,
             unit:           lot.unit || lot.baseUnit || '',
             itemType:       lot.itemTypeName || (lot.itemType != null ? String(lot.itemType) : ''),
             description:    lot.description || '',
-            // SMT: แปล Raw Barcode ได้ → ใช้ main/sub ตามบาร์โค้ด (เหมือนตอน Receive) ไม่งั้น W/O ของ lot ตรงๆ
-            workOrder:      p && (p.main || p.sub) ? (p.main || '-') : workOrder,
-            subWorkOrder:   p?.sub || '',
+            workOrder:      cur,
+            subWorkOrder:   '',
+            _curWo:         cur,
+            _initWo:        init,
             line:           lot.lineName || lot.line || '',
             vendor:         lot.vendorCode || lot.vendor || '',
             dateCode:       lot.dateCode || '',
             tradingCode:    lot.tradingCode || '',
             po:             lot.po || '',
             inventoryNo:    lot.inventoryNo || '',
-            rawBarCode:     raw,
+            rawBarCode:     rawBarcodeWithQty(raw, quantity),   // format SMT = quantity ตาม on-hand (rawBarcodeTemplate.js)
             location:       lot.location || '',
             productionArea: area?.code || '',
             _productionAreaName: area?.name || '',
@@ -2443,6 +3466,7 @@
 
     function lrpBuildZpl() {
         const cfg = lrpLayoutCfg() || {}
+        applyWorkOrderByLayout(_lrp.data, cfg)
         const textFields = buildLabelTextFields(cfg.labelFields, _lrp.data)
         _lrp.zpl = buildZpl({
             qrContent: buildQrContent(_lrp.data, cfg.qrFields ?? null), textFields,
@@ -2482,6 +3506,39 @@
         if (_lrpBusy) return
         closeModal('lotReprintModal')
         _lrp = null
+        _lrpMerge = null   // ปิดตอน Preview = ไม่ Merge (เลข Lot ที่ขอไว้ทิ้งไป)
+    }
+
+    // โหมด 'merge': Merge จริง → ดึงข้อมูล Lot ใหม่สดมาทำ label → เปลี่ยนเป็นโหมด 'print' (Merge ผ่านแล้ว พิมพ์พลาดกดซ้ำ = พิมพ์อย่างเดียว)
+    // คืน false = Merge ไม่สำเร็จ (error ใน modal ยังไม่ได้รวม)
+    async function lrpDoMerge() {
+        const m   = _lrpMerge
+        const btn = document.getElementById('lrpPrintBtn')
+        _lrpBusy = btn.disabled = true
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm"></span> Merging…`
+        try {
+            await lotsMergeLots(m.lotNos, m.options, m.newLotNo)
+        } catch (err) {
+            lrpShowError(`Merge ไม่สำเร็จ: ${err.message || 'Merge failed'}`)
+            _lrpBusy = btn.disabled = false
+            btn.innerHTML = `<i class="bi bi-printer"></i> ${_lrpModeLabel()}`
+            return false
+        }
+        _lrpMerge = null
+        _qmgList  = []
+        qmgRender()
+        loadLots()
+        showToast(_escHtml(`Merge สำเร็จ — ${m.count} Lot → ${m.newLotNo}`), 'success')
+        let lot = null
+        try { lot = (await api('/inventory/lots', 'POST', { lotNo: m.newLotNo, page: 1, pageSize: 1 }))?.data?.find(x => x.lotNo === m.newLotNo) } catch (_) {}
+        if (lot) {
+            const uniqueId = _lrp.data.uniqueId
+            _lrp = { lot, data: { ...(await lrpBuildData(lot)), uniqueId }, zpl: '' }
+        }
+        _lrpSetMode('print')
+        document.getElementById('lrpLotNo').textContent = m.newLotNo
+        _lrpBusy = false
+        return true
     }
 
     async function lrpPrint() {
@@ -2506,8 +3563,10 @@
             }
         }
 
-        _lrpBusy = true
         lrpShowError('')
+        if (_lrpMode === 'merge' && !(await lrpDoMerge())) return
+
+        _lrpBusy = true
         const btn = document.getElementById('lrpPrintBtn')
         btn.disabled = true
         btn.innerHTML = `<span class="spinner-border spinner-border-sm"></span> Printing…`
@@ -2544,7 +3603,7 @@
             try { _lrp.data.uniqueId = await _fetchUniqueId() } catch (_) {}   // พิมพ์พลาด — ขอ uniqueId ใหม่สำหรับครั้งถัดไป (เหมือน Print QR)
         } finally {
             _lrpBusy = false
-            btn.innerHTML = `<i class="bi bi-printer"></i> ${_lrpMode === 'print' ? 'Print' : 'Re-Print'}`
+            btn.innerHTML = `<i class="bi bi-printer"></i> ${_lrpModeLabel()}`
             btn.disabled = !_lrp
         }
     }

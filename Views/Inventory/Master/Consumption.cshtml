@@ -1,0 +1,751 @@
+@{
+    ViewData["Title"] = "Master Management";
+}
+<link rel="stylesheet" href="css/master-shared.css"/>
+<style>
+    /* รายการ Items ใน modal — แถวละ: Part No. (typeahead) | Qty / Output | Unit | ลบ */
+    .csm-items-head, .csm-item-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 90px 34px; gap: 8px; align-items: center; }
+    .csm-items-head { font-size: 11px; font-weight: 600; color: var(--t3); text-transform: uppercase; letter-spacing: .04em; padding: 0 2px 4px; }
+    .csm-items { display: grid; gap: 6px; max-height: 280px; overflow-y: auto; padding: 2px; }
+    .csm-item-row .modal-input { margin: 0; }
+    .csm-item-del { border: 0; background: none; color: var(--red); font-size: 15px; border-radius: 6px; height: 34px; cursor: pointer; }
+    .csm-item-del:hover { background: var(--surface-2); }
+    .csm-add-item { margin-top: 8px; border: 1px dashed var(--border); background: none; color: var(--blue); font-size: 13px; font-weight: 600;
+                    width: 100%; padding: 8px; border-radius: 8px; cursor: pointer; }
+    .csm-add-item:hover { background: var(--blue-lt); }
+    .csm-items-empty { text-align: center; color: var(--t3); font-size: 12px; padding: 12px; }
+    .csm-dd { display: none; position: fixed; z-index: 1100; background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+              box-shadow: 0 8px 24px rgba(0,0,0,.12); max-height: 260px; overflow-y: auto; }
+    .csm-dd-opt { padding: 9px 14px; font-size: 13px; cursor: pointer; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+    .csm-dd-opt:hover { background: var(--blue-lt); }
+    .csm-dd-msg { padding: 9px 14px; font-size: 12px; color: var(--t2); }
+    .csm-bom-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+    .csm-bom-ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--t3); font-size: 14px; pointer-events: none; }
+    .csm-bom-clear { border: 1px solid var(--border); background: var(--card); color: var(--t2); width: 34px; height: 34px; border-radius: 8px; cursor: pointer; flex-shrink: 0; }
+    .csm-bom-clear:hover { color: var(--red); }
+    .csm-bom-info { font-size: 11.5px; color: var(--t3); margin: 0 2px 10px; }
+    .csm-bom-info.on { color: var(--blue); font-weight: 600; }
+    .csm-bom-info.err { color: var(--red); }
+    /* 2-pane master/detail (แบบหน้า Models) — เต็มความกว้างตอนยังไม่เลือก / กดแถวแล้วเปิด panel ขวา */
+    .csm-split { display: grid; grid-template-columns: minmax(340px, 1fr) minmax(380px, 1fr); gap: 16px; align-items: start; }
+    .csm-split.no-selection { grid-template-columns: 1fr; }
+    .csm-split.no-selection #csmDetailPane { display: none; }
+    @@media (orientation: portrait), (max-width: 900px) { .csm-split { grid-template-columns: 1fr; } }
+    .csm-row { cursor: pointer; }
+    .csm-row:hover td { background: var(--surface-2); }
+    .csm-row.selected td { background: var(--blue-lt) !important; }
+    .csm-close-btn { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; background: transparent;
+                     border-radius: 50%; color: var(--t3); font-size: 15px; cursor: pointer; transition: background .15s, color .15s; }
+    .csm-close-btn:hover { background: var(--red-lt); color: var(--red); }
+    .csm-act-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; font-size: 14px !important; border: 1px solid var(--border); border-radius: 8px;
+                   background: var(--card); color: var(--t2); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+    .csm-act-btn:hover { background: var(--blue-lt); color: var(--blue); border-color: var(--blue-lt); }
+    .csm-act-btn.del:hover { background: var(--red-lt); color: var(--red); border-color: var(--red-lt); }
+    .csm-act-btn:disabled { opacity: .55; cursor: default; }
+    .csm-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+    .csm-meta-lbl { font-size: 10.5px; font-weight: 600; color: var(--t3); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+    .csm-meta-val { font-size: 13px; color: var(--text); font-weight: 600; }
+    .csm-pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 10px; border-radius: 99px; }
+    .csm-pill.on  { background: rgba(16,185,129,.12); color: var(--green); }
+    .csm-pill.off { background: var(--surface-2); color: var(--t3); }
+    .csm-id { font-family: ui-monospace, monospace; font-size: 11px; color: var(--t3); }
+    .csm-switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; user-select: none; }
+    .csm-switch input { width: 16px; height: 16px; accent-color: var(--blue); }
+    @@media (max-width: 575.98px) {
+        .csm-items-head { display: none; }
+        .csm-item-row { grid-template-columns: 1fr 1fr 34px; }
+        .csm-item-row .csm-part { grid-column: 1 / -1; }
+    }
+</style>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<!-- PAGE HEADER -->
+<div class="page-header">
+    <div>
+        <h2>Master Management</h2>
+    </div>
+</div>
+
+@await Html.PartialAsync("Master/_MasterManagement")
+
+<!-- ── CONSUMPTION — GET /consumption-profiles?modelId=&stationId=&isActive= (response: array ไม่มี paging)
+     [{ id, modelId, stationId, name, isActive, createdAt, updatedAt, items: [{ id, itemId, qtyPerOutput, unit }] }]
+     response มีแต่ id → ชื่อ Model ดึงจาก GET /models (โหลดครั้งเดียว) / Station + Part No. ใช้ชื่อที่เคยเลือกใน modal (cache ในเบราว์เซอร์)
+     ถ้าไม่รู้ชื่อ โชว์เป็น #id ── -->
+<div class="csm-split no-selection" id="csmSplit">
+
+    <!-- ── LEFT: รายการ Consumption — คลิกแถวเพื่อเปิด panel ขวา ── -->
+    <div class="section-card">
+        <div class="sc-head">
+            <div class="sc-title">
+                <i class="bi bi-fire" style="color:var(--blue);font-size:15px"></i>
+                Consumption
+                <span id="csmCount" class="count-badge"></span>
+            </div>
+            <div class="filter-bar">
+                <input id="csmSearch" class="filter-input" placeholder="Search Name / Model / Station..." oninput="csmRenderTable()">
+                <select id="csmActiveFilter" class="filter-input" style="width:auto" onchange="csmLoadList()">
+                    <option value="">All status</option>
+                    <option value="true">Active</option>
+                    <option value="false">Inactive</option>
+                </select>
+                <button class="btn-create" onclick="csmOpenNew()">+ New Consumption</button>
+            </div>
+        </div>
+        <div style="overflow-x:auto">
+            <table class="inv-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Model</th>
+                        <th>Station</th>
+                        <th style="text-align:center">Items</th>
+                        <th style="text-align:center">Status</th>
+                        <th>Updated At</th>
+                    </tr>
+                </thead>
+                <tbody id="csmTable">
+                    <tr><td colspan="6" style="text-align:center;color:var(--t3);padding:32px"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ── RIGHT: รายละเอียด + Items ของ Profile ที่เลือก ── -->
+    <div class="section-card" id="csmDetailPane">
+        <div class="sc-head">
+            <div class="sc-title">
+                <i class="bi bi-box-seam" style="color:var(--blue);font-size:15px"></i>
+                <span id="csmDetailTitle">Items</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+                <button class="csm-act-btn" onclick="csmOpenEdit()" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></button>
+                <button class="csm-act-btn del" onclick="csmDelete()" title="Delete" aria-label="Delete"><i class="bi bi-trash"></i></button>
+                <button class="csm-close-btn" onclick="csmDeselect()" title="Close">✕</button>
+            </div>
+        </div>
+        <div id="csmDetailBody"></div>
+    </div>
+</div>
+
+<!-- ── NEW CONSUMPTION MODAL — POST /consumption-profiles
+     body: { modelId, stationId, name, isActive, items: [{ itemId, qtyPerOutput, unit }] } ── -->
+<div class="modal-overlay" id="csmModal">
+    <div class="modal-box" style="max-width:640px">
+        <div class="modal-title" id="csmModalTitle">New Consumption</div>
+
+        <div class="modal-field">
+            <div class="modal-label">Name <span style="color:var(--red)">*</span></div>
+            <input class="modal-input" id="csmName" placeholder="e.g. Model A — Station 1">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="modal-field">
+                <div class="modal-label">Model <span style="color:var(--red)">*</span></div>
+                <!-- autocomplete — พิมพ์แล้วค้นจาก GET /models?search= เลือกจาก dropdown (เก็บ id ไว้ใน hidden) -->
+                <input class="modal-input csm-ac-input" id="csmModelInput" placeholder="พิมพ์ชื่อ Model เพื่อค้นหา..." autocomplete="off"
+                       oninput="csmSearchModel(this, true)" onfocus="csmSearchModel(this)">
+                <input type="hidden" id="csmModel">
+            </div>
+            <div class="modal-field">
+                <div class="modal-label">Station <span style="color:var(--red)">*</span></div>
+                <!-- autocomplete — พิมพ์ Line (เช่น STF_20) หรือ MO Number (ตัวเลขล้วน) → GET /stations/lineName/{line} หรือ /stations/mo/{mo}
+                     เลือกจาก dropdown แล้วเก็บ stationId ไว้ใน hidden -->
+                <input class="modal-input csm-ac-input" id="csmStationInput" placeholder="พิมพ์ Line หรือ MO Number..." autocomplete="off"
+                       oninput="csmSearchStation(this, true)" onfocus="csmSearchStation(this)">
+                <input type="hidden" id="csmStation">
+            </div>
+        </div>
+        <div class="modal-field">
+            <label class="csm-switch"><input type="checkbox" id="csmActive" checked> Active</label>
+        </div>
+
+        <div class="modal-field">
+            <div class="modal-label">Items <span style="color:var(--red)">*</span></div>
+            <!-- ดึง BOM จาก Work Order (ไม่บังคับ) — เลือกแล้วช่อง Part No. จะค้นเฉพาะใน BOM ของ W/O นั้น + เติม Qty / Output และ Unit ให้อัตโนมัติ -->
+            <div class="csm-bom-bar">
+                <div style="position:relative;flex:1 1 auto;min-width:0">
+                    <i class="bi bi-clipboard-check csm-bom-ico"></i>
+                    <input class="modal-input csm-ac-input" id="csmWoInput" style="padding-left:32px;margin:0"
+                           placeholder="Work Order (MO) — ดึง Part จาก BOM (ไม่บังคับ)" autocomplete="off"
+                           oninput="csmSearchWo(this)" onfocus="csmSearchWo(this)">
+                </div>
+                <button type="button" class="csm-bom-clear" id="csmWoClear" onclick="csmClearWo(true)" title="เลิกใช้ BOM — ค้นจาก Item ทั้งหมด" hidden><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="csm-bom-info" id="csmBomInfo">ไม่ได้เลือก Work Order — ช่อง Part No. ค้นจาก Item ทั้งหมด</div>
+            <div class="csm-items-head"><span>Part No.</span><span>Qty / Output</span><span>Unit</span><span></span></div>
+            <div class="csm-items" id="csmItems"></div>
+            <button type="button" class="csm-add-item" onclick="csmAddRow(true)"><i class="bi bi-plus-lg"></i> Add Item</button>
+        </div>
+
+        <div class="modal-error" id="csmError"></div>
+        <div class="modal-actions">
+            <button class="modal-btn modal-btn-cancel" onclick="csmClose()">ยกเลิก</button>
+            <button class="modal-btn modal-btn-primary" id="csmSaveBtn" onclick="csmSave()">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- dropdown ค้นหา Part No. ตัวเดียวใช้ร่วมทุกแถว (position: fixed ใต้ช่องที่กำลังพิมพ์ — ไม่โดน overflow ของ modal ตัด) -->
+<div class="csm-dd" id="csmDd"></div>
+
+@section Scripts {
+<script src="js/api.js"></script>
+<script src="js/master-shared.js"></script>
+<script>
+    const csmEsc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+
+    // ══ ตารางรายการ ══════════════════════════════════════════════════════════════════════════════
+    // ชื่อที่ response ไม่ส่งมา (มีแต่ id) — เก็บไว้ในเบราว์เซอร์ทุกครั้งที่ user เลือกใน modal: { station: {id: {name, line}}, item: {id: {partNo, itemName}} }
+    const CSM_LABEL_KEY = 'sf_csm_labels'
+    const _csmLabels = (() => { try { return JSON.parse(localStorage.getItem(CSM_LABEL_KEY)) || {} } catch (_) { return {} } })()
+    _csmLabels.station ??= {}; _csmLabels.item ??= {}
+    function csmRememberLabel(kind, id, val) {
+        if (!id) return
+        _csmLabels[kind][id] = val
+        try { localStorage.setItem(CSM_LABEL_KEY, JSON.stringify(_csmLabels)) } catch (_) {}
+    }
+
+    // Model id → modelName — GET /models ทีละ 1000 แถวจนครบ (pagination.totalPages) โหลดครั้งเดียวต่อหน้า
+    let _csmModelMap = null
+    async function csmLoadModelMap() {
+        if (_csmModelMap) return _csmModelMap
+        const map = new Map()
+        try {
+            for (let p = 1, pages = 1; p <= pages && p <= 20; p++) {
+                const res = await api(`/models?page=${p}&pageSize=1000&sortBy=modelName&sortDirection=asc`)
+                ;(Array.isArray(res) ? res : (res?.data ?? [])).forEach(m => map.set(m.id, m.modelName))
+                pages = res?.pagination?.totalPages ?? 1
+            }
+        } catch (_) {}
+        return (_csmModelMap = map)
+    }
+
+    let _csmList = [], _csmSelected = null
+    async function csmLoadList() {
+        const tbody = document.getElementById('csmTable')
+        const active = document.getElementById('csmActiveFilter').value
+        try {
+            const [res] = await Promise.all([
+                api('/consumption-profiles' + (active ? `?isActive=${active}` : '')),
+                csmLoadModelMap(),
+            ])
+            _csmList = (Array.isArray(res) ? res : (res?.data ?? []))
+                .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
+            csmRenderTable()
+            // panel ขวาเปิดอยู่ → วาดใหม่ด้วยข้อมูลล่าสุด (ถ้า profile นั้นหายไปจากผลลัพธ์ = ปิด panel)
+            if (_csmSelected != null) _csmList.some(x => x.id === _csmSelected) ? csmRenderDetail() : csmDeselect()
+        } catch (err) {
+            document.getElementById('csmCount').textContent = ''
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--red);padding:32px">Load failed: ${csmEsc(err.message)}</td></tr>`
+        }
+    }
+
+    const csmModelLabel   = id => _csmModelMap?.get(id) ?? null
+    const csmStationLabel = id => { const s = _csmLabels.station[id]; return s ? `${s.name}${s.line ? ' · ' + s.line : ''}` : null }
+    const csmFmtQty = n => Number(n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 6 })
+
+    function csmRenderTable() {
+        const tbody = document.getElementById('csmTable')
+        const q = document.getElementById('csmSearch').value.trim().toLowerCase()
+        const rows = _csmList.filter(x => !q || [x.name, csmModelLabel(x.modelId), csmStationLabel(x.stationId), x.modelId, x.stationId]
+            .some(v => v != null && String(v).toLowerCase().includes(q)))
+        document.getElementById('csmCount').textContent = rows.length === _csmList.length ? `${_csmList.length} items` : `${rows.length} / ${_csmList.length} items`
+        if (!rows.length) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--t3);padding:32px">No consumption profiles found</td></tr>`
+            return
+        }
+        tbody.innerHTML = rows.map(x => {
+            const model = csmModelLabel(x.modelId), station = csmStationLabel(x.stationId)
+            return `<tr class="csm-row${x.id === _csmSelected ? ' selected' : ''}" onclick="csmSelect(${x.id})">
+                <td style="font-weight:700;color:var(--navy)">${csmEsc(x.name || '—')}</td>
+                <td>${model ? `<span style="font-family:ui-monospace,monospace;font-weight:600">${csmEsc(model)}</span>` : ''} <span class="csm-id">#${x.modelId}</span></td>
+                <td>${station ? csmEsc(station) : ''} <span class="csm-id">#${x.stationId}</span></td>
+                <td style="text-align:center;font-weight:600">${(x.items || []).length}</td>
+                <td style="text-align:center"><span class="csm-pill ${x.isActive ? 'on' : 'off'}">${x.isActive ? 'Active' : 'Inactive'}</span></td>
+                <td style="color:var(--t3);font-size:12px">${csmFmtDate(x.updatedAt)}</td>
+            </tr>`
+        }).join('')
+    }
+    const csmFmtDate = d => d ? new Date(d).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+
+    // ── panel ขวา ──
+    function csmSelect(id) {
+        if (_csmSelected === id) { csmDeselect(); return }   // กดแถวเดิมซ้ำ = ปิด
+        _csmSelected = id
+        document.getElementById('csmSplit').classList.remove('no-selection')
+        csmRenderTable()
+        csmRenderDetail()
+        // จอแคบ (panel ไปอยู่ข้างล่าง) → เลื่อนลงไปให้เห็น
+        if (matchMedia('(orientation: portrait), (max-width: 900px)').matches)
+            document.getElementById('csmDetailPane').scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    function csmDeselect() {
+        _csmSelected = null
+        document.getElementById('csmSplit').classList.add('no-selection')
+        csmRenderTable()
+    }
+    // ── ชื่อ Item จาก itemId — GET /master/items/{itemId} (ยิงเฉพาะ id ที่ยังไม่มีชื่อใน cache, พร้อมกันทีละชุด, ครั้งเดียวต่อหน้า)
+    //    response อาจเป็น object ตรงๆ หรือห่อใน { data } — ถ้ามี id กลับมาแต่ไม่ตรงกับที่ขอ (เช่น endpoint ตีความเป็น partNo) จะไม่ใช้ ──
+    const _csmItemTried = new Set(), _csmItemPending = new Set()   // pending = กำลังยิงอยู่ (โชว์ spinner ในช่อง Item Name)
+    async function csmResolveItemNames(items) {
+        const need = [...new Set(items.map(it => it.itemId))]
+            .filter(id => id && !_csmLabels.item[id]?.itemName && !_csmItemTried.has(id))
+        if (!need.length) return
+        need.forEach(id => { _csmItemTried.add(id); _csmItemPending.add(id) })
+        await Promise.all(need.map(async id => {
+            try {
+                const res = await api(`/master/items/${id}`, 'GET')
+                const obj = res?.data && !Array.isArray(res.data) ? res.data : res
+                if (!obj || (obj.id != null && +obj.id !== +id)) return
+                if (!obj.partNo && !obj.itemName) return
+                csmRememberLabel('item', id, { partNo: obj.partNo ?? _csmLabels.item[id]?.partNo ?? '', itemName: obj.itemName ?? obj.description ?? '' })
+            } catch (_) {
+            } finally { _csmItemPending.delete(id) }
+        }))
+        if (_csmSelected != null) csmRenderDetail()   // วาดใหม่ — ได้ชื่อแล้ว / เอา spinner ออก
+    }
+
+    function csmRenderDetail() {
+        const x = _csmList.find(p => p.id === _csmSelected)
+        if (!x) return
+        const items = x.items || []
+        csmResolveItemNames(items)
+        const model = csmModelLabel(x.modelId), station = csmStationLabel(x.stationId)
+        document.getElementById('csmDetailTitle').textContent = `Items — ${x.name || '#' + x.id}`
+        document.getElementById('csmDetailBody').innerHTML = `
+            <div class="csm-meta">
+                <div><div class="csm-meta-lbl">Model</div><div class="csm-meta-val">${csmEsc(model || '—')} <span class="csm-id">#${x.modelId}</span></div></div>
+                <div><div class="csm-meta-lbl">Station</div><div class="csm-meta-val">${csmEsc(station || '—')} <span class="csm-id">#${x.stationId}</span></div></div>
+                <div><div class="csm-meta-lbl">Status</div><div class="csm-meta-val"><span class="csm-pill ${x.isActive ? 'on' : 'off'}">${x.isActive ? 'Active' : 'Inactive'}</span></div></div>
+                <div><div class="csm-meta-lbl">Created / Updated</div><div class="csm-meta-val" style="font-weight:500;font-size:12px;color:var(--t2)">${csmFmtDate(x.createdAt)}<br>${csmFmtDate(x.updatedAt)}</div></div>
+            </div>
+            <div style="overflow-x:auto">
+                <table class="inv-table">
+                    <thead><tr><th>Part No.</th><th>Item Name</th><th style="text-align:right">Qty / Output</th><th>Unit</th></tr></thead>
+                    <tbody>${items.length ? items.map(it => {
+                        const lb = _csmLabels.item[it.itemId]
+                        const loading = !lb?.itemName && _csmItemPending.has(it.itemId)
+                        return `<tr>
+                            <td>${lb?.partNo ? `<span style="font-family:ui-monospace,monospace;font-weight:700;color:var(--navy)">${csmEsc(lb.partNo)}</span> ` : ''}<span class="csm-id">#${it.itemId}</span></td>
+                            <td style="color:var(--t2)">${lb?.itemName ? csmEsc(lb.itemName) : loading ? '<span class="spinner-border spinner-border-sm" style="width:11px;height:11px;border-width:2px;color:var(--t3)"></span>' : '—'}</td>
+                            <td style="text-align:right;font-weight:600">${csmFmtQty(it.qtyPerOutput)}</td>
+                            <td style="color:var(--t2)">${csmEsc(it.unit || '—')}</td>
+                        </tr>`}).join('')
+                        : `<tr><td colspan="4" style="text-align:center;color:var(--t3);padding:32px">ไม่มี Item ใน Profile นี้</td></tr>`}
+                    </tbody>
+                </table>
+            </div>`
+    }
+
+    csmLoadList()
+
+    // ── Model autocomplete — GET /models?page=1&pageSize=15&search=&sortBy=modelName&sortDirection=asc
+    //    response: { data: [{ id, modelName, palletCapacity, cartonCapacity, ... }], pagination } — ใช้ dropdown #csmDd ตัวเดียวกับ Part No. ──
+    let _csmModelTimer = 0
+    function csmSearchModel(input, typed) {
+        const dd = document.getElementById('csmDd')
+        clearTimeout(_csmModelTimer)
+        if (typed) document.getElementById('csmModel').value = ''   // พิมพ์ใหม่ = ต้องเลือกจาก dropdown ใหม่
+        else if (document.getElementById('csmModel').value) return   // focus ช่องที่เลือกไว้แล้ว — ไม่ต้องเปิด dropdown
+        const q = input.value.trim()
+        _csmDdInput = input
+        dd.innerHTML = `<div class="csm-dd-msg">Searching…</div>`
+        csmPositionDd()
+        dd.style.display = 'block'
+        _csmModelTimer = setTimeout(async () => {
+            try {
+                let url = '/models?page=1&pageSize=15&sortBy=modelName&sortDirection=asc'
+                if (q) url += `&search=${encodeURIComponent(q)}`
+                const res  = await api(url)
+                if (_csmDdInput !== input) return
+                const list = Array.isArray(res) ? res : (res?.data ?? [])
+                dd.innerHTML = list.length === 0
+                    ? `<div class="csm-dd-msg">No models found</div>`
+                    : list.map(m => `
+                        <div class="csm-dd-opt" onmousedown="event.preventDefault()" onclick="csmPickModel(${m.id},'${escJs(m.modelName ?? '')}')">
+                            <span style="font-family:ui-monospace,monospace;font-size:12px;font-weight:700;color:var(--navy)">${csmEsc(m.modelName ?? '#' + m.id)}</span>
+                            ${m.partCount != null ? `<span style="margin-left:auto;color:var(--t3);font-size:11px">${m.partCount} parts</span>` : ''}
+                        </div>`).join('')
+            } catch { dd.innerHTML = `<div class="csm-dd-msg" style="color:var(--red)">Load failed</div>` }
+        }, q ? 280 : 0)
+    }
+    function csmPickModel(id, name) {
+        document.getElementById('csmModelInput').value = name
+        document.getElementById('csmModel').value = id
+        csmHideDd()
+        document.getElementById('csmStationInput').focus()
+    }
+
+    // ── Station autocomplete — ตัวเลขล้วน = MO Number → GET /stations/mo/{mo} / อื่นๆ = Line → GET /stations/lineName/{line}
+    //    response: { success, count, data: [{ id, workOrderId, moNumber, modelName, lineId, lineCode, lineName, stationId,
+    //    sectionName, groupName, stationName, targetQty, goodQty, ngQty, lastSyncedAt }] }
+    //    ทั้งสองเส้นเป็น exact match (ไม่ใช่ค้นบางส่วน) — station เดียวกันอาจมาหลายแถว (หลาย MO) → รวมเป็นแถวเดียวต่อ stationId ──
+    let _csmStationTimer = 0, _csmStationRows = {}
+    function csmSearchStation(input, typed) {
+        const dd = document.getElementById('csmDd')
+        clearTimeout(_csmStationTimer)
+        if (typed) document.getElementById('csmStation').value = ''   // พิมพ์ใหม่ = ต้องเลือกจาก dropdown ใหม่
+        else if (document.getElementById('csmStation').value) return
+        const q = input.value.trim()
+        _csmDdInput = input
+        csmPositionDd()
+        dd.style.display = 'block'
+        if (q.length < 2) {
+            dd.innerHTML = `<div class="csm-dd-msg"><i class="bi bi-info-circle"></i> พิมพ์ชื่อ Line (เช่น STF_20) หรือ MO Number ให้ครบ</div>`
+            return
+        }
+        const byMo = /^\d+$/.test(q)
+        dd.innerHTML = `<div class="csm-dd-msg">Searching ${byMo ? 'MO' : 'Line'} “${csmEsc(q)}”…</div>`
+        _csmStationTimer = setTimeout(async () => {
+            let list = []
+            try {
+                const res = await api(byMo ? `/stations/mo/${encodeURIComponent(q)}` : `/stations/lineName/${encodeURIComponent(q.toUpperCase())}`)
+                list = Array.isArray(res) ? res : (res?.data ?? [])
+            } catch (_) { list = [] }   // ไม่พบ (404) ก็ถือว่าว่าง
+            if (_csmDdInput !== input) return
+
+            // รวมแถวตาม stationId — เก็บ MO ทั้งหมดของ station นั้นไว้โชว์
+            const map = new Map()
+            list.forEach(s => {
+                const cur = map.get(s.stationId)
+                if (cur) { if (s.moNumber && !cur.mos.includes(s.moNumber)) cur.mos.push(s.moNumber) }
+                else map.set(s.stationId, { ...s, mos: s.moNumber ? [s.moNumber] : [] })
+            })
+            const rows = [...map.values()].sort((a, b) => String(a.stationName).localeCompare(String(b.stationName)))
+            _csmStationRows = Object.fromEntries(rows.map(r => [r.stationId, r]))
+
+            dd.innerHTML = rows.length === 0
+                ? `<div class="csm-dd-msg">ไม่พบ Station ของ ${byMo ? 'MO' : 'Line'} “${csmEsc(q)}”</div>`
+                : `<div class="csm-dd-msg" style="font-size:11px;color:var(--t3)">${rows.length} station · ${byMo ? 'MO' : 'Line'} ${csmEsc(q)}</div>` +
+                  rows.map(r => `
+                    <div class="csm-dd-opt" style="flex-direction:column;align-items:stretch;gap:2px" onmousedown="event.preventDefault()" onclick="csmPickStation(${r.stationId})">
+                        <div style="display:flex;align-items:center;gap:8px">
+                            <span style="font-weight:700;color:var(--navy)">${csmEsc(r.stationName ?? '—')}</span>
+                            <span style="font-size:11px;color:var(--t3)">${csmEsc([r.sectionName, r.groupName].filter(Boolean).join(' / '))}</span>
+                            <span style="margin-left:auto;font-family:ui-monospace,monospace;font-size:11px;color:var(--t3)">#${r.stationId}</span>
+                        </div>
+                        <div style="font-size:11.5px;color:var(--t2);display:flex;flex-wrap:wrap;gap:4px 12px">
+                            <span><i class="bi bi-diagram-2"></i> ${csmEsc(r.lineName ?? r.lineCode ?? '—')}</span>
+                            <span><i class="bi bi-clipboard-check"></i> ${csmEsc(r.mos.join(', ') || '—')}</span>
+                            <span><i class="bi bi-cpu"></i> ${csmEsc(r.modelName ?? '—')}</span>
+                            ${r.targetQty != null ? `<span>Good ${Number(r.goodQty || 0).toLocaleString()} / ${Number(r.targetQty).toLocaleString()}${r.ngQty ? ` · NG ${Number(r.ngQty).toLocaleString()}` : ''}</span>` : ''}
+                        </div>
+                    </div>`).join('')
+            csmPositionDd()
+        }, 400)
+    }
+    function csmPickStation(stationId) {
+        const r = _csmStationRows[stationId]
+        if (!r) return
+        document.getElementById('csmStationInput').value = `${r.stationName ?? ''} · ${r.lineName ?? r.lineCode ?? ''} (#${stationId})`
+        document.getElementById('csmStation').value = stationId
+        csmRememberLabel('station', stationId, { name: r.stationName ?? '', line: r.lineName ?? r.lineCode ?? '' })
+        csmHideDd()
+        // Station นี้มี MO เดียว และยังไม่ได้เลือก W/O สำหรับ BOM → ดึง BOM ของ MO นั้นให้เลย (เปลี่ยนเองได้)
+        if (r.mos.length === 1 && !document.getElementById('csmWoInput').value.trim()) csmLoadBom(r.mos[0])
+    }
+
+    // ── เปิด / ปิด modal ──
+    let _csmEditId = null   // null = สร้างใหม่ (POST) / number = แก้ไข profile นี้ (PUT /consumption-profiles/{id})
+    function csmOpenNew() {
+        _csmEditId = null
+        document.getElementById('csmModalTitle').textContent = 'New Consumption'
+        document.getElementById('csmName').value    = ''
+        document.getElementById('csmModel').value      = ''
+        document.getElementById('csmModelInput').value = ''
+        document.getElementById('csmStation').value    = ''
+        document.getElementById('csmStationInput').value = ''
+        document.getElementById('csmActive').checked = true
+        document.getElementById('csmItems').innerHTML = ''
+        csmClearWo(true)
+        clearModalError('csmError')
+        csmAddRow(false)
+        openModal('csmModal')
+        document.getElementById('csmName').focus()
+    }
+    function csmClose() { csmHideDd(); closeModal('csmModal') }
+
+    // ── Edit — เปิด modal เดิมพร้อมข้อมูลของ profile ที่เลือกใน panel ขวา ──
+    function csmOpenEdit() {
+        const x = _csmList.find(p => p.id === _csmSelected)
+        if (!x) return
+        csmOpenNew()
+        _csmEditId = x.id
+        document.getElementById('csmModalTitle').textContent = `Edit Consumption — ${x.name || '#' + x.id}`
+        document.getElementById('csmName').value          = x.name ?? ''
+        document.getElementById('csmModel').value         = x.modelId ?? ''
+        document.getElementById('csmModelInput').value    = csmModelLabel(x.modelId) ?? `#${x.modelId}`
+        document.getElementById('csmStation').value       = x.stationId ?? ''
+        document.getElementById('csmStationInput').value  = `${csmStationLabel(x.stationId) ?? ''} (#${x.stationId})`.trim()
+        document.getElementById('csmActive').checked      = !!x.isActive
+        const box = document.getElementById('csmItems')
+        box.innerHTML = ''
+        ;(x.items || []).forEach(it => {
+            csmAddRow(false)
+            const row = box.lastElementChild, lb = _csmLabels.item[it.itemId]
+            row.querySelector('.csm-part-input').value = lb?.partNo ? `${lb.partNo}${lb.itemName ? ' — ' + lb.itemName : ''}` : `#${it.itemId}`
+            row.querySelector('.csm-item-id').value    = it.itemId
+            row.querySelector('.csm-qty').value        = it.qtyPerOutput ?? ''
+            row.querySelector('.csm-unit').value       = it.unit ?? ''
+        })
+        if (!box.children.length) csmAddRow(false)
+    }
+
+    // ── Delete — DELETE /consumption-profiles/{id} ──
+    async function csmDelete() {
+        const x = _csmList.find(p => p.id === _csmSelected)
+        if (!x) return
+        if (!confirm(`ลบ Consumption "${x.name || '#' + x.id}"?`)) return
+        try {
+            await api(`/consumption-profiles/${x.id}`, 'DELETE')
+            showToast('ลบสำเร็จ', 'success')
+            csmDeselect()
+            csmLoadList()
+        } catch (err) { showToast('ลบไม่สำเร็จ: ' + err.message, 'error') }
+    }
+
+    // ── แถว Items ──
+    let _csmRowSeq = 0
+    function csmAddRow(focus) {
+        const id  = ++_csmRowSeq
+        const row = document.createElement('div')
+        row.className = 'csm-item-row'
+        row.dataset.row = id
+        row.innerHTML = `
+            <div class="csm-part">
+                <input class="modal-input csm-part-input" placeholder="พิมพ์ Part No. เพื่อค้นหา..." autocomplete="off"
+                       oninput="csmSearchItem(this, true)" onfocus="csmSearchItem(this)">
+                <input type="hidden" class="csm-item-id">
+            </div>
+            <input class="modal-input csm-qty" type="number" step="any" min="0" placeholder="0">
+            <input class="modal-input csm-unit" placeholder="e.g. PCS">
+            <button type="button" class="csm-item-del" title="ลบแถว" aria-label="ลบแถว" onclick="csmRemoveRow(this)"><i class="bi bi-trash"></i></button>`
+        document.getElementById('csmItems').appendChild(row)
+        if (focus) row.querySelector('.csm-part-input').focus()
+    }
+    function csmRemoveRow(btn) {
+        csmHideDd()
+        btn.closest('.csm-item-row').remove()
+        if (!document.querySelector('#csmItems .csm-item-row')) csmAddRow(false)
+    }
+
+    // ── Work Order → BOM ──────────────────────────────────────────────────────────────────────────────
+    //    ค้น W/O: GET /workorder?Page=1&PageSize=15&Search=&SortBy=LastSyncedAt&SortDir=desc (เส้นเดียวกับ workOrderAutocomplete.js)
+    //    BOM:    getWorkOrderDetail(mo) (api.js — GET /workorder/{mo}/detail + auto re-sync ถ้า BOM ว่าง)
+    //            detail: { targetQty, items: [{ itemId, partNo, itemName, planQty, unit / baseUnit, ... }] }
+    //    Qty / Output = planQty ÷ targetQty ของ W/O (ใช้ต่อ 1 ชิ้นงาน) — ถ้า W/O ไม่มี targetQty ใช้ planQty ตรงๆ
+    let _csmBom = null            // null = ไม่ได้ใช้ BOM / { mo, targetQty, items: [{ itemId, partNo, itemName, unit, qtyPerOutput }] }
+    let _csmBomToken = 0, _csmWoTimer = 0, _csmWoResults = []
+    const csmRound = n => Math.round(n * 1e6) / 1e6
+
+    function csmSearchWo(input) {
+        const dd = document.getElementById('csmDd')
+        clearTimeout(_csmWoTimer)
+        const q = input.value.trim()
+        if (_csmBom && q !== _csmBom.mo) csmClearWo(false)   // แก้ข้อความหลังเลือก = เลิกใช้ BOM เดิม
+        _csmDdInput = input
+        if (!q) { csmHideDd(); return }
+        if (_csmBom) return                                    // focus ช่องที่เลือกไว้แล้ว — ไม่ต้องเปิด dropdown
+        dd.innerHTML = `<div class="csm-dd-msg">Searching…</div>`
+        csmPositionDd()
+        dd.style.display = 'block'
+        _csmWoTimer = setTimeout(async () => {
+            try {
+                const json = await api(`/workorder?Page=1&PageSize=15&Search=${encodeURIComponent(q)}&SortBy=LastSyncedAt&SortDir=desc`)
+                if (_csmDdInput !== input) return
+                _csmWoResults = json?.data?.data ?? json?.data ?? []
+                dd.innerHTML = _csmWoResults.length === 0
+                    ? `<div class="csm-dd-msg">ไม่พบ Work Order</div>`
+                    : _csmWoResults.map((w, i) => `
+                        <div class="csm-dd-opt" onmousedown="event.preventDefault()" onclick="csmPickWo(${i})">
+                            <i class="bi bi-box-seam" style="color:var(--blue)"></i>
+                            <span style="font-family:ui-monospace,monospace;font-size:12px;font-weight:700;color:var(--navy)">${csmEsc(w.moNumber)}</span>
+                            ${w.modelName ? `<span style="color:var(--t2);font-size:12px">${csmEsc(w.modelName)}</span>` : ''}
+                            ${w.lineName ? `<span style="margin-left:auto;font-size:11px;color:var(--t3)">${csmEsc(w.lineName)}</span>` : ''}
+                        </div>`).join('')
+            } catch { dd.innerHTML = `<div class="csm-dd-msg" style="color:var(--red)">Load failed</div>` }
+        }, 300)
+    }
+
+    function csmPickWo(i) {
+        const w = _csmWoResults[i]
+        if (w?.moNumber) csmLoadBom(w.moNumber)
+        csmHideDd()
+    }
+
+    async function csmLoadBom(mo) {
+        const info = document.getElementById('csmBomInfo')
+        document.getElementById('csmWoInput').value = mo
+        document.getElementById('csmWoClear').hidden = false
+        _csmBom = null
+        const token = ++_csmBomToken
+        info.className = 'csm-bom-info'
+        info.innerHTML = `<span class="spinner-border spinner-border-sm" style="width:11px;height:11px;border-width:2px"></span> กำลังโหลด BOM ของ ${csmEsc(mo)}…`
+        try {
+            const detail = await getWorkOrderDetail(mo)
+            if (token !== _csmBomToken) return
+            const target = Number(detail?.targetQty || 0)
+            const items = (detail?.items || [])
+                .filter(x => x.itemId && x.partNo && Number(x.planQty || 0) > 0)
+                .map(x => ({
+                    itemId: x.itemId, partNo: x.partNo, itemName: x.itemName || '', unit: x.unit || x.baseUnit || '',
+                    planQty: Number(x.planQty),
+                    qtyPerOutput: csmRound(target > 0 ? Number(x.planQty) / target : Number(x.planQty)),
+                }))
+            if (!items.length) {
+                info.className = 'csm-bom-info err'
+                info.textContent = `W/O ${mo} ไม่มีรายการ BOM — ช่อง Part No. ค้นจาก Item ทั้งหมด`
+                return
+            }
+            _csmBom = { mo, targetQty: target, items }
+            info.className = 'csm-bom-info on'
+            info.innerHTML = `<i class="bi bi-check-circle"></i> BOM ของ ${csmEsc(mo)} — ${items.length} parts` +
+                (target > 0 ? ` · Target ${target.toLocaleString()} (Qty / Output = Plan ÷ Target)` : ' · ไม่มี Target — ใช้ Plan Qty')
+            // ปรับ Qty / Unit ของแถวที่เลือก Part ไว้แล้วและอยู่ใน BOM ให้ตรงกับ BOM ใหม่
+            document.querySelectorAll('#csmItems .csm-item-row').forEach(r => {
+                const b = items.find(x => x.itemId === +r.querySelector('.csm-item-id').value)
+                if (b) { r.querySelector('.csm-qty').value = b.qtyPerOutput; r.querySelector('.csm-unit').value = b.unit }
+            })
+        } catch (err) {
+            if (token !== _csmBomToken) return
+            info.className = 'csm-bom-info err'
+            info.textContent = `โหลด BOM ไม่สำเร็จ: ${err?.message || 'Unknown error'}`
+        }
+    }
+
+    function csmClearWo(clearInput) {
+        _csmBom = null
+        _csmBomToken++
+        if (clearInput) document.getElementById('csmWoInput').value = ''
+        document.getElementById('csmWoClear').hidden = !clearInput ? !document.getElementById('csmWoInput').value : true
+        const info = document.getElementById('csmBomInfo')
+        info.className = 'csm-bom-info'
+        info.textContent = 'ไม่ได้เลือก Work Order — ช่อง Part No. ค้นจาก Item ทั้งหมด'
+    }
+
+    // ── ค้นหา Part No. — มี BOM: กรองในรายการ BOM (ไม่ยิง API) / ไม่มี BOM: GET /master/items?PartNo=&Page=1&PageSize=15 ──
+    let _csmSearchTimer = 0, _csmDdInput = null, _csmItemResults = []
+    function csmItemOptHtml(it, i, fromBom) {
+        return `<div class="csm-dd-opt" onmousedown="event.preventDefault()" onclick="csmPickItem(${i})">
+            <span style="font-family:ui-monospace,monospace;font-size:12px;font-weight:700;color:var(--navy);flex-shrink:0">${csmEsc(it.partNo)}</span>
+            <span style="color:var(--t2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${csmEsc(it.itemName)}</span>
+            ${fromBom ? `<span style="margin-left:auto;flex-shrink:0;font-size:11px;color:var(--blue);font-weight:600">${it.qtyPerOutput.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${csmEsc(it.unit)}</span>` : ''}
+        </div>`
+    }
+    function csmSearchItem(input, typed) {
+        const dd = document.getElementById('csmDd')
+        const row = input.closest('.csm-item-row')
+        clearTimeout(_csmSearchTimer)
+        if (typed) row.querySelector('.csm-item-id').value = ''   // พิมพ์ใหม่ = ต้องเลือกจาก dropdown ใหม่
+        else if (row.querySelector('.csm-item-id').value) return   // focus แถวที่เลือก Part ไว้แล้ว — ไม่ต้องเปิด dropdown
+        const q = input.value.trim()
+        _csmDdInput = input
+
+        if (_csmBom) {
+            // BOM — โชว์ทั้งหมดตอนช่องว่าง / กรองด้วย Part No. หรือชื่อ
+            const ql = q.toLowerCase()
+            _csmItemResults = _csmBom.items.filter(x => !ql || x.partNo.toLowerCase().includes(ql) || x.itemName.toLowerCase().includes(ql))
+            dd.innerHTML = `<div class="csm-dd-msg" style="font-size:11px;color:var(--t3)">BOM ${csmEsc(_csmBom.mo)} · ${_csmItemResults.length} / ${_csmBom.items.length} parts</div>` +
+                (_csmItemResults.length ? _csmItemResults.map((it, i) => csmItemOptHtml(it, i, true)).join('')
+                                        : `<div class="csm-dd-msg">ไม่พบ Part นี้ใน BOM ของ ${csmEsc(_csmBom.mo)}</div>`)
+            csmPositionDd()
+            dd.style.display = 'block'
+            return
+        }
+
+        if (!q) { csmHideDd(); return }
+        dd.innerHTML = `<div class="csm-dd-msg">Searching…</div>`
+        csmPositionDd()
+        dd.style.display = 'block'
+        _csmSearchTimer = setTimeout(async () => {
+            try {
+                const res   = await api(`/master/items?PartNo=${encodeURIComponent(q.toUpperCase())}&Page=1&PageSize=15`)
+                if (_csmDdInput !== input) return
+                const items = Array.isArray(res) ? res : (res?.data ?? [])
+                _csmItemResults = items.map(it => ({ itemId: it.id, partNo: it.partNo ?? '', itemName: it.itemName ?? '', unit: it.baseUnit || it.unit || '', qtyPerOutput: null }))
+                dd.innerHTML = _csmItemResults.length === 0
+                    ? `<div class="csm-dd-msg">No items found</div>`
+                    : _csmItemResults.map((it, i) => csmItemOptHtml(it, i, false)).join('')
+            } catch { dd.innerHTML = `<div class="csm-dd-msg" style="color:var(--red)">Load failed</div>` }
+        }, 280)
+    }
+    function csmPositionDd() {
+        if (!_csmDdInput) return
+        const dd = document.getElementById('csmDd'), r = _csmDdInput.getBoundingClientRect()
+        dd.style.top = (r.bottom + 3) + 'px'
+        dd.style.left = r.left + 'px'
+        // dropdown Station มีรายละเอียดเยอะ → กว้างอย่างน้อย 380px (ชิดขวาไม่ล้นจอ)
+        const w = Math.min(Math.max(r.width, _csmDdInput.id === 'csmStationInput' ? 380 : 260), window.innerWidth - 16)
+        dd.style.width = w + 'px'
+        dd.style.left  = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px'
+    }
+    function csmHideDd() { document.getElementById('csmDd').style.display = 'none'; _csmDdInput = null }
+    function csmPickItem(i) {
+        const it  = _csmItemResults[i]
+        const row = _csmDdInput?.closest('.csm-item-row')
+        if (!it || !row) return
+        row.querySelector('.csm-part-input').value = `${it.partNo}${it.itemName ? ' — ' + it.itemName : ''}`
+        row.querySelector('.csm-item-id').value = it.itemId
+        csmRememberLabel('item', it.itemId, { partNo: it.partNo, itemName: it.itemName })
+        const qtyEl = row.querySelector('.csm-qty'), unitEl = row.querySelector('.csm-unit')
+        if (it.qtyPerOutput != null) {
+            // จาก BOM — เติม Qty / Output + Unit ให้เลย (แก้ต่อได้)
+            qtyEl.value  = it.qtyPerOutput
+            unitEl.value = it.unit
+            csmHideDd()
+            // แถวสุดท้าย → เพิ่มแถวใหม่ให้เลือกตัวถัดไปต่อได้ทันที
+            if (row === document.querySelector('#csmItems .csm-item-row:last-child')) csmAddRow(true)
+            return
+        }
+        if (!unitEl.value && it.unit) unitEl.value = it.unit   // เติม Unit จาก base unit ของ item ให้ (แก้ได้)
+        csmHideDd()
+        qtyEl.focus()
+    }
+    document.addEventListener('click', e => { if (!e.target.closest('#csmDd, .csm-part-input, .csm-ac-input')) csmHideDd() })
+    document.querySelector('#csmModal .modal-box').addEventListener('scroll', csmPositionDd, true)
+    window.addEventListener('resize', csmPositionDd)
+
+    // ── Save — POST /consumption-profiles ──
+    async function csmSave() {
+        clearModalError('csmError')
+        const name      = document.getElementById('csmName').value.trim()
+        const modelId   = parseInt(document.getElementById('csmModel').value)
+        const stationId = parseInt(document.getElementById('csmStation').value)
+        const isActive  = document.getElementById('csmActive').checked
+        if (!name)                       { showModalError('csmError', 'กรุณากรอก Name'); return }
+        if (!modelId)                    { showModalError('csmError', 'กรุณาเลือก Model จาก dropdown'); return }
+        if (!(stationId > 0))            { showModalError('csmError', 'กรุณาเลือก Station จาก dropdown'); return }
+
+        const items = []
+        const rows  = [...document.querySelectorAll('#csmItems .csm-item-row')]
+        for (let i = 0; i < rows.length; i++) {
+            const r      = rows[i]
+            const typed  = r.querySelector('.csm-part-input').value.trim()
+            const itemId = parseInt(r.querySelector('.csm-item-id').value)
+            const qtyRaw = r.querySelector('.csm-qty').value
+            const unit   = r.querySelector('.csm-unit').value.trim()
+            if (!typed && !qtyRaw && !unit) continue   // แถวว่างทั้งแถว — ข้าม
+            if (!itemId)                            { showModalError('csmError', `แถวที่ ${i + 1}: กรุณาเลือก Part No. จาก dropdown`); return }
+            const qty = parseFloat(qtyRaw)
+            if (!(qty > 0))                         { showModalError('csmError', `แถวที่ ${i + 1}: Qty / Output ต้องมากกว่า 0`); return }
+            if (items.some(x => x.itemId === itemId)) { showModalError('csmError', `แถวที่ ${i + 1}: Part No. ซ้ำกับแถวอื่น`); return }
+            items.push({ itemId, qtyPerOutput: qty, unit })
+        }
+        if (!items.length) { showModalError('csmError', 'กรุณาเพิ่มอย่างน้อย 1 Item'); return }
+
+        const btn = document.getElementById('csmSaveBtn')
+        btn.disabled = true
+        try {
+            const body = { modelId, stationId, name, isActive, items }
+            if (_csmEditId != null) await api(`/consumption-profiles/${_csmEditId}`, 'PUT', body)
+            else                    await api('/consumption-profiles', 'POST', body)
+            csmClose()
+            showToast(_csmEditId != null ? 'บันทึกการแก้ไขสำเร็จ' : 'สร้าง Consumption สำเร็จ', 'success')
+            csmLoadList()
+        } catch (err) {
+            showModalError('csmError', err.message)
+        } finally { btn.disabled = false }
+    }
+</script>
+}

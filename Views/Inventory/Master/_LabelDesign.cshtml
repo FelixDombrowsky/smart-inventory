@@ -82,10 +82,10 @@
         </div>
         <div style="padding:18px">
 
-        <!-- Name + Description -->
-        <div class="card" style="margin-bottom:14px">
+        <!-- Name + Description + Location — overflow:visible + z-index ให้ Location dropdown ไม่โดน .card (overflow:hidden) ตัด และลอยเหนือ card ด้านล่าง -->
+        <div class="card" style="margin-bottom:14px;overflow:visible;position:relative;z-index:20">
             <div class="card-body" style="padding:14px">
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
                     <div>
                         <label class="form-label">Template Name <span class="req">*</span></label>
                         <input class="form-input" id="dsTemplateName" placeholder="e.g. Standard Barcode 1">
@@ -93,6 +93,16 @@
                     <div>
                         <label class="form-label">Description</label>
                         <input class="form-input" id="dsDescription" placeholder='e.g. 3 × 1.2 "'>
+                    </div>
+                    <!-- Location ของ layout — picker เดียวกับหน้า Printers (createLocationAutocomplete) ส่งเป็น locationId ตอน POST/PUT -->
+                    <div>
+                        <label class="form-label">Location</label>
+                        <div class="loc-wrap">
+                            <i class="bi bi-search loc-icon" style="font-size:13px"></i>
+                            <input class="form-input loc-input" id="dsLocationSearch" placeholder="ค้นหา Location..." autocomplete="off">
+                            <input type="hidden" id="dsLocationId">
+                            <div id="dsLocationDropdown" class="loc-dd"></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -384,7 +394,9 @@
                     ? `<span style="font-size:11px;background:var(--blue-lt);color:var(--blue);border-radius:20px;padding:2px 8px;font-weight:600;flex-shrink:0">${visCount}/${fields.length} fields</span>`
                     : ''
                 const desc = (l.description ?? '').trim()
-                const searchText = `${l.templateName ?? ''} ${desc}`.toLowerCase()
+                const loc  = l.locationId ? _locIdMap.get(l.locationId) : null
+                const locName = loc?.displayName || loc?.locationCode || ''
+                const searchText = `${l.templateName ?? ''} ${desc} ${locName}`.toLowerCase()
                 return `<div class="layout-card" style="--i:${i}" data-search="${escHtml(searchText)}" onclick="openViewMode(${l.id})">
                     <div class="layout-card-preview" id="layoutPrev_${l.id}">
                         <div class="layout-card-skeleton"></div>
@@ -395,6 +407,7 @@
                             ${fieldBadge}
                         </div>
                         <div class="layout-card-desc${desc ? '' : ' empty'}">${escHtml(desc || 'No description')}</div>
+                        ${locName ? `<div style="margin-top:6px"><span class="loc-type-badge" style="${locTypeBadgeStyle(loc.typeName || '')}">${locHierTypeIcon(loc.typeName || '')}${escHtml(locName)}</span></div>` : ''}
                         <div class="layout-card-footer">
                             <div class="layout-card-meta">
                                 <span title="Created"><i class="bi bi-calendar3"></i> ${fmtCreatedAt(l.createdAt) || '—'}</span>
@@ -513,6 +526,7 @@
         document.getElementById('editModeTitle').textContent = layout.templateName ?? 'Untitled'
         document.getElementById('dsTemplateName').value = layout.templateName ?? ''
         document.getElementById('dsDescription').value  = layout.description  ?? ''
+        dsSetLocation(layout.locationId)
         const c = parseZplDataJson(layout)
         document.getElementById('dsDpi').value    = c.dpi    ?? '8dpmm'
         document.getElementById('dsWidth').value  = c.width  ?? 4
@@ -642,6 +656,7 @@
         document.getElementById('editModeTitle').textContent = 'New Layout'
         document.getElementById('dsTemplateName').value = ''
         document.getElementById('dsDescription').value  = ''
+        dsSetLocation(null)
         const btn       = document.getElementById('dsActionBtn')
         const icon      = document.getElementById('dsActionIcon')
         const label     = document.getElementById('dsActionLabel')
@@ -856,6 +871,13 @@
         }
     }
 
+    // ตั้งค่า Location picker จาก locationId (null = ล้าง) — resolve ชื่อจาก _locIdMap ของ loadLocation.js
+    function dsSetLocation(locationId) {
+        const loc = locationId ? _locIdMap.get(locationId) : null
+        document.getElementById('dsLocationId').value     = locationId ?? ''
+        document.getElementById('dsLocationSearch').value = loc?.displayName ?? loc?.locationCode ?? ''
+    }
+
     async function dsDoSave() {
         const name = document.getElementById('dsTemplateName').value.trim()
         if (!name) { showToast('Please enter a Template Name', 'error'); return }
@@ -882,6 +904,7 @@
             templateName: name,
             dpi:          ZPL_DPI[config.dpi] ?? 203,   // API เก็บเป็นตัวเลข dpi (203/300/600) — ใน zplData ยังเป็น dpmm เหมือนเดิม
             description:  document.getElementById('dsDescription').value.trim(),
+            locationId:   parseInt(document.getElementById('dsLocationId').value) || null,
             zplData:      JSON.stringify(config),
         }
         try {

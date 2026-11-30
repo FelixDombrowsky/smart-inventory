@@ -1,0 +1,1835 @@
+@{
+    ViewData["Title"] = "WIP";
+}
+<style>
+
+/* ── PAGE HEADER (สไตล์เดียวกับหน้า Order) ── */
+.wip-header {
+    background: var(--hero-grad);
+    border-radius: 16px; padding: 22px 28px; margin-bottom: 20px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
+    position: relative; overflow: hidden;
+}
+.wip-header::before { content:''; position:absolute; right:-40px; top:-40px; width:200px; height:200px; border-radius:50%; background:rgba(255,255,255,.04); }
+.wip-header-left { position:relative; z-index:1; }
+.wip-title { font-size: 22px; font-weight: 700; color: #fff; margin: 0 0 4px; }
+.wip-subtitle { font-size: 13px; color: rgba(255,255,255,.65); margin: 0; }
+.wip-header-actions { position:relative; z-index:1; display:flex; gap:10px; flex-wrap:wrap; }
+.wip-btn-primary {
+    padding: 10px 18px; border-radius: 10px; border: none; background: #fff; color: var(--navy);
+    font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; display:flex; align-items:center; gap:7px;
+    transition: .15s;
+}
+.wip-btn-primary:hover { background: #eef2ff; }
+
+/* ── New Request modal (เหมือน Add Order ในหน้า Order) ── */
+.add-ord-box { max-width:860px; max-height:calc(100vh - 32px); overflow-y:auto; margin:0 16px; }
+.add-ord-head { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+@@media (max-width:600px) { .add-ord-head { grid-template-columns:1fr; } }
+.add-ord-bom-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; flex-wrap:wrap; }
+.add-ord-bom-wrap { border:1px solid var(--border); border-radius:10px; max-height:340px; overflow:auto; margin-bottom:12px; }
+.add-ord-table { width:100%; border-collapse:collapse; min-width:560px; }
+.add-ord-table th {
+    position:sticky; top:0; z-index:1; background:#f8f9fc;
+    font-size:11px; font-weight:700; color:var(--t2); text-transform:uppercase; letter-spacing:.04em; text-align:left;
+    padding:9px 10px; border-bottom:1px solid var(--border); white-space:nowrap;
+}
+.add-ord-table td { padding:7px 10px; vertical-align:middle; font-size:13px; border-bottom:1px solid #f4f4f7; }
+.add-ord-table tbody tr:last-child td { border-bottom:none; }
+.add-ord-table tr.picked td { background:var(--blue-lt); }
+.add-ord-table .ord-modal-input { margin-bottom:0; padding:6px 9px; font-size:13px; }
+.add-ord-table input[type=checkbox] { width:16px; height:16px; cursor:pointer; accent-color:var(--blue); }
+[data-theme="dark"] .add-ord-table th { background:var(--surface-2); }
+[data-theme="dark"] .add-ord-table td { border-bottom-color:var(--border); }
+[data-theme="dark"] .loc-dd { background:var(--card); }
+
+/* ── TODAY SUMMARY cards ── */
+.wip-sum-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:12.5px; font-weight:700; color:var(--t2); }
+.wip-sum-head .wip-sum-date { font-weight:600; color:var(--t3); }
+.wip-sum-grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px; margin-bottom:18px; }
+@@media (max-width:1100px) { .wip-sum-grid { grid-template-columns:repeat(2, 1fr); } }
+@@media (max-width:520px)  { .wip-sum-grid { grid-template-columns:1fr; } }
+.wip-sum-card {
+    background:var(--card); border:1px solid var(--border); border-top:3px solid var(--c, var(--navy));
+    border-radius:14px; padding:18px 22px 16px; box-shadow:0 1px 4px rgba(0,0,0,.04); min-width:0;
+}
+.wip-sum-title { font-size:13px; font-weight:700; color:var(--t2); margin-bottom:10px; }
+.wip-sum-val { font-size:34px; font-weight:800; line-height:1.1; color:var(--c, var(--navy)); margin-bottom:12px; }
+.wip-sum-sub { font-size:12px; color:var(--t3); }
+.wip-sum-card.pending   { --c:var(--amber); }
+.wip-sum-card.in-done   { --c:var(--green); }
+.wip-sum-card.out-done  { --c:var(--blue); }
+.wip-sum-card.cancelled { --c:var(--red); }
+
+/* ── WIP IN / WIP OUT switcher + ปุ่ม New Request (แถวเดียวกัน) ── */
+.wip-tabbar { display:flex; align-items:stretch; gap:12px; margin-bottom:18px; }
+@@media (max-width:600px) { .wip-tabbar { flex-direction:column; } .wip-btn-new { align-self:flex-end; } }
+.wip-btn-new {
+    flex-shrink:0; align-self:center; padding:8px 14px; border-radius:9px; border:none;
+    background:var(--blue); color:#fff; font-size:12.5px; font-weight:700; font-family:inherit; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:7px; transition:.15s; white-space:nowrap;
+}
+.wip-btn-new:hover { background:var(--blue-dk); }
+.wip-choice { width:100%; border-color:var(--border); background:var(--card); }
+.wip-choice:hover { border-color:var(--blue); background:var(--blue-lt); }
+.wip-tabs {
+    flex:1; min-width:0;
+    display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:6px;
+    background:var(--blue-lt); border:1px solid var(--border); border-radius:14px;
+}
+@@media (max-width:600px) { .wip-tabs { grid-template-columns:1fr; } }
+.wip-tab {
+    display:flex; align-items:center; gap:14px; padding:12px 16px; border-radius:10px;
+    border:1px solid transparent; background:transparent; cursor:pointer; text-align:left;
+    font-family:inherit; transition:.15s; min-width:0;
+}
+.wip-tab:hover { background:rgba(255,255,255,.5); }
+.wip-tab.active { background:var(--card); border-color:var(--border); box-shadow:0 1px 4px rgba(0,0,0,.05); }
+.wip-tab-icon {
+    width:42px; height:42px; border-radius:10px; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; font-size:19px;
+}
+.wip-tab-icon.in  { background:var(--green-lt); color:var(--green); }
+.wip-tab-icon.out { background:var(--blue-lt);  color:var(--blue); }
+.wip-tab-text { display:flex; flex-direction:column; min-width:0; }
+.wip-tab-title { font-size:14px; font-weight:700; color:var(--navy); letter-spacing:.02em; }
+.wip-tab-sub { font-size:12.5px; color:var(--t3); }
+.wip-tab-count {
+    margin-left:auto; min-width:42px; height:34px; padding:0 10px; border-radius:20px;
+    display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700;
+    border:1px solid var(--border); background:var(--card); color:var(--t2);
+}
+.wip-tab.active .wip-tab-count.in { background:var(--green-lt); color:var(--green); border-color:transparent; }
+.wip-tab.active .wip-tab-count.out { background:var(--blue-lt); color:var(--blue); border-color:transparent; }
+.wip-pane { display:none; }
+.wip-pane.active { display:block; }
+
+/* ── SECTION CARD / TOOLBAR ── */
+.section-card { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,.04); }
+.ord-toolbar { padding:16px 18px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.ord-search-wrap { position:relative; flex:1; min-width:220px; }
+.ord-search-wrap input {
+    width:100%; padding:9px 12px 9px 36px; border:1.5px solid var(--border); border-radius:9px;
+    font-size:13px; font-family:inherit; color:var(--text); outline:none; transition:border-color .15s; box-sizing:border-box;
+}
+.ord-search-wrap input:focus { border-color:var(--blue); }
+.ord-search-wrap i { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--t3); font-size:14px; pointer-events:none; }
+
+/* ── Work Order autocomplete ── */
+.loc-wrap { position:relative; }
+.loc-input {
+    width:100%; padding:9px 12px 9px 36px;
+    border:1.5px solid var(--border); border-radius:9px;
+    font-size:13px; font-family:inherit; color:var(--text);
+    outline:none; transition:border-color .15s; box-sizing:border-box;
+}
+.loc-input:focus { border-color:var(--blue); }
+.loc-icon { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--t3); pointer-events:none; }
+.loc-dd {
+    position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:1050;
+    background:#fff; border:1.5px solid var(--blue); border-radius:10px;
+    box-shadow:0 6px 24px rgba(0,0,0,.12); max-height:230px; overflow-y:auto; display:none;
+}
+.loc-item { padding:10px 14px; font-size:13px; cursor:pointer; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; transition:.12s; }
+.loc-item:last-child  { border-bottom:none; }
+.loc-item:hover       { background:var(--blue-lt); }
+
+.ord-select, .ord-filter-btn {
+    padding:9px 14px; border:1.5px solid var(--border); border-radius:9px; background:#fff; color:var(--text);
+    font-size:13px; font-weight:600; cursor:pointer; font-family:inherit; display:flex; align-items:center; gap:7px; white-space:nowrap;
+    outline:none; transition:border-color .15s;
+}
+.ord-select:hover, .ord-filter-btn:hover { border-color:var(--blue); }
+
+/* ── TABLE ── */
+.inv-table { width:100%; border-collapse:collapse; }
+.inv-table thead { background:#f8f9fc; }
+.inv-table th {
+    padding:11px 16px; text-align:left; font-size:11px; font-weight:700; color:var(--t2);
+    letter-spacing:.04em; text-transform:uppercase; border-bottom:1px solid var(--border); white-space:nowrap;
+}
+.inv-table td { padding:12px 16px; border-bottom:1px solid #f4f4f7; vertical-align:middle; font-size:13.5px; }
+.inv-table tbody tr:last-child td { border-bottom:none; }
+.inv-table tbody tr:hover td { background:#fafbff; }
+
+.ord-item-text { display:flex; flex-direction:column; gap:1px; min-width:0; }
+.ord-item-name { font-weight:600; color:var(--navy); font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:220px; }
+.ord-item-sub { font-size:11.5px; color:var(--t3); }
+.ord-mono { font-family:ui-monospace,'SFMono-Regular',Consolas,monospace; font-size:13px; color:var(--text); }
+
+/* ── STATUS BADGES (Material Request + Reservation) ── */
+.ord-badge { display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:20px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+.ord-badge .dot { width:6px; height:6px; border-radius:50%; }
+.ord-badge.pending     { background:var(--amber-lt); color:var(--amber); }
+.ord-badge.pending     .dot { background:var(--amber); }
+.ord-badge.completed   { background:var(--blue-lt); color:var(--blue); }
+.ord-badge.completed   .dot { background:var(--blue); }
+.ord-badge.assigned    { background:var(--blue-lt); color:var(--blue); }
+.ord-badge.assigned    .dot { background:var(--blue); }
+.ord-badge.active      { background:var(--green-lt); color:var(--green); }
+.ord-badge.active      .dot { background:var(--green); }
+.ord-badge.transferred { background:var(--cyan-lt); color:var(--cyan); }
+.ord-badge.transferred .dot { background:var(--cyan); }
+.ord-badge.cancelled   { background:var(--red-lt); color:var(--red); }
+.ord-badge.cancelled   .dot { background:var(--red); }
+.ord-badge.closed      { background:#f0f2f5; color:#6b7280; }
+.ord-badge.closed      .dot { background:#9ca3af; }
+
+/* ── % PROGRESS BAR (assigned/requested qty) ── */
+.pct-bar-wrap  { display:flex; align-items:center; gap:8px; }
+.pct-bar-track { width:64px; height:7px; background:var(--border); border-radius:20px; overflow:hidden; flex-shrink:0; }
+.pct-bar-fill  { height:100%; border-radius:20px; }
+.pct-bar-label { font-size:11px; font-weight:700; white-space:nowrap; min-width:32px; }
+
+/* ── DOC grouping (request ที่ createdAt ตรงกัน = DOC เดียวกัน) ── */
+.wip-doc-row { cursor:pointer; }
+.wip-doc-row td { background:var(--card); }
+.wip-req-row td { background:#fbfcff; font-size:13px; }
+.wip-req-row td:first-child { box-shadow:inset 3px 0 0 var(--blue); }
+.wip-req-row td:nth-child(2) { padding-left:28px; }
+[data-theme="dark"] .wip-req-row td { background:var(--surface-2); }
+
+/* ── DOC Detail modal ── */
+.wip-det-info {
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:12px 18px; margin-bottom:16px;
+    padding:14px 16px; border:1px solid var(--border); border-radius:12px; background:#f8f9fc;
+}
+@@media (max-width:640px) { .wip-det-info { grid-template-columns:1fr 1fr; } }
+.wip-det-info .k { font-size:11px; font-weight:700; color:var(--t3); text-transform:uppercase; letter-spacing:.04em; margin-bottom:3px; }
+.wip-det-info .v { font-size:13px; font-weight:600; color:var(--navy); }
+.wip-det-req { border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+.wip-det-req-head {
+    display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:12px 14px;
+    border-bottom:1px solid var(--border); box-shadow:inset 3px 0 0 var(--blue);
+}
+.wip-det-req-head > div:first-child { flex:1; }
+.wip-det-req > .inv-table, .wip-det-req > .empty-state { border-radius:0 !important; }
+[data-theme="dark"] .wip-det-info { background:var(--surface-2); }
+
+.empty-state { padding:48px; text-align:center; color:var(--t3); font-size:13px; }
+
+/* ── Action menu (⋯ ต่อแถว reservation) ── */
+.btn-action-menu {
+    width:30px; height:30px; border-radius:8px; border:1.5px solid var(--border); background:#fff; color:var(--t2);
+    cursor:pointer; font-size:15px; display:inline-flex; align-items:center; justify-content:center; transition:.15s;
+}
+.btn-action-menu:hover, .btn-action-menu.active { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
+.ord-action-menu {
+    background:#fff; border:1.5px solid var(--border); border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.12);
+    min-width:150px; overflow:hidden; z-index:3200; padding:5px;
+}
+.ord-action-item {
+    display:flex; align-items:center; gap:9px; padding:9px 12px; font-size:13px; font-weight:600; color:var(--text);
+    cursor:pointer; border-radius:7px; transition:.12s;
+}
+.ord-action-item:hover { background:#f5f7ff; }
+.ord-action-item.danger { color:var(--red); }
+.ord-action-item.danger:hover { background:var(--red-lt); }
+.ord-action-item.disabled { color:var(--t3); cursor:not-allowed; opacity:.6; }
+.ord-action-item.disabled:hover { background:transparent; }
+
+/* ── MODAL (Re-assign / Release) ── */
+.ord-modal-overlay {
+    position:fixed; inset:0; background:rgba(15,23,42,.45); backdrop-filter:blur(3px); z-index:3100;
+    display:none; align-items:center; justify-content:center;
+}
+.ord-modal-overlay.show { display:flex; }
+.ord-modal-box { background:#fff; border-radius:16px; padding:26px 26px 22px; width:100%; max-width:380px; box-shadow:0 20px 60px rgba(0,0,0,.18); }
+.ord-modal-title { font-size:15px; font-weight:700; color:var(--navy); margin:0 0 6px; display:flex; align-items:center; gap:9px; }
+.ord-modal-sub { font-size:12.5px; color:var(--t2); margin:0 0 18px; }
+.ord-modal-sub b { color:var(--navy); font-family:ui-monospace,monospace; }
+.ord-modal-label { font-size:12px; font-weight:600; color:var(--t2); margin-bottom:6px; display:block; }
+.ord-modal-input {
+    width:100%; padding:10px 12px; border:1.5px solid var(--border); border-radius:9px; font-size:14px; font-family:inherit;
+    color:var(--text); outline:none; transition:border-color .15s; box-sizing:border-box; margin-bottom:18px;
+}
+.ord-modal-input:focus { border-color:var(--blue); }
+.ord-modal-actions { display:flex; gap:10px; justify-content:flex-end; }
+.ord-modal-btn { padding:9px 20px; border-radius:9px; font-size:13px; font-weight:700; cursor:pointer; font-family:inherit; border:none; transition:.15s; }
+.ord-modal-btn-cancel { background:#f0f2f5; color:var(--t2); border:1px solid var(--border); }
+.ord-modal-btn-cancel:hover { background:#e5e7eb; color:var(--text); }
+.ord-modal-btn-blue { background:var(--blue); color:#fff; }
+.ord-modal-btn-blue:hover { background:var(--blue-dk); }
+.ord-modal-btn-red { background:var(--red); color:#fff; }
+.ord-modal-btn-red:hover { background:#b91c1c; }
+
+/* ── PAGINATION ── */
+.pag-bar { display:flex; align-items:center; justify-content:space-between; padding:12px 18px; border-top:1px solid var(--border); flex-wrap:wrap; gap:10px; }
+.pag-info { font-size:12px; color:var(--t2); }
+.pag-btns { display:flex; align-items:center; gap:8px; }
+.pag-btn { padding:6px 13px; border:1px solid var(--border); border-radius:8px; font-size:12px; font-weight:600; background:#fff; color:var(--text); cursor:pointer; font-family:inherit; transition:.15s; }
+.pag-btn:hover:not(:disabled) { background:var(--blue); color:#fff; border-color:var(--blue); }
+.pag-btn:disabled { opacity:.4; cursor:not-allowed; }
+.pag-page { font-size:13px; font-weight:700; color:var(--navy); padding:0 6px; }
+
+/* ── DARK MODE ── */
+[data-theme="dark"] body { background:var(--bg) !important; }
+[data-theme="dark"] .inv-table thead { background:var(--surface-2); }
+[data-theme="dark"] .inv-table td { border-bottom-color:var(--border); }
+[data-theme="dark"] .inv-table tbody tr:hover td { background:var(--hover); }
+[data-theme="dark"] .ord-search-wrap input,
+[data-theme="dark"] .ord-select,
+[data-theme="dark"] .ord-filter-btn { background:var(--card); color:var(--text); border-color:var(--border); }
+[data-theme="dark"] .pag-btn { background:var(--card); color:var(--text); border-color:var(--border); }
+[data-theme="dark"] .btn-action-menu { background:var(--card); color:var(--text); border-color:var(--border); }
+[data-theme="dark"] .ord-action-menu { background:var(--card); border-color:var(--border); }
+[data-theme="dark"] .ord-action-item:hover { background:var(--hover); }
+[data-theme="dark"] .ord-modal-box { background:var(--card); }
+[data-theme="dark"] .ord-modal-input { background:var(--bg); color:var(--text); border-color:var(--border); }
+[data-theme="dark"] .ord-modal-btn-cancel { background:var(--hover); color:var(--t2); border-color:var(--border); }
+[data-theme="dark"] .ord-badge.closed { background:var(--hover); color:var(--t2); }
+
+</style>
+
+<!-- ── ไม่มีสิทธิ์ WMS.UI.Page.WIP (แสดงแทนเนื้อหาทั้งหน้า) ── -->
+<div class="section-card" id="wipNoAccess" style="display:none;text-align:center;padding:48px 20px">
+    <i class="bi bi-shield-lock" style="font-size:40px;color:var(--t3)"></i>
+    <div style="font-size:16px;font-weight:700;color:var(--navy);margin-top:12px">No permission to access this page</div>
+    <div style="color:var(--t3);font-size:13px;margin-top:6px">Please contact Admin to request permission (<span class="ord-mono">WMS.UI.Page.WIP</span>)</div>
+</div>
+
+<div id="wipPage">
+<!-- TODAY SUMMARY — นับ Material Request ที่สร้างวันนี้ (ตาม Location ที่กรองอยู่) -->
+<div class="wip-sum-head">
+    <i class="bi bi-calendar-check" style="color:var(--blue)"></i> Today Summary
+    <span class="wip-sum-date" id="wipSumDate"></span>
+    <span class="wip-sum-date" id="wipSumLoc"></span>
+</div>
+<div class="wip-sum-grid">
+    <div class="wip-sum-card in-done">
+        <div class="wip-sum-title">WIP IN Completed</div>
+        <div class="wip-sum-val" id="wipSumInDone">—</div>
+        <div class="wip-sum-sub">Received requests</div>
+    </div>
+    <div class="wip-sum-card out-done">
+        <div class="wip-sum-title">WIP OUT Completed</div>
+        <div class="wip-sum-val" id="wipSumOutDone">—</div>
+        <div class="wip-sum-sub">Issued requests</div>
+    </div>
+    <div class="wip-sum-card cancelled">
+        <div class="wip-sum-title">Cancelled</div>
+        <div class="wip-sum-val" id="wipSumCancelled">—</div>
+        <div class="wip-sum-sub">Cancelled requests</div>
+    </div>
+    <div class="wip-sum-card pending">
+        <div class="wip-sum-title">Pending</div>
+        <div class="wip-sum-val" id="wipSumPending">—</div>
+        <div class="wip-sum-sub">Awaiting fulfillment (Pending / Assigned)</div>
+    </div>
+</div>
+
+<!-- WIP IN / WIP OUT + New Request (แถวเดียวกัน — ไม่มี hero header สีฟ้าแล้ว) -->
+<div class="wip-tabbar">
+<div class="wip-tabs" role="tablist">
+    <button type="button" class="wip-tab active" id="wipTabIn" role="tab" aria-selected="true" onclick="switchWipTab('in')">
+        <span class="wip-tab-icon in"><i class="bi bi-box"></i></span>
+        <span class="wip-tab-text">
+            <span class="wip-tab-title">WIP IN</span>
+            <span class="wip-tab-sub">Incoming Materials</span>
+        </span>
+        <span class="wip-tab-count in" id="wipInCount">—</span>
+    </button>
+    <button type="button" class="wip-tab" id="wipTabOut" role="tab" aria-selected="false" onclick="switchWipTab('out')">
+        <span class="wip-tab-icon out"><i class="bi bi-box"></i></span>
+        <span class="wip-tab-text">
+            <span class="wip-tab-title">WIP OUT</span>
+            <span class="wip-tab-sub">Outgoing Materials</span>
+        </span>
+        <span class="wip-tab-count out" id="wipOutCount">—</span>
+    </button>
+</div>
+<button type="button" class="wip-btn-new" onclick="wipOpenNewChooser()">
+    <i class="bi bi-plus-lg"></i> New Request
+</button>
+</div>
+
+<!-- ══════ WIP IN — MATERIAL REQUESTS (เหมือนแท็บ Material Requests ในหน้า Order) ══════ -->
+<div class="wip-pane active" id="wipPaneIn">
+<div class="section-card">
+    <div class="ord-toolbar">
+        <div class="loc-wrap" style="flex:1;min-width:220px">
+            <i class="bi bi-search loc-icon" style="font-size:14px"></i>
+            <input id="mrWoInput" class="loc-input" placeholder="Search Work Order…" autocomplete="off">
+            <div id="mrWoDd" class="loc-dd"></div>
+        </div>
+        <div class="loc-wrap" style="flex:0 0 240px;min-width:180px">
+            <i class="bi bi-geo-alt loc-icon" style="font-size:14px"></i>
+            <input id="mrLocInput" class="loc-input" placeholder="Search Location…" autocomplete="off">
+            <div id="mrLocDd" class="loc-dd"></div>
+        </div>
+        <div class="ord-search-wrap" style="flex:0 0 200px;min-width:160px">
+            <i class="bi bi-search"></i>
+            <input id="mrSearchInput" type="text" placeholder="Filter by Part No..." oninput="mrOnPartNoInput()">
+        </div>
+        <div class="ord-select" id="mrStatusFilterTrigger" tabindex="0" onclick="mrToggleStatusDd()" style="position:relative">
+            <i class="bi bi-funnel"></i>
+            <span id="mrStatusFilterLabel">All Status</span>
+            <i class="bi bi-chevron-down" style="font-size:10px;color:var(--t3);margin-left:2px"></i>
+            <div id="mrStatusFilterDd" style="display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:160px;background:#fff;border:1.5px solid var(--border);border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.1);z-index:20;overflow:hidden"></div>
+        </div>
+        <div class="ord-select" id="mrPageSizeTrigger" tabindex="0" onclick="mrTogglePageSizeDd()" style="position:relative">
+            <i class="bi bi-list-ol"></i>
+            <span id="mrPageSizeLabel">10 / page</span>
+            <i class="bi bi-chevron-down" style="font-size:10px;color:var(--t3);margin-left:2px"></i>
+            <div id="mrPageSizeDd" style="display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:110px;background:#fff;border:1.5px solid var(--border);border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.1);z-index:20;overflow:hidden"></div>
+        </div>
+        <button type="button" class="ord-filter-btn" id="mrRefreshBtn" onclick="mrRefresh()">
+            <i class="bi bi-arrow-clockwise"></i> Refresh
+        </button>
+    </div>
+
+    <div id="mrContextLabel" style="padding:10px 18px;font-size:12px;color:var(--t3);border-bottom:1px solid var(--border);align-items:center;gap:6px;display:none"></div>
+
+    <div style="overflow-x:auto">
+        <table class="inv-table">
+            <thead>
+                <tr>
+                    <th style="width:30px"></th>
+                    <th>Doc ID / Request ID</th>
+                    <th>Work Order</th>
+                    <th>Item</th>
+                    <th>Reserve Qty</th>
+                    <th>Reserve Location</th>
+                    <th>Status</th>
+                    <th>Requested By</th>
+                    <th>Date</th>
+                    <th style="width:60px;text-align:center">Action</th>
+                </tr>
+            </thead>
+            <tbody id="mrTableBody"></tbody>
+        </table>
+    </div>
+
+    <div class="pag-bar">
+        <div class="pag-info" id="mrPagInfo">—</div>
+        <div class="pag-btns">
+            <button id="mrPrevBtn" class="pag-btn" onclick="mrPrevPage()">&larr; Prev</button>
+            <span class="pag-page" id="mrPageNum">—</span>
+            <button id="mrNextBtn" class="pag-btn" onclick="mrNextPage()">Next &rarr;</button>
+        </div>
+    </div>
+</div>
+</div><!-- end #wipPaneIn -->
+
+<!-- ══════ WIP OUT — ยังไม่แสดงข้อมูล ══════ -->
+<div class="wip-pane" id="wipPaneOut">
+    <div class="section-card">
+        <div class="empty-state">
+            <i class="bi bi-box" style="font-size:32px;display:block;margin-bottom:8px"></i>
+            WIP OUT — ยังไม่มีข้อมูล
+        </div>
+    </div>
+</div>
+</div><!-- end #wipPage -->
+
+<!-- ── DOC Detail modal (กดแถว DOC) — z-index ต่ำกว่า modal อื่น ให้ Re-assign / Release เด้งทับได้ ── -->
+<div class="ord-modal-overlay" id="wipDetailModal" style="z-index:3050" onclick="if(event.target===this)wipCloseDetail()">
+    <div class="ord-modal-box add-ord-box" style="max-width:980px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+            <p class="ord-modal-title" style="margin:0"><i class="bi bi-file-earmark-text" style="color:var(--blue)"></i> <span class="ord-mono" id="wipDetailDocId" style="font-size:15px;font-weight:700;color:var(--navy)">—</span></p>
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wipDetailCloneBtn" style="margin-left:auto;padding:7px 14px;display:flex;align-items:center;gap:6px"><i class="bi bi-copy"></i> Clone DOC</button>
+            <button type="button" class="btn-action-menu" title="Close" onclick="wipCloseDetail()"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="wip-det-info" id="wipDetailInfo"></div>
+        <div id="wipDetailBody" style="display:grid;gap:12px"></div>
+    </div>
+</div>
+
+<!-- ── Re-assign modal ── -->
+<div class="ord-modal-overlay" id="mrReassignModal" onclick="if(event.target===this)mrCloseReassign()">
+    <div class="ord-modal-box">
+        <p class="ord-modal-title"><i class="bi bi-arrow-left-right" style="color:var(--blue)"></i> Re-assign Reservation</p>
+        <p class="ord-modal-sub">Reservation <b id="mrReassignResId">—</b> · Current Lot: <b id="mrReassignCurLot">—</b></p>
+        <label class="ord-modal-label">New Lot No.</label>
+        <input id="mrReassignNewLot" class="ord-modal-input" placeholder="e.g. LOT-01M2XXXXXX">
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="mrCloseReassign()">Cancel</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="mrConfirmReassign()">Re-assign</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Release modal ── -->
+<div class="ord-modal-overlay" id="mrReleaseModal" onclick="if(event.target===this)mrCloseRelease()">
+    <div class="ord-modal-box">
+        <p class="ord-modal-title"><i class="bi bi-x-circle" style="color:var(--red)"></i> Release Reservation</p>
+        <p class="ord-modal-sub">Reservation <b id="mrReleaseResId">—</b> — จะคืนจำนวนที่จองไว้กลับเป็น Available ต้องการดำเนินการต่อไหม?</p>
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="mrCloseRelease()">Cancel</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-red" onclick="mrConfirmRelease()">Release</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── New Request — เลือกประเภทก่อน (WIP IN / WIP OUT) ── -->
+<div class="ord-modal-overlay" id="wipNewChooser" onclick="if(event.target===this)wipCloseNewChooser()">
+    <div class="ord-modal-box" style="max-width:440px">
+        <p class="ord-modal-title"><i class="bi bi-plus-circle" style="color:var(--blue)"></i> New Request</p>
+        <p class="ord-modal-sub">เลือกประเภทของ Request ที่ต้องการสร้าง</p>
+        <div style="display:grid;gap:10px;margin-bottom:18px">
+            <button type="button" class="wip-tab wip-choice" onclick="wipPickNew('in')">
+                <span class="wip-tab-icon in"><i class="bi bi-box"></i></span>
+                <span class="wip-tab-text">
+                    <span class="wip-tab-title">WIP IN</span>
+                    <span class="wip-tab-sub">Incoming Materials — ขอเบิกวัตถุดิบเข้า Line</span>
+                </span>
+                <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3)"></i>
+            </button>
+            <button type="button" class="wip-tab wip-choice" onclick="wipPickNew('out')">
+                <span class="wip-tab-icon out"><i class="bi bi-box"></i></span>
+                <span class="wip-tab-text">
+                    <span class="wip-tab-title">WIP OUT</span>
+                    <span class="wip-tab-sub">Outgoing Materials</span>
+                </span>
+                <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3)"></i>
+            </button>
+        </div>
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wipCloseNewChooser()">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── WIP OUT modal — สแกน/พิมพ์ Lot ที่จะส่งออกจาก WIP → เลือก Location ปลายทาง → POST /inventory/move ── -->
+<div class="ord-modal-overlay" id="wipOutModal" onclick="if(event.target===this)wipOutClose()">
+    <div class="ord-modal-box add-ord-box" style="max-width:820px">
+        <p class="ord-modal-title"><i class="bi bi-box-arrow-right" style="color:var(--blue)"></i> New Request — WIP OUT</p>
+        <p class="ord-modal-sub">สแกนหรือพิมพ์ Lot No ที่จะส่งออกจาก WIP แล้วเลือก Location ปลายทาง</p>
+
+        <div class="add-ord-head">
+            <div>
+                <label class="ord-modal-label">Lot No</label>
+                <div class="loc-wrap">
+                    <i class="bi bi-upc-scan loc-icon" style="font-size:14px"></i>
+                    <input id="wipOutLotInput" class="loc-input" placeholder="สแกน / พิมพ์ Lot No แล้วกด Enter" autocomplete="off"
+                           onkeydown="if(event.key==='Enter'){event.preventDefault();wipOutAddLot(this.value)}">
+                </div>
+            </div>
+            <div>
+                <label class="ord-modal-label">Location ปลายทาง</label>
+                <div class="loc-wrap">
+                    <i class="bi bi-geo-alt loc-icon" style="font-size:14px"></i>
+                    <input id="wipOutLoc" class="loc-input" placeholder="Search Location…" autocomplete="off">
+                    <span id="wipOutLocBadge" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none"></span>
+                    <div id="wipOutLocDd" class="loc-dd" style="position:fixed;z-index:3300"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="add-ord-bom-bar">
+            <span id="wipOutTitle" style="font-size:12.5px;font-weight:700;color:var(--navy)">Lots (0)</span>
+        </div>
+        <div class="add-ord-bom-wrap">
+            <table class="add-ord-table">
+                <thead>
+                    <tr>
+                        <th>Lot No</th>
+                        <th>Part No</th>
+                        <th>Work Order</th>
+                        <th>Current Location</th>
+                        <th style="text-align:right">On Hand</th>
+                        <th style="width:40px"></th>
+                    </tr>
+                </thead>
+                <tbody id="wipOutBody"></tbody>
+            </table>
+        </div>
+
+        <label class="ord-modal-label">Remark <span style="font-weight:400;color:var(--t3)">(optional)</span></label>
+        <input id="wipOutRemark" class="ord-modal-input" placeholder="Remark…" maxlength="500" style="margin-bottom:10px">
+
+        <div id="wipOutError" style="color:var(--red);font-size:12.5px;font-weight:600;min-height:18px;margin-bottom:8px"></div>
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wipOutClose()">Cancel</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wipOutSubmitBtn" onclick="wipOutSubmit()"><i class="bi bi-check-lg"></i> Confirm WIP OUT</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── New Request modal (POST /material-requests) ── -->
+<div class="ord-modal-overlay" id="addOrderModal" onclick="if(event.target===this)addOrdClose()">
+    <div class="ord-modal-box add-ord-box" style="max-width:920px">
+        <p class="ord-modal-title"><i class="bi bi-plus-circle" style="color:var(--blue)"></i> New Request — Material Request</p>
+        <p class="ord-modal-sub">เลือก Work Order แล้วระบบจะดึง BOM (รายการวัตถุดิบ) ของ W/O นั้นมาให้ — ติ๊กรายการที่ต้องการขอเบิก แล้วแก้จำนวนได้</p>
+
+        <div class="add-ord-head">
+            <div>
+                <label class="ord-modal-label">Work Order</label>
+                <div class="loc-wrap">
+                    <i class="bi bi-search loc-icon" style="font-size:14px"></i>
+                    <input id="addOrdWoInput" class="loc-input" placeholder="Search Work Order…" autocomplete="off">
+                    <div id="addOrdWoDd" class="loc-dd" style="position:fixed;z-index:3300"></div>
+                </div>
+            </div>
+            <div>
+                <label class="ord-modal-label">Reserve Location</label>
+                <div class="loc-wrap">
+                    <i class="bi bi-geo-alt loc-icon" style="font-size:14px"></i>
+                    <input id="addOrdLocInput" class="loc-input" placeholder="Search Location…" autocomplete="off">
+                    <span id="addOrdLocBadge" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none"></span>
+                    <div id="addOrdLocDd" class="loc-dd" style="position:fixed;z-index:3300"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="add-ord-bom-bar">
+            <span id="addOrdBomTitle" style="font-size:12.5px;font-weight:700;color:var(--navy)">BOM Items</span>
+            <div class="ord-search-wrap" style="flex:0 0 200px;min-width:150px">
+                <i class="bi bi-search"></i>
+                <input id="addOrdPartFilter" type="text" placeholder="Filter Part No..." oninput="addOrdRenderBom()">
+            </div>
+        </div>
+        <div class="add-ord-bom-wrap">
+            <table class="add-ord-table">
+                <thead>
+                    <tr>
+                        <th style="width:34px"><input type="checkbox" id="addOrdCheckAll" onchange="addOrdToggleAll(this.checked)" title="เลือกทั้งหมด"></th>
+                        <th>Part No</th>
+                        <th style="text-align:right">Plan</th>
+                        <th style="text-align:right">Remaining</th>
+                        <th>Unit</th>
+                        <th style="width:120px">Request Qty</th>
+                    </tr>
+                </thead>
+                <tbody id="addOrdBomBody"></tbody>
+            </table>
+        </div>
+
+        <div id="addOrdError" style="color:var(--red);font-size:12.5px;font-weight:600;min-height:18px;margin-bottom:8px"></div>
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="addOrdClose()">Cancel</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="addOrdSubmitBtn" onclick="addOrdSubmit()"><i class="bi bi-check-lg"></i> Create</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Clone Order modal (สร้าง Material Request ใหม่จาก DOC / Request เดิม — กรอกแค่ Location ปลายทาง) ── -->
+<div class="ord-modal-overlay" id="cloneOrdModal" onclick="if(event.target===this)cloneOrdClose()">
+    <div class="ord-modal-box add-ord-box" style="max-width:720px">
+        <p class="ord-modal-title"><i class="bi bi-copy" style="color:var(--blue)"></i> Clone Order</p>
+        <p class="ord-modal-sub" id="cloneOrdSub">—</p>
+
+        <div id="cloneOrdLocs" style="display:grid;gap:12px;margin-bottom:14px"></div>
+
+        <div class="add-ord-bom-wrap">
+            <table class="add-ord-table">
+                <thead>
+                    <tr>
+                        <th>Work Order</th>
+                        <th>Part No</th>
+                        <th style="text-align:right">Request Qty</th>
+                        <th>Unit</th>
+                    </tr>
+                </thead>
+                <tbody id="cloneOrdBody"></tbody>
+            </table>
+        </div>
+
+        <div id="cloneOrdError" style="color:var(--red);font-size:12.5px;font-weight:600;min-height:18px;margin-bottom:8px"></div>
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="cloneOrdClose()">Cancel</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="cloneOrdSubmitBtn" onclick="cloneOrdSubmit()"><i class="bi bi-check-lg"></i> Create</button>
+        </div>
+    </div>
+</div>
+
+<div id="wipToast"style="position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.2);display:none;z-index:9999"></div>
+
+@section Scripts {
+<script src="js/locationTypeMeta.js"></script>
+<script src="js/workOrderAutocomplete.js"></script>
+<script src="js/loadLocation.js"></script>
+<script src="js/locationAutocomplete.js"></script>
+<script src="js/apiForm.js"></script>
+<script>
+    // ══════════════════════════════════════════════════════════════════════════
+    // WIP.cshtml — Material Requests (ยกมาจากแท็บ Material Requests ในหน้า Order.cshtml)
+    // GET /material-requests?workOrderNo=&partNo=&status=&page=&pageSize= — server-side pagination
+    // แต่ละ Material Request มี reservations[] (lot ที่จองให้ request นี้แล้ว) — Re-assign/Release ทำที่ระดับ reservation
+    // ══════════════════════════════════════════════════════════════════════════
+    let _wipToastTimer = null
+    function wipToast(msg) {
+        const el = document.getElementById('wipToast')
+        el.textContent = msg
+        el.style.display = 'block'
+        clearTimeout(_wipToastTimer)
+        _wipToastTimer = setTimeout(() => { el.style.display = 'none' }, 2600)
+    }
+
+    // ── WIP IN / WIP OUT switcher — ตอนนี้มีข้อมูลแค่ WIP IN (Material Requests) ส่วน WIP OUT ยังว่าง ──
+    function switchWipTab(name) {
+        ['in', 'out'].forEach(k => {
+            const on  = k === name
+            const cap = k[0].toUpperCase() + k.slice(1)
+            const tab = document.getElementById('wipTab' + cap)
+            tab.classList.toggle('active', on)
+            tab.setAttribute('aria-selected', String(on))
+            document.getElementById('wipPane' + cap).classList.toggle('active', on)
+        })
+    }
+
+    let MR_DATA = []            // แถวของหน้าปัจจุบันเท่านั้น (server-side pagination)
+    let _mrCurrentWo = null     // filter Work Order ปัจจุบัน — ว่างได้ (ดูทุก W/O)
+    let MR_STATUSES = []        // สะสม status ที่เคยเจอจริงจากทุก fetch
+    let _mrKnownStatuses = new Set()
+
+    let mrPage       = 1
+    let mrPageSize   = 10
+    let mrTotal      = 0
+    let mrTotalPages = 1
+    let mrStatusFilter = ''
+    // ช่อง Location (autocomplete) → ส่งเป็น query param `search` ของ GET /material-requests (ส่ง locationCode)
+    // ค่าเริ่มต้นตอนเปิดหน้า = WIP_DEFAULT_LOCATION — ลบข้อความในช่องจนว่าง = ไม่กรอง location
+    const WIP_DEFAULT_LOCATION = 'LOC-000166'
+    let _mrLocCode = WIP_DEFAULT_LOCATION
+    const MR_PAGE_SIZE_OPTIONS = [10, 20, 30, 50]
+    // Material Request ที่สร้างจากหน้า WIP (New Request — WIP IN / Clone Order) ส่ง type = 2 ใน POST /material-requests
+    const WIP_MR_TYPE = 2
+
+    function mrEsc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') }
+    function mrEscJs(s) { return String(s ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'") }
+
+    function mrStatusBadge(status) {
+        const key = (status || '').toLowerCase()
+        return `<span class="ord-badge ${mrEsc(key)}"><span class="dot"></span>${mrEsc(status)}</span>`
+    }
+
+    function mrFmtDateTime(d) {
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+             + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    }
+
+    // แถบ progress assignedQty / qty — เขียว = ครบ, ฟ้า = บางส่วน, ส้ม = ยังไม่ได้เลย
+    function mrQtyBar(assignedQty, qty, remainingQty, unit) {
+        const a   = Number(assignedQty) || 0
+        const q   = Number(qty) || 0
+        const pct = q ? Math.max(0, Math.min(100, (a / q) * 100)) : 0
+        const color = pct >= 100 ? 'var(--green)' : (pct > 0 ? 'var(--blue)' : 'var(--amber)')
+        return `<div style="font-size:12px;font-weight:600;margin-bottom:4px">${a.toLocaleString()} / ${q.toLocaleString()} ${mrEsc(unit ?? '')}</div>
+            <div class="pct-bar-wrap">
+                <div class="pct-bar-track"><div class="pct-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+                <span class="pct-bar-label" style="color:${color}">${pct.toFixed(0)}%</span>
+            </div>
+            ${remainingQty ? `<div style="font-size:10.5px;color:var(--red);margin-top:2px">Remaining: ${Number(remainingQty).toLocaleString()}</div>` : ''}`
+    }
+
+    async function mrInit() {
+        if (!_locNameMap.size) await loadLocation()   // ให้ locName() แปล code -> ชื่อ location ได้
+        createWorkOrderAutocomplete({
+            inputId: 'mrWoInput', dropdownId: 'mrWoDd',
+            loadingText: 'กำลังค้นหา…', emptyText: 'ไม่พบ Work Order',
+            renderItem: (x, i) => `<div class="loc-item" data-idx="${i}">
+                <i class="bi bi-box-seam" style="color:var(--blue);flex-shrink:0"></i>
+                <span><strong>${x.moNumber}</strong></span>
+                ${x.lineName ? `<span style="margin-left:auto;font-size:11px;color:var(--t3)">${x.lineName}</span>` : ''}
+            </div>`,
+            onSelect: x => { if (x?.moNumber) mrLoadWorkOrder(x.moNumber) }
+        })
+        // Location autocomplete — เลือกจาก location ที่ active ทั้งหมด (location master)
+        const locInput = document.getElementById('mrLocInput')
+        locInput.value = _mrLocCode ? locName(_mrLocCode) : ''
+        createLocationAutocomplete({
+            inputId: 'mrLocInput', dropdownId: 'mrLocDd',
+            locations: locations.filter(l => l.isActive !== false && l.locationCode),
+            onSelect: loc => {
+                if (!loc?.locationCode || loc.locationCode === _mrLocCode) return
+                _mrLocCode = loc.locationCode
+                mrPage = 1
+                mrFetch()
+            },
+            // พิมพ์แก้ข้อความ = ยกเลิก location เดิม (ต้องเลือกจาก dropdown ใหม่) — ถ้าลบจนว่างให้โหลดแบบไม่กรอง location ทันที
+            onClear: () => {
+                if (!_mrLocCode) return
+                _mrLocCode = null
+                if (!locInput.value.trim()) { mrPage = 1; mrFetch() }
+            },
+        })
+
+        // ลบข้อความในช่อง W/O จนว่าง = กลับไปดูทุก W/O
+        document.getElementById('mrWoInput').addEventListener('input', e => {
+            if (!e.target.value.trim() && _mrCurrentWo) { _mrCurrentWo = null; mrPage = 1; mrFetch() }
+        })
+        await mrFetch()
+    }
+
+    function mrUpdateContextLabel() {
+        const el = document.getElementById('mrContextLabel')
+        if (!el) return
+        const parts = []
+        if (_mrLocCode)   parts.push(`Location <b>${mrEsc(locName(_mrLocCode))}</b> <span style="font-family:ui-monospace,monospace">(${mrEsc(_mrLocCode)})</span>`)
+        if (_mrCurrentWo) parts.push(`Work Order <b>${mrEsc(_mrCurrentWo)}</b>`)
+        if (parts.length) {
+            el.innerHTML = `<i class="bi bi-funnel"></i> Filtered by ${parts.join(' · ')}`
+            el.style.display = 'flex'
+        } else {
+            el.innerHTML = ''
+            el.style.display = 'none'
+        }
+    }
+
+    function mrBuildQuery(page = mrPage, pageSize = mrPageSize) {
+        const parts = [`page=${page}`, `pageSize=${pageSize}`, `sortBy=createdAt`, `sortOrder=desc`]
+        if (_mrCurrentWo) parts.push(`workOrderNo=${encodeURIComponent(_mrCurrentWo)}`)
+        const partNo = (document.getElementById('mrSearchInput')?.value || '').trim()
+        if (partNo) parts.push(`partNo=${encodeURIComponent(partNo)}`)
+        if (_mrLocCode) parts.push(`search=${encodeURIComponent(_mrLocCode)}`)
+        if (mrStatusFilter) parts.push(`status=${encodeURIComponent(mrStatusFilter)}`)
+        return parts.join('&')
+    }
+
+    // DOC (กลุ่ม createdAt เดียวกัน) ที่คร่อมรอยต่อหน้า — ให้ทั้ง DOC อยู่หน้าเดียว (หน้าที่ DOC นั้นเริ่ม):
+    //  1) ท้ายหน้า: ดึงหน้าถัดไปต่อเรื่อยๆ แล้วเอาเฉพาะแถวต้นหน้าที่ createdAt ตรงกับแถวสุดท้าย มาต่อท้าย (จนเจอแถวที่ไม่ตรง)
+    //  2) ต้นหน้า: ดูแถวสุดท้ายของหน้าก่อน (page=start, pageSize=1 = แถวลำดับที่ start) ถ้า createdAt ตรงกับแถวแรกของหน้านี้
+    //     แปลว่า DOC นี้ถูกแสดงครบไปแล้วในหน้าก่อน → ตัดแถวนั้นออกจากหน้านี้
+    const WIP_DOC_MAX_EXTRA_PAGES = 20   // กันวนไม่จบถ้า DOC ใหญ่ผิดปกติ
+    let _mrFetchToken = 0
+    let _mrHiddenPrev = 0                // จำนวนแถวต้นหน้าที่ตัดทิ้งไป (เพราะอยู่ใน DOC ของหน้าก่อน)
+    let _mrExtraNext  = 0                // จำนวนแถวที่ดึงมาเพิ่มจากหน้าถัดไป
+
+    async function mrFetch() {
+        const token = ++_mrFetchToken
+        const body = document.getElementById('mrTableBody')
+        body.innerHTML = `<tr><td colspan="10"><div class="empty-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div></td></tr>`
+        let rows = [], hiddenPrev = 0, extraNext = 0
+        try {
+            const res  = await api(`/material-requests?${mrBuildQuery()}`, 'GET')
+            if (token !== _mrFetchToken) return
+            rows         = res?.data ?? []
+            mrTotal      = res?.total ?? rows.length
+            mrTotalPages = res?.totalPages ?? Math.max(1, Math.ceil(mrTotal / mrPageSize))
+
+            if (rows.length) {
+                const firstKey = rows[0].createdAt
+                const lastKey  = rows[rows.length - 1].createdAt
+
+                // (1) ต่อ DOC สุดท้ายจากหน้าถัดไป
+                const nextTask = (async () => {
+                    const extra = []
+                    for (let p = mrPage + 1; lastKey && p <= Math.min(mrTotalPages, mrPage + WIP_DOC_MAX_EXTRA_PAGES); p++) {
+                        const nr   = await api(`/material-requests?${mrBuildQuery(p)}`, 'GET')
+                        const data = nr?.data ?? []
+                        const cont = []
+                        for (const m of data) { if (m.createdAt === lastKey) cont.push(m); else break }
+                        extra.push(...cont)
+                        if (cont.length < data.length || !data.length) break   // เจอแถวของ DOC อื่นแล้ว = จบ
+                    }
+                    return extra
+                })()
+
+                // (2) แถวสุดท้ายของหน้าก่อน
+                const prevTask = (mrPage > 1 && firstKey)
+                    ? api(`/material-requests?${mrBuildQuery((mrPage - 1) * mrPageSize, 1)}`, 'GET')
+                        .then(r => (r?.data ?? [])[0]?.createdAt ?? null).catch(() => null)
+                    : Promise.resolve(null)
+
+                const [extra, prevKey] = await Promise.all([nextTask, prevTask])
+                if (token !== _mrFetchToken) return
+
+                if (prevKey && prevKey === firstKey) {
+                    while (rows.length && rows[0].createdAt === prevKey) { rows.shift(); hiddenPrev++ }
+                }
+                // ถ้าทั้งหน้าเป็น DOC เดียวกับหน้าก่อน (rows ว่างแล้ว) extra ก็อยู่ใน DOC นั้นด้วย — ไม่ต้องต่อ
+                if (rows.length) { rows.push(...extra); extraNext = extra.length }
+            }
+        } catch {
+            if (token !== _mrFetchToken) return
+            rows = []
+            mrTotal = 0
+            mrTotalPages = 1
+            wipToast('โหลด Material Request ไม่สำเร็จ')
+        }
+        MR_DATA       = rows
+        _mrHiddenPrev = hiddenPrev
+        _mrExtraNext  = extraNext
+        MR_DATA.forEach(m => { if (m.status) _mrKnownStatuses.add(m.status) })
+        MR_STATUSES = [..._mrKnownStatuses]
+        document.getElementById('wipInCount').textContent = mrTotal.toLocaleString()   // ยอดรวมตาม filter ปัจจุบัน
+        mrUpdateContextLabel()
+        mrRender()
+        wipLoadSummary()   // โหลดใหม่เฉพาะตอน Location / วัน เปลี่ยน
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // TODAY SUMMARY — นับ Material Request ที่ createdAt = วันนี้ (เวลาเครื่อง) ตาม Location ที่กรองอยู่ (_mrLocCode)
+    // API ไม่มี filter วันที่ → ดึงเรียง createdAt desc ทีละหน้า จนเจอแถวที่เก่ากว่าวันนี้ (สูงสุด WIP_SUM_MAX_PAGES หน้า)
+    // WIP IN Completed = Completed / Cancelled = Cancelled / Pending = Pending + Assigned (ยังไม่ครบ)
+    // WIP OUT ยังไม่มีข้อมูล (แท็บ WIP OUT ว่าง) → แสดง 0
+    // ══════════════════════════════════════════════════════════════════════════
+    const WIP_SUM_PAGE_SIZE = 100
+    const WIP_SUM_MAX_PAGES = 20
+    let _wipSumKey   = null   // จำ location+วัน ที่โหลดล่าสุด — mrFetch เรียกซ้ำบ่อย (เปลี่ยนหน้า/filter) ไม่ต้องยิงใหม่ถ้า key เดิม
+    let _wipSumToken = 0
+
+    async function wipLoadSummary(force = false) {
+        const now   = new Date()
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+        const key   = `${_mrLocCode || ''}|${start.toDateString()}`
+        if (!force && key === _wipSumKey) return
+        _wipSumKey = key
+        const token = ++_wipSumToken
+
+        document.getElementById('wipSumDate').textContent =
+            '· ' + start.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+        document.getElementById('wipSumLoc').textContent = _mrLocCode ? `· ${locName(_mrLocCode)}` : '· All Locations'
+        const ids = ['wipSumInDone', 'wipSumOutDone', 'wipSumCancelled', 'wipSumPending']
+        ids.forEach(id => { document.getElementById(id).innerHTML = '<span class="spinner-border spinner-border-sm" style="width:22px;height:22px"></span>' })
+
+        const today = []
+        try {
+            for (let p = 1; p <= WIP_SUM_MAX_PAGES; p++) {
+                const parts = [`page=${p}`, `pageSize=${WIP_SUM_PAGE_SIZE}`, 'sortBy=createdAt', 'sortOrder=desc']
+                if (_mrLocCode) parts.push(`search=${encodeURIComponent(_mrLocCode)}`)
+                const res  = await api(`/material-requests?${parts.join('&')}`, 'GET')
+                if (token !== _wipSumToken) return
+                const data = res?.data ?? []
+                let reachedOlder = false
+                for (const m of data) {
+                    const d = new Date(m.createdAt)
+                    if (isNaN(d) || d < start) { reachedOlder = true; break }
+                    today.push(m)
+                }
+                if (reachedOlder || !data.length || p >= (res?.totalPages ?? 1)) break
+            }
+        } catch {
+            if (token !== _wipSumToken) return
+            _wipSumKey = null   // ให้ลองใหม่รอบหน้า
+            ids.forEach(id => { document.getElementById(id).textContent = '—' })
+            return
+        }
+
+        const st = m => (m.status || '').toLowerCase()
+        const n  = f => today.filter(f).length
+        document.getElementById('wipSumInDone').textContent    = n(m => st(m) === 'completed').toLocaleString()
+        document.getElementById('wipSumOutDone').textContent   = '0'
+        document.getElementById('wipSumCancelled').textContent = n(m => st(m) === 'cancelled').toLocaleString()
+        document.getElementById('wipSumPending').textContent   = n(m => st(m) === 'pending' || st(m) === 'assigned').toLocaleString()
+    }
+
+    function mrLoadWorkOrder(mo) {
+        if (!mo) return
+        _mrCurrentWo = mo
+        mrPage = 1
+        return mrFetch()
+    }
+
+    function mrRefresh() { _wipSumKey = null; mrFetch() }   // Refresh / หลังสร้าง-แก้ไข = โหลด Summary ใหม่ด้วย
+
+    let _mrPartNoTimer = null
+    function mrOnPartNoInput() {
+        clearTimeout(_mrPartNoTimer)
+        _mrPartNoTimer = setTimeout(() => { mrPage = 1; mrFetch() }, 350)
+    }
+
+
+    // ── Group ตาม createdAt ที่ตรงกันเป๊ะ (สร้างพร้อมกันใน POST เดียว) → 1 กลุ่ม = 1 DOC-ID ──
+    // DOC-ID สร้างจากเวลา createdAt (เวลาท้องถิ่น) รูปแบบ DOC-YYYYMMDD-HHmmss — ถ้าคนละกลุ่มแต่ได้วินาทีเดียวกันจะต่อท้าย -2, -3
+    // DOC ที่คร่อมรอยต่อหน้า — mrFetch() ดึงส่วนที่เหลือจากหน้าถัดไปมาต่อ และตัดส่วนที่แสดงไปแล้วในหน้าก่อนออก (DOC อยู่ครบในหน้าเดียว)
+
+    function wipDocId(createdAt) {
+        const d = new Date(createdAt)
+        if (isNaN(d)) return 'DOC-UNKNOWN'
+        const p = (n, w = 2) => String(n).padStart(w, '0')
+        return `DOC-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+    }
+
+    function wipGroupByDoc(rows) {
+        const groups = new Map()
+        rows.forEach(m => {
+            const key = m.createdAt ?? ''
+            if (!groups.has(key)) groups.set(key, { key, createdAt: m.createdAt, items: [] })
+            groups.get(key).items.push(m)
+        })
+        const seen = {}
+        return [...groups.values()].map(g => {
+            const base = g.createdAt ? wipDocId(g.createdAt) : 'DOC-UNKNOWN'
+            seen[base] = (seen[base] || 0) + 1
+            return { ...g, docId: seen[base] > 1 ? `${base}-${seen[base]}` : base }
+        })
+    }
+
+    const wipUniq = arr => [...new Set(arr.filter(v => v != null && v !== ''))]
+
+    function wipDocRowHtml(g) {
+        const its      = g.items
+        const wos      = wipUniq(its.map(m => m.workOrder?.moNumber))
+        const locs     = wipUniq(its.map(m => m.reserveLocation?.locationCode))
+        const locTypes = wipUniq(its.map(m => m.reserveLocation?.type))
+        const statuses = wipUniq(its.map(m => m.status))
+        const users    = wipUniq(its.map(m => m.requestedBy))
+        const units    = wipUniq(its.map(m => m.item?.baseUnit))
+        const sum = f => its.reduce((s, m) => s + (Number(m.request?.[f]) || 0), 0)
+        const parts = its.map(m => m.item?.partNo).filter(Boolean)
+        return `
+            <tr class="wip-doc-row" onclick="wipOpenDetail('${mrEsc(mrEscJs(g.key))}')" title="ดู Detail">
+                <td style="text-align:center"><i class="bi bi-chevron-right" style="color:var(--blue);font-size:12px"></i></td>
+                <td>
+                    <div class="ord-mono" style="font-weight:700;color:var(--navy)"><i class="bi bi-file-earmark-text" style="color:var(--blue);margin-right:5px"></i>${mrEsc(g.docId)}</div>
+                    <div class="ord-item-sub">${its.length} request${its.length > 1 ? 's' : ''}</div>
+                </td>
+                <td><span class="ord-mono">${mrEsc(wos.join(', ') || '-')}</span></td>
+                <td>
+                    <div class="ord-item-text">
+                        <span class="ord-item-name">${its.length} item${its.length > 1 ? 's' : ''}</span>
+                        <span class="ord-item-sub" title="${mrEsc(parts.join(', '))}">${mrEsc(parts.slice(0, 2).join(', '))}${parts.length > 2 ? ` +${parts.length - 2}` : ''}</span>
+                    </div>
+                </td>
+                <td style="min-width:130px">
+                    ${mrQtyBar(sum('assignedQty'), sum('qty'), sum('remainingQty'), units.length === 1 ? units[0] : '')}
+                </td>
+                <td>
+                    ${locs.length ? `<div class="ord-item-name">${mrEsc(locs.map(locName).join(', '))}</div>` : '-'}
+                    ${locTypes.length === 1 && typeof locTypeBadge === 'function' ? `<div style="margin-top:3px">${locTypeBadge(locTypes[0])}</div>` : ''}
+                </td>
+                <td><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">${statuses.map(mrStatusBadge).join('') || '-'}</div></td>
+                <td>${mrEsc(users.join(', ') || '-')}</td>
+                <td style="color:var(--t3);font-size:12px">${g.createdAt ? mrFmtDateTime(new Date(g.createdAt)) : '-'}</td>
+                <td style="text-align:center">
+                    <button type="button" class="btn-action-menu" title="Clone Order — สร้าง Request ใหม่จาก DOC นี้ทั้งชุด"
+                            onclick="event.stopPropagation();wipCloneDoc('${mrEsc(mrEscJs(g.key))}')"><i class="bi bi-copy"></i></button>
+                </td>
+            </tr>`
+    }
+
+    // ── DOC Detail modal — กดแถว DOC แล้วเปิดดู request ทั้งหมดใน DOC + lot ที่จองไว้ (แทนการกางแถวลงมาในตาราง) ──
+    let _wipDetailKey = null
+
+    function wipOpenDetail(key) {
+        _wipDetailKey = key
+        wipRenderDetail()
+        document.getElementById('wipDetailModal').classList.add('show')
+    }
+    function wipCloseDetail() {
+        _wipDetailKey = null
+        closeMrActionMenu()
+        document.getElementById('wipDetailModal').classList.remove('show')
+    }
+
+    function wipRenderDetail() {
+        if (_wipDetailKey == null) return
+        const g = wipGroupByDoc(MR_DATA).find(x => x.key === _wipDetailKey)
+        if (!g) { wipCloseDetail(); return }   // หลังรีเฟรชแล้ว DOC นี้ไม่อยู่ในหน้าปัจจุบันแล้ว
+        const its = g.items
+        const wos      = wipUniq(its.map(m => m.workOrder?.moNumber))
+        const locs     = wipUniq(its.map(m => m.reserveLocation?.locationCode))
+        const locTypes = wipUniq(its.map(m => m.reserveLocation?.type))
+        const users    = wipUniq(its.map(m => m.requestedBy))
+        const statuses = wipUniq(its.map(m => m.status))
+
+        document.getElementById('wipDetailDocId').textContent = g.docId
+        document.getElementById('wipDetailCloneBtn').onclick = () => { const k = _wipDetailKey; wipCloseDetail(); wipCloneDoc(k) }
+        document.getElementById('wipDetailInfo').innerHTML = `
+            <div><div class="k">Work Order</div><div class="v ord-mono">${mrEsc(wos.join(', ') || '-')}</div></div>
+            <div><div class="k">Reserve Location</div><div class="v">${mrEsc(locs.map(locName).join(', ') || '-')}
+                ${locTypes.length === 1 && typeof locTypeBadge === 'function' ? `<div style="margin-top:3px">${locTypeBadge(locTypes[0])}</div>` : ''}</div></div>
+            <div><div class="k">Status</div><div class="v" style="display:flex;gap:4px;flex-wrap:wrap">${statuses.map(mrStatusBadge).join('') || '-'}</div></div>
+            <div><div class="k">Requested By</div><div class="v">${mrEsc(users.join(', ') || '-')}</div></div>
+            <div><div class="k">Date</div><div class="v">${g.createdAt ? mrFmtDateTime(new Date(g.createdAt)) : '-'}</div></div>
+            <div><div class="k">Requests</div><div class="v">${its.length}</div></div>`
+
+        document.getElementById('wipDetailBody').innerHTML = its.map(m => `
+            <div class="wip-det-req">
+                <div class="wip-det-req-head">
+                    <div style="min-width:0">
+                        <div class="ord-item-sub">Request ID <span class="ord-mono">${m.materialRequestId}</span> · W/O <span class="ord-mono">${mrEsc(m.workOrder?.moNumber ?? '-')}</span></div>
+                        <div class="ord-item-name" style="max-width:none">${mrEsc(m.item?.partNo ?? '-')}</div>
+                        <div class="ord-item-sub">${mrEsc(m.item?.itemName ?? '')}</div>
+                    </div>
+                    <div style="min-width:140px">${mrQtyBar(m.request?.assignedQty, m.request?.qty, m.request?.remainingQty, m.item?.baseUnit)}</div>
+                    <div>${mrStatusBadge(m.status)}</div>
+                    <button type="button" class="btn-action-menu" title="Clone Order — สร้าง Request ใหม่จากรายการนี้"
+                            onclick="wipCloseDetail();wipCloneRequest(${m.materialRequestId})"><i class="bi bi-copy"></i></button>
+                </div>
+                ${mrReservationRowsHtml(m)}
+            </div>`).join('')
+    }
+
+    function mrRender() {
+        const body = document.getElementById('mrTableBody')
+        const rows = MR_DATA
+        const groups = wipGroupByDoc(rows)
+
+        body.innerHTML = groups.length ? groups.map(wipDocRowHtml).join('')
+            : `<tr><td colspan="10"><div class="empty-state">${_mrHiddenPrev
+                ? 'Request ทั้งหมดในหน้านี้อยู่ใน DOC ที่แสดงไว้แล้วในหน้าก่อนหน้า'
+                : 'No material requests found'}</div></td></tr>`
+
+        const notes = []
+        if (_mrHiddenPrev) notes.push(`${_mrHiddenPrev} อยู่ใน DOC ของหน้าก่อน`)
+        if (_mrExtraNext)  notes.push(`+${_mrExtraNext} ดึงจากหน้าถัดไปให้ DOC ครบ`)
+        document.getElementById('mrPagInfo').textContent = mrTotal
+            ? `${groups.length} doc${groups.length !== 1 ? 's' : ''} · ${rows.length} requests on this page (of ${mrTotal})${notes.length ? ' — ' + notes.join(', ') : ''}`
+            : 'No records'
+        document.getElementById('mrPageNum').textContent = `${mrPage} / ${mrTotalPages}`
+        document.getElementById('mrPrevBtn').disabled    = mrPage <= 1
+        document.getElementById('mrNextBtn').disabled    = mrPage >= mrTotalPages
+        wipRenderDetail()   // Detail modal เปิดอยู่ (เช่นหลัง Re-assign / Release) → อัปเดตตามข้อมูลใหม่
+    }
+
+    function mrReservationRowsHtml(m) {
+        const list = m.reservations || []
+        if (!list.length) return `<div class="empty-state" style="padding:14px;font-size:12.5px">No lot reserved yet</div>`
+        return `<table class="inv-table" style="margin:0;background:#fff;border-radius:9px;overflow:hidden">
+            <thead>
+                <tr>
+                    <th>Lot No</th>
+                    <th>Reserved Qty</th>
+                    <th>Lot Location</th>
+                    <th>Link Order No</th>
+                    <th>Status</th>
+                    <th style="width:50px;text-align:center">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${list.map(r => `
+                <tr>
+                    <td><span class="ord-mono">${mrEsc(r.lotNo)}</span></td>
+                    <td style="font-weight:600">${r.reservedQty ?? 0}</td>
+                    <td>
+                        ${r.lotLocation?.locationCode ? `<div class="ord-item-name">${mrEsc(locName(r.lotLocation.locationCode))}</div>` : '-'}
+                        ${r.lotLocation?.type && typeof locTypeBadge === 'function' ? `<div style="margin-top:3px">${locTypeBadge(r.lotLocation.type)}</div>` : ''}
+                    </td>
+                    <td><span class="ord-mono">${mrEsc(r.linkOrderNo ?? '-')}</span></td>
+                    <td>${mrStatusBadge(r.status)}</td>
+                    <td style="text-align:center;position:relative">
+                        <button type="button" class="btn-action-menu" onclick="event.stopPropagation();toggleMrActionMenu(event, ${r.id}, '${mrEsc(mrEscJs(r.lotNo))}', '${mrEsc(mrEscJs(r.status))}')"><i class="bi bi-three-dots"></i></button>
+                    </td>
+                </tr>`).join('')}
+            </tbody>
+        </table>`
+    }
+
+    function mrPrevPage() { if (mrPage > 1) { mrPage--; mrFetch() } }
+    function mrNextPage() { if (mrPage < mrTotalPages) { mrPage++; mrFetch() } }
+
+    function mrToggleStatusDd() {
+        const dd = document.getElementById('mrStatusFilterDd')
+        const opening = dd.style.display === 'none'
+        if (!opening) { dd.style.display = 'none'; return }
+        const items = ['', ...MR_STATUSES]
+        dd.innerHTML = items.map(s => `
+            <div onclick="event.stopPropagation();mrPickStatus('${mrEsc(mrEscJs(s))}')"
+                 style="padding:9px 14px;font-size:13px;cursor:pointer;${s === mrStatusFilter ? 'background:var(--blue-lt);color:var(--blue);font-weight:700' : 'color:var(--text)'}"
+                 onmouseover="this.style.background='#f5f7ff'" onmouseout="this.style.background='${s === mrStatusFilter ? 'var(--blue-lt)' : 'transparent'}'">
+                ${mrEsc(s) || 'All Status'}
+            </div>`).join('')
+        dd.style.display = 'block'
+    }
+    function mrPickStatus(status) {
+        mrStatusFilter = status
+        document.getElementById('mrStatusFilterLabel').textContent = status || 'All Status'
+        document.getElementById('mrStatusFilterDd').style.display = 'none'
+        mrPage = 1
+        mrFetch()
+    }
+    document.addEventListener('click', e => {
+        const wrap = document.getElementById('mrStatusFilterTrigger')
+        if (wrap && !wrap.contains(e.target)) document.getElementById('mrStatusFilterDd').style.display = 'none'
+    })
+
+    function mrTogglePageSizeDd() {
+        const dd = document.getElementById('mrPageSizeDd')
+        const opening = dd.style.display === 'none'
+        if (!opening) { dd.style.display = 'none'; return }
+        dd.innerHTML = MR_PAGE_SIZE_OPTIONS.map(n => `
+            <div onclick="event.stopPropagation();mrPickPageSize(${n})"
+                 style="padding:9px 14px;font-size:13px;cursor:pointer;${n === mrPageSize ? 'background:var(--blue-lt);color:var(--blue);font-weight:700' : 'color:var(--text)'}"
+                 onmouseover="this.style.background='#f5f7ff'" onmouseout="this.style.background='${n === mrPageSize ? 'var(--blue-lt)' : 'transparent'}'">
+                ${n} / page
+            </div>`).join('')
+        dd.style.display = 'block'
+    }
+    function mrPickPageSize(n) {
+        mrPageSize = n
+        document.getElementById('mrPageSizeLabel').textContent = n + ' / page'
+        document.getElementById('mrPageSizeDd').style.display = 'none'
+        mrPage = 1
+        mrFetch()
+    }
+    document.addEventListener('click', e => {
+        const wrap = document.getElementById('mrPageSizeTrigger')
+        if (wrap && !wrap.contains(e.target)) document.getElementById('mrPageSizeDd').style.display = 'none'
+    })
+
+    // ── Action menu (⋯ ต่อแถว reservation) ──
+    function closeMrActionMenu() {
+        document.getElementById('mrActionMenu')?.remove()
+        document.querySelector('.btn-action-menu.active')?.classList.remove('active')
+    }
+    document.addEventListener('click', closeMrActionMenu)
+
+    function toggleMrActionMenu(e, resId, lotNo, status) {
+        e.stopPropagation()
+        const btn = e.currentTarget
+        const wasOpen = btn.classList.contains('active')
+        closeMrActionMenu()
+        if (wasOpen) return
+
+        // แก้ไขได้เฉพาะ reservation ที่ยัง Active
+        const isActive = status === 'Active'
+        const items = [
+            isActive
+                ? `<div class="ord-action-item" onclick="closeMrActionMenu();mrOpenReassign(${resId},'${mrEsc(mrEscJs(lotNo))}')"><i class="bi bi-arrow-left-right"></i>Re-assign</div>`
+                : `<div class="ord-action-item disabled" title="Reservation นี้ไม่ใช่สถานะ Active แล้ว"><i class="bi bi-arrow-left-right"></i>Re-assign</div>`,
+            isActive
+                ? `<div class="ord-action-item danger" onclick="closeMrActionMenu();mrOpenRelease(${resId},'${mrEsc(mrEscJs(lotNo))}')"><i class="bi bi-x-circle"></i>Release</div>`
+                : `<div class="ord-action-item disabled" title="Reservation นี้ไม่ใช่สถานะ Active แล้ว"><i class="bi bi-x-circle"></i>Release</div>`,
+        ]
+
+        const rect = btn.getBoundingClientRect()
+        const menu = document.createElement('div')
+        menu.id        = 'mrActionMenu'
+        menu.className = 'ord-action-menu'
+        menu.style.position = 'fixed'
+        menu.style.top   = (rect.bottom + 4) + 'px'
+        menu.style.right = (window.innerWidth - rect.right) + 'px'
+        menu.innerHTML   = items.join('')
+        menu.addEventListener('click', ev => ev.stopPropagation())
+        document.body.appendChild(menu)
+        btn.classList.add('active')
+    }
+
+    // ── Re-assign ──
+    let _mrReassignTarget = null
+    function mrOpenReassign(resId, lotNo) {
+        _mrReassignTarget = resId
+        document.getElementById('mrReassignResId').textContent  = '#' + resId
+        document.getElementById('mrReassignCurLot').textContent = lotNo ?? '-'
+        document.getElementById('mrReassignNewLot').value = ''
+        document.getElementById('mrReassignModal').classList.add('show')
+        setTimeout(() => document.getElementById('mrReassignNewLot')?.focus(), 50)
+    }
+    function mrCloseReassign() {
+        _mrReassignTarget = null
+        document.getElementById('mrReassignModal').classList.remove('show')
+    }
+    async function mrConfirmReassign() {
+        const newLotNo = document.getElementById('mrReassignNewLot').value.trim()
+        if (!newLotNo) { wipToast('กรุณากรอก New Lot No.'); return }
+        if (!_mrReassignTarget) return
+        try {
+            await api(`/material-requests/reassign?reservationId=${_mrReassignTarget}&newLotNo=${encodeURIComponent(newLotNo)}`, 'POST')
+            wipToast(`✓ Re-assigned #${_mrReassignTarget} → ${newLotNo}`)
+            mrCloseReassign()
+            mrRefresh()
+        } catch {
+            wipToast('Re-assign ไม่สำเร็จ')
+        }
+    }
+
+    // ── Release ──
+    let _mrReleaseTarget = null
+    function mrOpenRelease(resId, lotNo) {
+        _mrReleaseTarget = resId
+        document.getElementById('mrReleaseResId').textContent = (lotNo ? lotNo + ' (#' + resId + ')' : '#' + resId)
+        document.getElementById('mrReleaseModal').classList.add('show')
+    }
+    function mrCloseRelease() {
+        _mrReleaseTarget = null
+        document.getElementById('mrReleaseModal').classList.remove('show')
+    }
+    async function mrConfirmRelease() {
+        if (!_mrReleaseTarget) return
+        try {
+            await api(`/inventory/release-reservation/${_mrReleaseTarget}`, 'POST')
+            wipToast(`✓ Released #${_mrReleaseTarget}`)
+            mrCloseRelease()
+            mrRefresh()
+        } catch {
+            wipToast('Release ไม่สำเร็จ')
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // NEW REQUEST — POST /material-requests  body: { items: [{ workOrderNo, partNo, quantity, reserveLocation }] }
+    // (ยกมาจาก Add Order ในหน้า Order.cshtml) เลือก W/O → ดึง BOM จาก getWorkOrderDetail(wo).items → ติ๊ก part + แก้จำนวน → ส่ง
+    // Reserve Location ตั้งต้น = location ที่กรองอยู่ในหน้านี้ (_mrLocCode)
+    // ══════════════════════════════════════════════════════════════════════════
+    let _addOrdSubmitting = false
+    let _addOrdAcReady    = false
+    let _addOrdWo         = null   // W/O ที่เลือกจาก dropdown แล้ว
+    let _addOrdBom        = []     // [{ partNo, itemName, planQty, remainingQty, unit, picked, qty }]
+    let _addOrdBomToken   = 0      // กันผลของ W/O เก่ามาทับ ถ้าเลือก W/O ใหม่ระหว่างโหลด
+
+    function addOrdFmt(n) { return Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 4 }) }
+
+    function addOrdSetupAutocomplete() {
+        if (_addOrdAcReady) return
+        _addOrdAcReady = true
+        createWorkOrderAutocomplete({
+            inputId: 'addOrdWoInput', dropdownId: 'addOrdWoDd',
+            positionDropdown: true,   // dropdown เป็น position:fixed — ไม่โดน overflow ของกล่อง modal ตัด
+            loadingText: 'กำลังค้นหา…', emptyText: 'ไม่พบ Work Order',
+            renderItem: (x, i) => `<div class="loc-item" data-idx="${i}">
+                <i class="bi bi-box-seam" style="color:var(--blue);flex-shrink:0"></i>
+                <span><strong>${mrEsc(x.moNumber)}</strong>${x.modelName ? `<span style="color:var(--t2);font-size:12px;margin-left:6px">${mrEsc(x.modelName)}</span>` : ''}</span>
+                ${x.lineName ? `<span style="margin-left:auto;font-size:11px;color:var(--t3)">${mrEsc(x.lineName)}</span>` : ''}
+            </div>`,
+            onSelect: x => { if (x?.moNumber) addOrdLoadBom(x.moNumber) }
+        })
+        document.getElementById('addOrdWoInput').addEventListener('input', e => {
+            if (_addOrdWo && e.target.value.trim() !== _addOrdWo) addOrdResetBom()
+        })
+    }
+
+    function addOrdResetBom(msg) {
+        _addOrdWo  = null
+        _addOrdBom = []
+        _addOrdBomToken++
+        document.getElementById('addOrdBomTitle').textContent = 'BOM Items'
+        document.getElementById('addOrdCheckAll').checked = false
+        document.getElementById('addOrdBomBody').innerHTML =
+            `<tr><td colspan="6"><div class="empty-state" style="padding:28px">${msg || 'เลือก Work Order เพื่อโหลดรายการ BOM'}</div></td></tr>`
+    }
+
+    async function addOrdLoadBom(mo) {
+        addOrdResetBom(`<span class="spinner-border spinner-border-sm me-2"></span>กำลังโหลด BOM ของ ${mrEsc(mo)}…`)
+        const token = _addOrdBomToken
+        try {
+            const detail = await getWorkOrderDetail(mo)
+            if (token !== _addOrdBomToken) return
+            _addOrdWo  = mo
+            // On Hand ต่อ Part No ที่ผูกกับ W/O นี้แล้ว (รวม onHandQty ของทุก lot ใน detail.inventoryLots[]) — Remaining = Plan − On Hand
+            const onHandByPart = new Map()
+            ;(detail?.inventoryLots || []).forEach(l => {
+                const p = (l.partNo || '').toUpperCase()
+                if (p) onHandByPart.set(p, (onHandByPart.get(p) || 0) + Number(l.onHandQty || 0))
+            })
+            _addOrdBom = (detail?.items || [])
+                .filter(x => x.partNo && Number(x.planQty || 0) !== 0)
+                .map(x => {
+                    const plan = Number(x.planQty || 0)
+                    const rem  = +(plan - (onHandByPart.get(x.partNo.toUpperCase()) || 0)).toFixed(6)
+                    return {
+                        partNo: x.partNo, itemName: x.itemName || '', planQty: plan, remainingQty: rem,
+                        unit: x.unit || x.baseUnit || '', picked: false,
+                        qty: rem > 0 ? rem : plan,
+                    }
+                })
+            // ยังไม่ได้เลือก Reserve Location → ใช้ Line ของ W/O เป็นค่าเริ่มต้น
+            if (!_addOrdLocCode) { const line = wipAllowed(cloneResolveLoc(detail?.lineName), wipWipLocs()); if (line) addOrdSetLoc(line) }
+            if (!_addOrdBom.length) { addOrdResetBom(`W/O ${mrEsc(mo)} ไม่มีรายการ BOM`); return }
+            addOrdRenderBom()
+        } catch (err) {
+            if (token !== _addOrdBomToken) return
+            addOrdResetBom(`<span style="color:var(--red)">โหลด BOM ไม่สำเร็จ: ${mrEsc(err?.message || 'Unknown error')}</span>`)
+        }
+    }
+
+    function addOrdVisibleIdx() {
+        const q = (document.getElementById('addOrdPartFilter')?.value || '').trim().toLowerCase()
+        return _addOrdBom.map((_, i) => i).filter(i => !q
+            || _addOrdBom[i].partNo.toLowerCase().includes(q)
+            || _addOrdBom[i].itemName.toLowerCase().includes(q))
+    }
+
+    function addOrdRenderBom() {
+        if (!_addOrdWo) return
+        const idx = addOrdVisibleIdx()
+        const pickedCount = _addOrdBom.filter(x => x.picked).length
+        document.getElementById('addOrdBomTitle').textContent =
+            `BOM Items — ${_addOrdWo} (${_addOrdBom.length} parts${pickedCount ? `, เลือก ${pickedCount}` : ''})`
+        document.getElementById('addOrdCheckAll').checked = idx.length > 0 && idx.every(i => _addOrdBom[i].picked)
+        document.getElementById('addOrdBomBody').innerHTML = idx.length ? idx.map(i => {
+            const x = _addOrdBom[i]
+            const remColor = x.remainingQty <= 0 ? 'var(--green)' : 'var(--amber)'
+            return `<tr class="${x.picked ? 'picked' : ''}">
+                <td><input type="checkbox" ${x.picked ? 'checked' : ''} onchange="addOrdPick(${i}, this.checked)"></td>
+                <td>
+                    <div class="ord-mono" style="font-weight:600">${mrEsc(x.partNo)}</div>
+                    ${x.itemName ? `<div class="ord-item-sub">${mrEsc(x.itemName)}</div>` : ''}
+                </td>
+                <td style="text-align:right;font-weight:600">${addOrdFmt(x.planQty)}</td>
+                <td style="text-align:right;font-weight:700;color:${remColor}">${addOrdFmt(x.remainingQty)}</td>
+                <td style="color:var(--t2);font-size:12px">${mrEsc(x.unit || '-')}</td>
+                <td><input class="ord-modal-input" type="number" min="0" step="any" value="${mrEsc(x.qty)}" oninput="addOrdSetQty(${i}, this.value)"></td>
+            </tr>`
+        }).join('')
+            : `<tr><td colspan="6"><div class="empty-state" style="padding:28px">ไม่พบ Part No ที่ตรงกับคำค้น</div></td></tr>`
+    }
+
+    function addOrdPick(i, on) { _addOrdBom[i].picked = on; addOrdRenderBom() }
+    function addOrdToggleAll(on) { addOrdVisibleIdx().forEach(i => { _addOrdBom[i].picked = on }); addOrdRenderBom() }
+    // แก้จำนวน = ติ๊กเลือกแถวนั้นให้อัตโนมัติ (ไม่ re-render ทั้งตาราง ไม่งั้น cursor ในช่องที่กำลังพิมพ์จะหลุด)
+    function addOrdSetQty(i, v) {
+        _addOrdBom[i].qty = v
+        if (!_addOrdBom[i].picked && Number(v) > 0) {
+            _addOrdBom[i].picked = true
+            const tr = document.querySelectorAll('#addOrdBomBody tr')[addOrdVisibleIdx().indexOf(i)]
+            tr?.classList.add('picked')
+            const cb = tr?.querySelector('input[type=checkbox]')
+            if (cb) cb.checked = true
+        }
+    }
+
+    // ── ปุ่ม New Request → เลือกก่อนว่าเป็น WIP IN (Material Request) หรือ WIP OUT ──
+    function wipOpenNewChooser()  { document.getElementById('wipNewChooser').classList.add('show') }
+    function wipCloseNewChooser() { document.getElementById('wipNewChooser').classList.remove('show') }
+    function wipPickNew(kind) {
+        wipCloseNewChooser()
+        if (kind === 'in') { switchWipTab('in'); wipNewRequest(); return }
+        switchWipTab('out')
+        wipOutOpen()
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // WIP OUT — ส่ง Lot ออกจาก WIP ไป Location ปลายทาง → POST /inventory/move (endpoint เดียวกับหน้า Move)
+    // body: { command: [{ lotNo, uniqueId }], options, toLocationCode, remark } — ผลลัพธ์เป็น array ต่อ lot (success/sucess + message)
+    // ══════════════════════════════════════════════════════════════════════════
+    let _wipOutLots       = []      // lot object จาก POST /inventory/lots
+    let _wipOutLocCode    = null    // Location ปลายทางที่เลือกจาก dropdown แล้ว
+    let _wipOutAcReady    = false
+    let _wipOutSubmitting = false
+    let _wipOutBusyLot    = false
+
+    function wipOutLocCell(code) {
+        if (!code) return '-'
+        const loc = _locNameMap.get(code)
+        const type = loc?.typeName || loc?.type
+        return `<div class="ord-item-name">${mrEsc(locName(code))}</div>${type && typeof locTypeBadge === 'function' ? `<div style="margin-top:3px">${locTypeBadge(type)}</div>` : ''}`
+    }
+
+    function wipOutSetLoc(code) {
+        const loc   = code ? _locNameMap.get(code) : null
+        _wipOutLocCode = loc ? code : null
+        const inp   = document.getElementById('wipOutLoc')
+        const badge = document.getElementById('wipOutLocBadge')
+        if (loc) inp.value = loc.displayName || code
+        badge.innerHTML = loc && typeof locTypeBadge === 'function' ? locTypeBadge(loc.typeName || loc.type) : ''
+        inp.style.paddingRight = loc ? (badge.offsetWidth + 20) + 'px' : ''
+    }
+
+    function wipOutPlaceDd() {
+        const r  = document.getElementById('wipOutLoc').getBoundingClientRect()
+        const dd = document.getElementById('wipOutLocDd')
+        Object.assign(dd.style, { top: (r.bottom + 4) + 'px', left: r.left + 'px', width: r.width + 'px', right: 'auto' })
+    }
+
+    async function wipOutOpen() {
+        await wipEnsurePermLocs()
+        if (!_wipOutAcReady) {
+            _wipOutAcReady = true
+            const inp = document.getElementById('wipOutLoc')
+            ;['focus', 'click', 'input'].forEach(ev => inp.addEventListener(ev, wipOutPlaceDd))
+            createLocationAutocomplete({
+                inputId: 'wipOutLoc', dropdownId: 'wipOutLocDd',
+                locations: wipPermLocs(),   // เฉพาะ Location ที่ user มีสิทธิ์ (My Location)
+                emptyText: 'ไม่พบ Location ที่คุณมีสิทธิ์',
+                onSelect: loc => wipOutSetLoc(loc?.locationCode),
+                onClear:  () => { if (_wipOutLocCode) wipOutSetLoc(null) },
+            })
+        }
+        _wipOutLots = []
+        document.getElementById('wipOutLotInput').value = ''
+        document.getElementById('wipOutLoc').value = ''
+        document.getElementById('wipOutRemark').value = ''
+        document.getElementById('wipOutError').textContent = ''
+        document.getElementById('wipOutModal').classList.add('show')
+        wipOutSetLoc(null)
+        wipOutRender()
+        setTimeout(() => document.getElementById('wipOutLotInput')?.focus(), 50)
+    }
+
+    function wipOutClose() {
+        if (_wipOutSubmitting) return
+        document.getElementById('wipOutLocDd').style.display = 'none'
+        document.getElementById('wipOutModal').classList.remove('show')
+    }
+
+    function wipOutRender() {
+        document.getElementById('wipOutTitle').textContent = `Lots (${_wipOutLots.length})`
+        document.getElementById('wipOutBody').innerHTML = _wipOutLots.length ? _wipOutLots.map((l, i) => `
+            <tr>
+                <td><span class="ord-mono" style="font-weight:600;color:var(--blue)">${mrEsc(l.lotNo)}</span></td>
+                <td>
+                    <div class="ord-mono" style="font-weight:600">${mrEsc(l.partNo ?? l.itemPartNo ?? '-')}</div>
+                    ${l.itemName ? `<div class="ord-item-sub">${mrEsc(l.itemName)}</div>` : ''}
+                </td>
+                <td><span class="ord-mono">${mrEsc(l.workOrder || '-')}</span></td>
+                <td>${wipOutLocCell(l.location ?? l.locationCode)}</td>
+                <td style="text-align:right;font-weight:700">${addOrdFmt(l.onHandQty ?? l.available ?? 0)} <span style="color:var(--t3);font-weight:500;font-size:11.5px">${mrEsc(l.baseUnit || l.unit || '')}</span></td>
+                <td style="text-align:center">
+                    <button type="button" class="btn-action-menu" title="เอาออก" onclick="wipOutRemove(${i})"><i class="bi bi-trash3"></i></button>
+                </td>
+            </tr>`).join('')
+            : `<tr><td colspan="6"><div class="empty-state" style="padding:28px"><i class="bi bi-upc-scan" style="font-size:22px;display:block;margin-bottom:6px"></i>สแกน / พิมพ์ Lot No เพื่อเพิ่มรายการ</div></td></tr>`
+    }
+
+    function wipOutRemove(i) { _wipOutLots.splice(i, 1); wipOutRender() }
+
+    async function wipOutAddLot(raw) {
+        const lotNo = String(raw ?? '').trim()
+        const errEl = document.getElementById('wipOutError')
+        const inp   = document.getElementById('wipOutLotInput')
+        errEl.textContent = ''
+        if (!lotNo || _wipOutBusyLot) return
+        if (_wipOutLots.some(l => l.lotNo === lotNo)) { errEl.textContent = `เพิ่ม Lot ${lotNo} ไปแล้ว`; inp.select(); return }
+        _wipOutBusyLot = true
+        inp.disabled = true
+        try {
+            const res = await api('/inventory/lots', 'POST', { lotNo, page: 1, pageSize: 1 })
+            const lot = (Array.isArray(res) ? res : (res?.data ?? []))[0]
+            if (!lot) { errEl.textContent = `ไม่พบ Lot ${lotNo} ในระบบ`; return }
+            if (!(Number(lot.onHandQty ?? lot.available ?? 0) > 0)) { errEl.textContent = `Lot ${lotNo} ไม่มียอดคงเหลือ`; return }
+            if (_wipOutLots.some(l => l.lotNo === lot.lotNo)) return
+            _wipOutLots.push(lot)
+            inp.value = ''
+            if (navigator.vibrate) navigator.vibrate(80)
+            wipOutRender()
+        } catch (err) {
+            errEl.textContent = 'ค้นหา Lot ไม่สำเร็จ: ' + (err?.message || 'Unknown error')
+        } finally {
+            _wipOutBusyLot = false
+            inp.disabled = false
+            inp.focus()
+        }
+    }
+
+    async function wipOutSubmit() {
+        if (_wipOutSubmitting) return
+        const errEl = document.getElementById('wipOutError')
+        errEl.textContent = ''
+        if (!_wipOutLots.length) { errEl.textContent = 'กรุณาเพิ่ม Lot อย่างน้อย 1 รายการ'; return }
+        if (!_wipOutLocCode) { errEl.textContent = 'กรุณาเลือก Location ปลายทางจากรายการ'; document.getElementById('wipOutLoc').focus(); return }
+        const same = _wipOutLots.find(l => (l.location ?? l.locationCode) === _wipOutLocCode)
+        if (same) { errEl.textContent = `Lot ${same.lotNo} อยู่ที่ ${locName(_wipOutLocCode)} อยู่แล้ว`; return }
+
+        const body = {
+            command: _wipOutLots.map(l => ({ lotNo: l.lotNo, uniqueId: l.uniqueId || '' })),
+            options: typeof getAdvancedOptions === 'function' ? getAdvancedOptions() : {},
+            toLocationCode: _wipOutLocCode,
+            remark: document.getElementById('wipOutRemark').value.trim(),
+        }
+        const btn = document.getElementById('wipOutSubmitBtn')
+        _wipOutSubmitting = true
+        btn.disabled = true
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Moving…'
+        try {
+            console.log('[WIP OUT] move payload →', body)
+            const res  = await apiForm('/inventory/move', body, [], 10000)
+            console.log('[WIP OUT] move response ←', res)
+            const data = Array.isArray(res) ? res : (res?.data || [])
+            const fails = data.filter(d => !(d.sucess || d.success))
+            if (fails.length) {
+                const failLots = new Set(fails.map(d => d.lotNo).filter(Boolean))
+                _wipOutLots = _wipOutLots.filter(l => failLots.has(l.lotNo))   // เหลือไว้เฉพาะ lot ที่ไม่ผ่าน ให้แก้แล้วกดใหม่ได้
+                wipOutRender()
+                errEl.textContent = 'ส่งออกไม่สำเร็จบางรายการ: ' + fails.map(d => [d.lotNo, d.errorCode, d.message].filter(Boolean).join(': ')).join(', ')
+                return
+            }
+            _wipOutSubmitting = false
+            const n = body.command.length
+            wipOutClose()
+            wipToast(`✓ WIP OUT ${n} Lot → ${locName(_wipOutLocCode)} สำเร็จ`)
+            mrRefresh()
+        } catch (err) {
+            errEl.textContent = 'ส่งออกไม่สำเร็จ: ' + (err?.message || 'Unknown error')
+        } finally {
+            _wipOutSubmitting = false
+            btn.disabled = false
+            btn.innerHTML = '<i class="bi bi-check-lg"></i> Confirm WIP OUT'
+        }
+    }
+
+    // Reserve Location ที่เลือกแล้ว (locationCode) — ช่อง input โชว์ชื่อ + badge Location Type ด้านขวา
+    let _addOrdLocCode  = null
+    let _addOrdLocReady = false
+    function addOrdSetLoc(code) {
+        const loc   = code ? _locNameMap.get(code) : null
+        _addOrdLocCode = loc ? code : null
+        const inp   = document.getElementById('addOrdLocInput')
+        const badge = document.getElementById('addOrdLocBadge')
+        if (loc) inp.value = loc.displayName || code
+        badge.innerHTML = loc && typeof locTypeBadge === 'function' ? locTypeBadge(loc.typeName || loc.type) : ''
+        inp.style.paddingRight = loc ? (badge.offsetWidth + 20) + 'px' : ''
+    }
+    function addOrdPlaceLocDd() {
+        const r  = document.getElementById('addOrdLocInput').getBoundingClientRect()
+        const dd = document.getElementById('addOrdLocDd')
+        Object.assign(dd.style, { top: (r.bottom + 4) + 'px', left: r.left + 'px', width: r.width + 'px', right: 'auto' })
+    }
+
+    // ── Location ที่ user มีสิทธิ์ (My Location / myLocations จาก loadPerLocation — cache จนกว่าจะ logout/login) ──
+    //    ใช้กับช่องเลือก "ปลายทาง" ทั้งหมด (New Request / Clone Order / WIP OUT) — ช่องกรองบนตารางยังเห็นทุก Location
+    //    New Request (WIP IN) กรองต่อให้เหลือเฉพาะ Location Type = WIP
+    let _wipPermReady = null
+    function wipEnsurePermLocs() {
+        if (!_wipPermReady) _wipPermReady = (async () => {
+            if (!_locNameMap.size) await loadLocation()
+            await loadPerLocation()
+        })()
+        return _wipPermReady
+    }
+    function wipPermLocs() {
+        return (myLocations || []).filter(l => l.isActive !== false && l.locationCode)
+    }
+    const wipIsWipType = l => String(l?.typeName || l?.type || '').trim().toLowerCase() === 'wip'
+    function wipWipLocs() { return wipPermLocs().filter(wipIsWipType) }
+    // ค่าเริ่มต้นใช้ได้เฉพาะถ้าอยู่ในรายการที่อนุญาต — ไม่งั้นคืน null (ปล่อยช่องว่างให้เลือกเอง)
+    function wipAllowed(code, list) { return code && list.some(l => l.locationCode === code) ? code : null }
+
+    async function wipNewRequest() {
+        addOrdSetupAutocomplete()
+        document.getElementById('addOrdWoInput').value = ''
+        document.getElementById('addOrdLocInput').value = ''
+        document.getElementById('addOrdPartFilter').value = ''
+        document.getElementById('addOrdError').textContent = ''
+        addOrdResetBom()
+        document.getElementById('addOrderModal').classList.add('show')
+        setTimeout(() => document.getElementById('addOrdWoInput')?.focus(), 50)
+        addOrdSetLoc(null)
+        await wipEnsurePermLocs()
+        if (!_addOrdLocReady) {
+            _addOrdLocReady = true
+            const inp = document.getElementById('addOrdLocInput')
+            ;['focus', 'click', 'input'].forEach(ev => inp.addEventListener(ev, addOrdPlaceLocDd))
+            createLocationAutocomplete({
+                inputId: 'addOrdLocInput', dropdownId: 'addOrdLocDd',
+                locations: wipWipLocs(),   // เฉพาะ Location ที่มีสิทธิ์ + Type WIP
+                emptyText: 'ไม่พบ Location (Type WIP) ที่คุณมีสิทธิ์',
+                onSelect: loc => addOrdSetLoc(loc?.locationCode),
+                onClear:  () => { if (_addOrdLocCode) addOrdSetLoc(null) },   // พิมพ์แก้ = ต้องเลือกจาก dropdown ใหม่
+            })
+        }
+        // ค่าเริ่มต้น = Location ที่กรองอยู่ในหน้านี้ (ถ้ามีสิทธิ์ + เป็น Type WIP) — ไม่งั้นถ้ามีให้เลือกแค่ตัวเดียวก็ใส่ให้เลย
+        const wipLocs = wipWipLocs()
+        if (!_addOrdLocCode) addOrdSetLoc(wipAllowed(_mrLocCode, wipLocs) || (wipLocs.length === 1 ? wipLocs[0].locationCode : null))
+    }
+
+    function addOrdClose() {
+        if (_addOrdSubmitting) return
+        document.getElementById('addOrdWoDd').style.display = 'none'
+        document.getElementById('addOrdLocDd').style.display = 'none'
+        document.getElementById('addOrderModal').classList.remove('show')
+    }
+
+    async function addOrdSubmit() {
+        const errEl = document.getElementById('addOrdError')
+        errEl.textContent = ''
+        if (!_addOrdWo) { errEl.textContent = 'กรุณาเลือก Work Order จากรายการ'; return }
+        const reserveLocation = _addOrdLocCode
+        if (!reserveLocation) { errEl.textContent = 'กรุณาเลือก Reserve Location จากรายการ'; document.getElementById('addOrdLocInput').focus(); return }
+        const picked = _addOrdBom.filter(x => x.picked)
+        if (!picked.length) { errEl.textContent = 'กรุณาเลือกอย่างน้อย 1 รายการจาก BOM'; return }
+        const bad = picked.find(x => !(Number(x.qty) > 0))
+        if (bad) { errEl.textContent = `${bad.partNo}: Request Qty ต้องมากกว่า 0`; return }
+        const items = picked.map(x => ({ workOrderNo: _addOrdWo, partNo: x.partNo, quantity: Number(x.qty), reserveLocation }))
+
+        const btn = document.getElementById('addOrdSubmitBtn')
+        _addOrdSubmitting = true
+        btn.disabled = true
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…'
+        try {
+            await api('/material-requests', 'POST', { items, type: WIP_MR_TYPE })
+            _addOrdSubmitting = false
+            addOrdClose()
+            wipToast(`✓ สร้าง Material Request ${items.length} รายการแล้ว`)
+            mrPage = 1
+            mrRefresh()
+        } catch (err) {
+            errEl.textContent = 'สร้างไม่สำเร็จ: ' + (err?.message || 'Unknown error')
+        } finally {
+            _addOrdSubmitting = false
+            btn.disabled = false
+            btn.innerHTML = '<i class="bi bi-check-lg"></i> Create'
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // CLONE ORDER — สร้าง Material Request ใหม่จาก DOC (ทั้งชุด) หรือ Request เดียว → POST /material-requests
+    // ใช้ W/O + Part No + Request Qty เดิม — user กรอกแค่ Location ปลายทาง (1 ช่องต่อ W/O)
+    // ค่าเริ่มต้นของ Location = Line ของ W/O (getWorkOrderDetail(wo).lineName) ถ้าหาไม่เจอใช้ Reserve Location เดิมของ request
+    // ══════════════════════════════════════════════════════════════════════════
+    let _cloneItems      = []   // [{ workOrderNo, partNo, itemName, qty, unit, oldLoc }]
+    let _cloneWos        = []   // W/O ที่ไม่ซ้ำ (ลำดับตามรายการ)
+    let _cloneSubmitting = false
+    let _cloneToken      = 0
+
+    function wipCloneDoc(key) {
+        const g = wipGroupByDoc(MR_DATA).find(x => x.key === key)
+        if (g) cloneOrdOpen(g.items, g.docId)
+    }
+    function wipCloneRequest(id) {
+        const m = MR_DATA.find(x => x.materialRequestId === id)
+        if (m) cloneOrdOpen([m], `Request ID ${id}`)
+    }
+
+    // หา locationCode จากชื่อ Line ของ W/O — ตรง code ก่อน ไม่งั้นลองเทียบ displayName / locationName / name (ไม่สนตัวพิมพ์)
+    function cloneResolveLoc(lineName) {
+        const s = String(lineName ?? '').trim()
+        if (!s) return ''
+        if (_locNameMap.has(s)) return s
+        const q = s.toLowerCase()
+        const hit = locations.find(l => [l.displayName, l.locationName, l.name]
+            .some(v => v && String(v).trim().toLowerCase() === q))
+        return hit?.locationCode || ''
+    }
+
+    // Location ปลายทางที่เลือกแล้ว (locationCode) ต่อช่อง — ช่อง input โชว์ชื่อ (displayName) + badge Location Type ด้านขวา
+    let _cloneLocSel = []
+    function cloneSetLoc(i, code) {
+        const loc = code ? _locNameMap.get(code) : null
+        _cloneLocSel[i] = loc ? code : null
+        const inp   = document.getElementById('cloneOrdLoc' + i)
+        const badge = document.getElementById('cloneOrdLocBadge' + i)
+        if (inp && loc) inp.value = loc.displayName || code
+        if (badge) badge.innerHTML = loc && typeof locTypeBadge === 'function' ? locTypeBadge(loc.typeName || loc.type) : ''
+        if (inp) inp.style.paddingRight = loc ? (badge.offsetWidth + 20) + 'px' : ''
+    }
+    // dropdown เป็น position:fixed (ไม่โดน overflow ของกล่อง modal ตัด) — วางใต้ช่อง input ทุกครั้งที่เปิด
+    function clonePlaceDd(i) {
+        const inp = document.getElementById('cloneOrdLoc' + i)
+        const dd  = document.getElementById('cloneOrdLocDd' + i)
+        if (!inp || !dd) return
+        const r = inp.getBoundingClientRect()
+        Object.assign(dd.style, { top: (r.bottom + 4) + 'px', left: r.left + 'px', width: r.width + 'px', right: 'auto' })
+    }
+
+    async function cloneOrdOpen(rows, label) {
+        _cloneItems = rows
+            .filter(m => m.workOrder?.moNumber && m.item?.partNo)
+            .map(m => ({
+                workOrderNo: m.workOrder.moNumber,
+                partNo:      m.item.partNo,
+                itemName:    m.item.itemName || '',
+                qty:         Number(m.request?.qty) || 0,
+                unit:        m.item.baseUnit || '',
+                oldLoc:      m.reserveLocation?.locationCode || '',
+            }))
+        if (!_cloneItems.length) { wipToast('ไม่มีรายการที่ Clone ได้ (ไม่มี W/O / Part No)'); return }
+        _cloneWos = wipUniq(_cloneItems.map(x => x.workOrderNo))
+        const token = ++_cloneToken
+
+        document.getElementById('cloneOrdSub').innerHTML =
+            `สร้าง Material Request ใหม่จาก <b>${mrEsc(label)}</b> (${_cloneItems.length} รายการ) — ระบุ Location ปลายทาง (ตั้งต้นจาก Line ของ W/O)`
+        document.getElementById('cloneOrdError').textContent = ''
+        document.getElementById('cloneOrdBody').innerHTML = _cloneItems.map(x => `
+            <tr>
+                <td><span class="ord-mono">${mrEsc(x.workOrderNo)}</span></td>
+                <td>
+                    <div class="ord-mono" style="font-weight:600">${mrEsc(x.partNo)}</div>
+                    ${x.itemName ? `<div class="ord-item-sub">${mrEsc(x.itemName)}</div>` : ''}
+                </td>
+                <td style="text-align:right;font-weight:600">${addOrdFmt(x.qty)}</td>
+                <td style="color:var(--t2);font-size:12px">${mrEsc(x.unit || '-')}</td>
+            </tr>`).join('')
+        document.getElementById('cloneOrdLocs').innerHTML = _cloneWos.map((wo, i) => `
+            <div>
+                <label class="ord-modal-label">Location ปลายทาง${_cloneWos.length > 1 ? ` — W/O <span class="ord-mono">${mrEsc(wo)}</span>` : ''}</label>
+                <div class="loc-wrap">
+                    <i class="bi bi-geo-alt loc-icon" style="font-size:14px"></i>
+                    <input id="cloneOrdLoc${i}" class="loc-input" placeholder="กำลังดึง Line จาก W/O…" autocomplete="off" disabled>
+                    <span id="cloneOrdLocBadge${i}" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none"></span>
+                    <div id="cloneOrdLocDd${i}" class="loc-dd" style="position:fixed;z-index:3300"></div>
+                </div>
+                <div id="cloneOrdLocHint${i}" class="ord-item-sub" style="margin-top:4px"></div>
+            </div>`).join('')
+        _cloneLocSel = _cloneWos.map(() => null)
+        document.getElementById('cloneOrdModal').classList.add('show')
+
+        await wipEnsurePermLocs()
+        if (token !== _cloneToken) return
+        const permLocs = wipPermLocs()   // เฉพาะ Location ที่ user มีสิทธิ์ (My Location)
+        _cloneWos.forEach((_, i) => {
+            const inp = document.getElementById('cloneOrdLoc' + i)
+            ;['focus', 'click', 'input'].forEach(ev => inp.addEventListener(ev, () => clonePlaceDd(i)))
+            createLocationAutocomplete({
+                inputId: 'cloneOrdLoc' + i, dropdownId: 'cloneOrdLocDd' + i,
+                locations: permLocs,
+                emptyText: 'ไม่พบ Location ที่คุณมีสิทธิ์',
+                onSelect: loc => cloneSetLoc(i, loc?.locationCode),
+                onClear:  () => { if (_cloneLocSel[i]) cloneSetLoc(i, null) },   // พิมพ์แก้ = ต้องเลือกจาก dropdown ใหม่
+            })
+        })
+
+        // ดึง Line ของแต่ละ W/O มาเป็นค่าเริ่มต้น (ยิงพร้อมกัน)
+        await Promise.all(_cloneWos.map(async (wo, i) => {
+            let line = '', loc = ''
+            try {
+                const d = await getWorkOrderDetail(wo)
+                line = d?.lineName || ''
+                loc  = cloneResolveLoc(line)
+            } catch { /* ใช้ค่าสำรองด้านล่าง */ }
+            if (token !== _cloneToken) return
+            // ค่าเริ่มต้นต้องอยู่ใน Location ที่มีสิทธิ์ — Line ของ W/O ก่อน ไม่งั้น Reserve Location เดิม ไม่งั้นปล่อยว่าง
+            const lineOk   = wipAllowed(loc, permLocs)
+            const fallback = wipAllowed(_cloneItems.find(x => x.workOrderNo === wo)?.oldLoc, permLocs)
+            const inp  = document.getElementById('cloneOrdLoc' + i)
+            const hint = document.getElementById('cloneOrdLocHint' + i)
+            inp.disabled    = false
+            inp.placeholder = 'Search Location…'
+            inp.value       = ''
+            cloneSetLoc(i, lineOk || fallback)
+            const why = !loc
+                ? `ไม่พบ Line ของ W/O${line ? ` (${mrEsc(line)})` : ''} ใน Location master`
+                : `คุณไม่มีสิทธิ์ใน Line ของ W/O (${mrEsc(locName(loc))})`
+            hint.innerHTML  = lineOk
+                ? `<i class="bi bi-diagram-3"></i> ตั้งต้นจาก Line ของ W/O`
+                : `<span style="color:var(--amber)"><i class="bi bi-exclamation-triangle"></i> ${why}${fallback ? ' — ใช้ Reserve Location เดิมแทน' : ' — กรุณาเลือก Location ปลายทาง'}</span>`
+        }))
+    }
+
+    function cloneOrdClose() {
+        if (_cloneSubmitting) return
+        _cloneToken++
+        document.querySelectorAll('#cloneOrdLocs .loc-dd').forEach(dd => { dd.style.display = 'none' })
+        document.getElementById('cloneOrdModal').classList.remove('show')
+    }
+
+    async function cloneOrdSubmit() {
+        if (_cloneSubmitting) return
+        const errEl = document.getElementById('cloneOrdError')
+        errEl.textContent = ''
+        const locByWo = {}
+        for (let i = 0; i < _cloneWos.length; i++) {
+            const inp = document.getElementById('cloneOrdLoc' + i)
+            if (inp.disabled) { errEl.textContent = 'กำลังดึง Line ของ W/O อยู่ — รอสักครู่'; return }
+            const v = _cloneLocSel[i]
+            if (!v) { errEl.textContent = `กรุณาเลือก Location ปลายทางของ W/O ${_cloneWos[i]} จากรายการ`; inp.focus(); return }
+            locByWo[_cloneWos[i]] = v
+        }
+        const bad = _cloneItems.find(x => !(x.qty > 0))
+        if (bad) { errEl.textContent = `${bad.partNo}: Request Qty เดิมเป็น 0 — Clone ไม่ได้`; return }
+        const items = _cloneItems.map(x => ({
+            workOrderNo: x.workOrderNo, partNo: x.partNo, quantity: x.qty, reserveLocation: locByWo[x.workOrderNo],
+        }))
+
+        const btn = document.getElementById('cloneOrdSubmitBtn')
+        _cloneSubmitting = true
+        btn.disabled = true
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…'
+        try {
+            await api('/material-requests', 'POST', { items, type: WIP_MR_TYPE })
+            _cloneSubmitting = false
+            cloneOrdClose()
+            wipToast(`✓ Clone Order — สร้าง Material Request ${items.length} รายการแล้ว`)
+            mrPage = 1
+            mrRefresh()
+        } catch (err) {
+            errEl.textContent = 'สร้างไม่สำเร็จ: ' + (err?.message || 'Unknown error')
+        } finally {
+            _cloneSubmitting = false
+            btn.disabled = false
+            btn.innerHTML = '<i class="bi bi-check-lg"></i> Create'
+        }
+    }
+
+    // ── Permission ── Admin เข้าได้เสมอ / ที่เหลือต้องมี WMS.UI.Page.WIP ใน user.permissions (localStorage 'user')
+    //    ไม่มีสิทธิ์ → ซ่อนเนื้อหาทั้งหน้า แสดงข้อความแทน และไม่โหลดข้อมูลเลย (เหมือนหน้า Consume Stock)
+    const WIP_PAGE_PERM = 'WMS.UI.Page.WIP'
+    const WIP_CAN_PAGE = (() => {
+        try {
+            const user = JSON.parse(localStorage.getItem('user') || '{}')
+            const roles = Array.isArray(user.roles) ? user.roles : []
+            const perms = Array.isArray(user.permissions) ? user.permissions : []
+            return roles.includes('Admin') || perms.includes(WIP_PAGE_PERM)
+        } catch (_) { return false }
+    })()
+
+    if (WIP_CAN_PAGE) {
+        mrInit()
+    } else {
+        document.getElementById('wipPage').style.display = 'none'
+        document.getElementById('wipNoAccess').style.display = ''
+    }
+</script>
+}

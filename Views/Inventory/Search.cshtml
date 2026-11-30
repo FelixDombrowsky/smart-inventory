@@ -3,9 +3,20 @@
 }
 <link rel="stylesheet" href="css/master-shared.css"/>
 <style>
-/* ── Search: Part No. → Work Order ที่รับเข้าได้ (GET /workorder/workorders/recommend/{partNo}) ── */
+/* ── Search: 3 หน้าย่อย — Lot Search (/inventory/lots) / Label Parse (/label/parse) / Part No. Search (by-parts + recommend เทียบกัน) ── */
+.srch-tabs { display:flex; gap:4px; padding:10px 14px 0; border-bottom:1px solid var(--border); overflow-x:auto; }
+.srch-tab {
+    display:inline-flex; align-items:center; gap:7px; padding:10px 16px; border:none; background:transparent; cursor:pointer;
+    font-family:inherit; font-size:13.5px; font-weight:600; color:var(--t2); border-bottom:2.5px solid transparent; white-space:nowrap;
+}
+.srch-tab small { font-weight:500; color:var(--t3); font-size:11.5px; }
+.srch-tab:hover { color:var(--navy); }
+.srch-tab.active { color:var(--blue); border-bottom-color:var(--blue); }
+.srch-tab.active small { color:var(--blue); opacity:.75; }
+.srch-pane[hidden] { display:none; }
+
 .srch-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:16px 18px; border-bottom:1px solid var(--border); }
-.srch-input-wrap { position:relative; flex:1 1 320px; max-width:460px; }
+.srch-input-wrap { position:relative; flex:1 1 320px; max-width:520px; }
 .srch-input-wrap > i { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:var(--t3); pointer-events:none; }
 .srch-input {
     width:100%; height:44px; padding:0 14px 0 40px; box-sizing:border-box;
@@ -21,14 +32,25 @@
 .srch-btn:disabled { opacity:.6; cursor:not-allowed; }
 .srch-btn:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
 .srch-hint { font-size:12.5px; color:var(--t2); }
+/* ปุ่มเปิดกล้องสแกน — กำลังเปิดอยู่ = แดง (กดอีกทีปิด) */
+.srch-cam-btn {
+    height:44px; width:48px; border:1.5px solid var(--border); border-radius:11px; background:var(--card); color:var(--blue);
+    font-size:18px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;
+}
+.srch-cam-btn:hover { border-color:var(--blue); }
+.srch-cam-btn.on { background:var(--red); border-color:var(--red); color:#fff; }
+.srch-cam-wrap { padding:14px 18px 0; }
+.srch-cam-wrap .bc-card { margin-bottom:0; }
 .srch-summary { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 18px; border-bottom:1px solid var(--border); font-size:13px; color:var(--t2); }
 .srch-summary b { color:var(--navy); }
+.srch-summary[hidden] { display:none; }
 .srch-part { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:700; color:var(--navy); }
 .srch-empty { padding:48px 18px; text-align:center; color:var(--t3); font-size:13.5px; }
 .srch-empty > i { display:block; font-size:28px; margin-bottom:8px; opacity:.6; }
 .srch-table td.num, .srch-table th.num { text-align:right; font-variant-numeric:tabular-nums; }
-.srch-wo { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:700; color:var(--blue); text-decoration:none; }
-.srch-wo:hover { text-decoration:underline; }
+.srch-table th, .srch-table td { white-space:nowrap; }
+.srch-wo, .srch-lot { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:700; color:var(--blue); text-decoration:none; }
+.srch-wo:hover, .srch-lot:hover { text-decoration:underline; }
 .srch-remaining { font-weight:700; color:var(--navy); }
 .srch-remaining.zero { color:var(--t3); font-weight:500; }
 .srch-date.late { color:var(--red); font-weight:700; }
@@ -36,47 +58,133 @@
 .srch-rate-track { width:70px; height:7px; border-radius:20px; background:var(--border); overflow:hidden; flex-shrink:0; }
 .srch-rate-fill { height:100%; border-radius:20px; }
 .srch-rate-lbl { font-size:11.5px; font-weight:700; min-width:38px; text-align:right; }
+
+/* Label Parse — key / value ของผล parse */
+.srch-kv { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:1px; background:var(--border); border-bottom:1px solid var(--border); }
+.srch-kv-item { background:var(--card); padding:10px 16px; min-width:0; }
+.srch-kv-key { font-size:11px; font-weight:700; color:var(--t3); text-transform:uppercase; letter-spacing:.04em; }
+.srch-kv-val { font-size:14px; font-weight:600; color:var(--navy); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break:break-all; }
+.srch-kv-val.empty { color:var(--t3); font-weight:400; }
+.srch-raw { margin:0; padding:14px 18px; font-size:12px; background:var(--bg); color:var(--text, var(--navy)); white-space:pre-wrap; word-break:break-all; max-height:320px; overflow:auto; }
+.srch-raw-toggle { background:none; border:none; color:var(--blue); font-family:inherit; font-size:12.5px; font-weight:600; cursor:pointer; padding:10px 18px; }
+
+/* Part No. Search — 2 ตารางเทียบกัน */
+.srch-cmp { display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:14px; padding:14px; }
+.srch-cmp-card { border:1px solid var(--border); border-radius:12px; overflow:hidden; min-width:0; background:var(--card); }
+.srch-cmp-head { display:flex; align-items:center; gap:8px; padding:11px 14px; border-bottom:1px solid var(--border); font-size:13px; font-weight:700; color:var(--navy); }
+.srch-cmp-head code { font-size:11px; font-weight:500; color:var(--t3); }
+.srch-cmp-head .cnt { margin-left:auto; font-size:12px; color:var(--t2); font-weight:600; }
+.srch-cmp-body { overflow:auto; max-height:60vh; }
+.srch-only { display:inline-block; margin-left:6px; padding:1px 7px; border-radius:20px; font-size:10.5px; font-weight:700; background:#fff3e0; color:var(--amber); border:1px solid var(--amber); }
+.srch-legend { display:inline-flex; align-items:center; gap:6px; }
+.srch-legend .dot { width:9px; height:9px; border-radius:50%; }
 </style>
 
 <div class="section-card">
-    <!-- ใส่ Part No. แล้ว Enter / กด Search — ?partNo=xxx ใน URL ค้นให้อัตโนมัติตอนเปิดหน้า -->
-    <form class="srch-bar" onsubmit="event.preventDefault(); srchRun()">
-        <div class="srch-input-wrap">
-            <i class="bi bi-upc-scan"></i>
-            <input id="srchPartNo" class="srch-input" placeholder="Part No. เช่น 5509567387" autocomplete="off"
-                   aria-label="Part No." autofocus>
+    <!-- หน้าย่อย — จำไว้ใน URL (?tab=lot|label|part) / ลิงก์เก่า ?partNo= เปิดแท็บ Part No. Search ให้ -->
+    <div class="srch-tabs" role="tablist">
+        <button type="button" class="srch-tab" data-tab="lot" role="tab" onclick="srchTab('lot')"><i class="bi bi-box-seam"></i> Lot Search <small>Internal</small></button>
+        <button type="button" class="srch-tab" data-tab="label" role="tab" onclick="srchTab('label')"><i class="bi bi-upc-scan"></i> Label Parse <small>External</small></button>
+        <button type="button" class="srch-tab" data-tab="part" role="tab" onclick="srchTab('part')"><i class="bi bi-diagram-3"></i> Part No. Search</button>
+    </div>
+
+    <!-- กล้องสแกน (ใช้ร่วมทุกแท็บ) — อ่านได้แล้วใส่ช่องของแท็บที่เปิดอยู่ ปิดกล้อง แล้วค้นหาให้เลย (ดู srchCamDetect) -->
+    <div class="srch-cam-wrap" id="srchCamWrap" hidden><partial name="_BarcodeScannerSection" /></div>
+
+    <!-- ═══ 1) Lot Search — POST /inventory/lots { lotNo } ═══ -->
+    <div class="srch-pane" id="srchPaneLot" hidden>
+        <form class="srch-bar" onsubmit="event.preventDefault(); lotRun()">
+            <div class="srch-input-wrap">
+                <i class="bi bi-qr-code-scan"></i>
+                <input id="lotInput" class="srch-input" placeholder="Lot No. หรือสแกน QR ของ Lot" autocomplete="off" aria-label="Lot No.">
+            </div>
+            <button type="button" class="srch-cam-btn" onclick="srchToggleCam()" title="เปิดกล้องสแกน" aria-label="เปิดกล้องสแกน"><i class="bi bi-camera"></i></button>
+            <button type="submit" class="srch-btn" id="lotBtn"><i class="bi bi-search"></i> Search</button>
+            <span class="srch-hint">ค้นหา Lot ในระบบ</span>
+        </form>
+        <div class="srch-summary" id="lotSummary" hidden></div>
+        <!-- Raw response ของ POST /inventory/lots ตามจริง (ไม่แปลงอะไร) — เปิด/ปิดด้วยปุ่มใน lotSummary (lotToggleRaw) -->
+        <pre class="srch-raw" id="lotRaw" hidden></pre>
+        <div style="overflow-x:auto">
+            <table class="inv-table srch-table">
+                <thead>
+                    <tr>
+                        <th>Lot No.</th>
+                        <th>Part No.</th>
+                        <th>Description</th>
+                        <th>W/O</th>
+                        <th>Initial W/O</th>
+                        <th>Location</th>
+                        <th>Status</th>
+                        <th class="num">On Hand</th>
+                        <th class="num">Reserved</th>
+                        <th class="num">Available</th>
+                        <th>Created At</th>
+                    </tr>
+                </thead>
+                <tbody id="lotBody">
+                    <tr><td colspan="11"><div class="srch-empty"><i class="bi bi-box-seam"></i>ใส่ Lot No. หรือสแกน QR แล้วกด Search</div></td></tr>
+                </tbody>
+            </table>
         </div>
-        <button type="submit" class="srch-btn" id="srchBtn"><i class="bi bi-search"></i> Search</button>
-        <span class="srch-hint">ค้นหา Work Order ที่ Part นี้รับเข้าได้</span>
-    </form>
-    <div class="srch-summary" id="srchSummary" hidden></div>
-    <div style="overflow-x:auto">
-        <table class="inv-table srch-table">
-            <thead>
-                <tr>
-                    <th>Work Order</th>
-                    <th>Model</th>
-                    <th>Target Date</th>
-                    <th class="num">Required</th>
-                    <th class="num">Consumed</th>
-                    <th class="num">Additional</th>
-                    <th class="num">Remaining</th>
-                    <th class="num">On Hand</th>
-                    <th class="num">On Hand Rate</th>
-                </tr>
-            </thead>
-            <tbody id="srchBody">
-                <tr><td colspan="9"><div class="srch-empty"><i class="bi bi-search"></i>ใส่ Part No. แล้วกด Search</div></td></tr>
-            </tbody>
-        </table>
+    </div>
+
+    <!-- ═══ 2) Label Parse — POST /label/parse { rawData } ═══ -->
+    <div class="srch-pane" id="srchPaneLabel" hidden>
+        <form class="srch-bar" onsubmit="event.preventDefault(); lblRun()">
+            <div class="srch-input-wrap">
+                <i class="bi bi-upc-scan"></i>
+                <input id="lblInput" class="srch-input" placeholder="สแกนบาร์โค้ดของ Supplier / วาง Raw Barcode" autocomplete="off" aria-label="Raw Barcode">
+            </div>
+            <button type="button" class="srch-cam-btn" onclick="srchToggleCam()" title="เปิดกล้องสแกน" aria-label="เปิดกล้องสแกน"><i class="bi bi-camera"></i></button>
+            <button type="submit" class="srch-btn" id="lblBtn"><i class="bi bi-search"></i> Parse</button>
+            <span class="srch-hint">อ่านข้อมูลจากบาร์โค้ดภายนอก</span>
+        </form>
+        <div class="srch-summary" id="lblSummary" hidden></div>
+        <div id="lblResult">
+            <div class="srch-empty"><i class="bi bi-upc-scan"></i>สแกนหรือวาง Raw Barcode แล้วกด Parse</div>
+        </div>
+    </div>
+
+    <!-- ═══ 3) Part No. Search — POST /workorder/search-workorders-by-parts + GET /workorder/workorders/recommend/{partNo} ═══ -->
+    <div class="srch-pane" id="srchPanePart" hidden>
+        <form class="srch-bar" onsubmit="event.preventDefault(); srchRun()">
+            <div class="srch-input-wrap">
+                <i class="bi bi-upc-scan"></i>
+                <input id="srchPartNo" class="srch-input" placeholder="Part No. หรือสแกน Lot (อ่าน Part No. ของ Lot ให้)" autocomplete="off" aria-label="Part No. หรือ Lot No.">
+            </div>
+            <button type="button" class="srch-cam-btn" onclick="srchToggleCam()" title="เปิดกล้องสแกน" aria-label="เปิดกล้องสแกน"><i class="bi bi-camera"></i></button>
+            <button type="submit" class="srch-btn" id="srchBtn"><i class="bi bi-search"></i> Search</button>
+            <span class="srch-hint">เทียบ Work Order ของ Part นี้ 2 แหล่ง</span>
+        </form>
+        <div class="srch-summary" id="srchSummary" hidden></div>
+        <div class="srch-cmp">
+            <div class="srch-cmp-card">
+                <div class="srch-cmp-head"><i class="bi bi-search"></i> By Parts <code>search-workorders-by-parts</code><span class="cnt" id="srchCntA"></span></div>
+                <div class="srch-cmp-body" id="srchTblA"><div class="srch-empty"><i class="bi bi-search"></i>ใส่ Part No. แล้วกด Search</div></div>
+            </div>
+            <div class="srch-cmp-card">
+                <div class="srch-cmp-head"><i class="bi bi-stars"></i> Recommend <code>workorders/recommend</code><span class="cnt" id="srchCntB"></span></div>
+                <div class="srch-cmp-body" id="srchTblB"><div class="srch-empty"><i class="bi bi-search"></i>ใส่ Part No. แล้วกด Search</div></div>
+            </div>
+        </div>
     </div>
 </div>
 
 @section Scripts {
 <script src="js/api.js"></script>
+<script src="js/locationTypeMeta.js"></script>
+<script src="js/loadLocation.js"></script>
+<script src="lib/html5-qrcode/html5-qrcode.min.js"></script>
+<script src="js/barcodeScanner.js"></script>
 <script>
     const _srchEsc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
     const _srchNum = v => (Number(v) || 0).toLocaleString()
+    const _srchEmpty = (cols, icon, msg, color) =>
+        `<tr><td colspan="${cols}"><div class="srch-empty"${color ? ` style="color:${color}"` : ''}><i class="bi ${icon}"></i>${msg}</div></td></tr>`
+    const _srchLoading = cols => `<tr><td colspan="${cols}"><div class="srch-empty"><span class="spinner-border spinner-border-sm me-2"></span>Searching…</div></td></tr>`
+    const _srchWoLink = wo => wo
+        ? `<a class="srch-wo" href="Inventory/WorkOrderLots?mo=${encodeURIComponent(wo)}" title="เปิดดู Work Order">${_srchEsc(wo)}</a>` : '—'
 
     // YYYY-MM-DD (เลี่ยง locale th-TH ที่ได้ปี พ.ศ.) — targetDate เป็น UTC เที่ยงคืนของวันถัดไปตามเวลาไทย เลยแปลงเป็นเวลาเครื่องก่อน
     function _srchDate(iso) {
@@ -86,7 +194,279 @@
         const p = n => String(n).padStart(2, '0')
         return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
     }
+    function _srchDateTime(iso) {
+        if (!iso) return '—'
+        const d = new Date(iso)
+        if (isNaN(d)) return _srchEsc(iso)
+        const p = n => String(n).padStart(2, '0')
+        return `${_srchDate(iso)} ${p(d.getHours())}:${p(d.getMinutes())}`
+    }
 
+    // QR ของเรา (JSON มี lotNo) → เอา lotNo / ไม่ใช่ JSON = ค่าที่พิมพ์ตรงๆ
+    function _srchLotFromInput(raw) {
+        try { const o = JSON.parse(raw); if (o && typeof o === 'object') return { lotNo: String(o.lotNo ?? '').trim(), partNo: String(o.partNo ?? '').trim() } } catch (_) {}
+        return null
+    }
+
+    // ══════════ หน้าย่อย — ?tab=lot|label|part ══════════
+    const SRCH_TABS = { lot: 'srchPaneLot', label: 'srchPaneLabel', part: 'srchPanePart' }
+    const SRCH_INPUT = { lot: 'lotInput', label: 'lblInput', part: 'srchPartNo' }
+    let _srchTab = 'lot'
+    function srchTab(tab, keepUrl) {
+        if (!SRCH_TABS[tab]) tab = 'lot'
+        _srchTab = tab
+        Object.entries(SRCH_TABS).forEach(([k, id]) => { document.getElementById(id).hidden = k !== tab })
+        document.querySelectorAll('.srch-tab').forEach(b => {
+            const on = b.dataset.tab === tab
+            b.classList.toggle('active', on)
+            b.setAttribute('aria-selected', String(on))
+        })
+        if (!keepUrl) srchSetUrl({ tab })
+        setTimeout(() => document.getElementById(SRCH_INPUT[tab])?.focus(), 0)
+    }
+    // จำแท็บ + คำค้นไว้ใน URL — refresh / แชร์ลิงก์แล้วได้ผลเดิม
+    function srchSetUrl(params) {
+        const q = new URLSearchParams({ tab: _srchTab, ...params })
+        history.replaceState(null, '', `${location.pathname}?${q}`)
+    }
+
+    // ══════════ 1) LOT SEARCH — POST /inventory/lots { lotNo, page, pageSize } ══════════
+    // Location = ชื่อ (displayName) + badge type (icon+สีตาม locationTypeMeta.js) — join จาก location master (_locNameMap ของ loadLocation.js)
+    // โหลด master ครั้งเดียวตอนค้นหาครั้งแรก (getLocationMaster cache ร่วมกับหน้าอื่นอยู่แล้ว) — ไม่เจอใน master = โชว์ code เฉยๆ
+    let _lotLocReady = null
+    const lotEnsureLocations = () => (_lotLocReady ??= loadLocation())
+    function lotLocCell(code) {
+        if (!code) return '—'
+        const loc  = _locNameMap.get(code)
+        const name = loc?.displayName || code
+        return `<div style="display:flex;align-items:center;gap:8px">
+            <div><div style="font-weight:600;color:var(--navy)">${_srchEsc(name)}</div>${name !== code ? `<div class="srch-kv-key" style="text-transform:none">${_srchEsc(code)}</div>` : ''}</div>
+            ${loc?.typeName ? locTypeBadge(_srchEsc(loc.typeName)) : ''}
+        </div>`
+    }
+    let _lotToken = 0
+    async function lotRun() {
+        const inp  = document.getElementById('lotInput')
+        const raw  = inp.value.trim()
+        const body = document.getElementById('lotBody')
+        const sum  = document.getElementById('lotSummary')
+        if (!raw) { inp.focus(); return }
+        const lotNo = _srchLotFromInput(raw)?.lotNo || raw
+        if (lotNo !== raw) inp.value = lotNo   // สแกน QR มา → โชว์เลข Lot แทน JSON
+        srchSetUrl({ q: lotNo })
+
+        const token = ++_lotToken
+        const btn = document.getElementById('lotBtn')
+        btn.disabled = true
+        sum.hidden = true
+        const rawEl = document.getElementById('lotRaw')
+        rawEl.hidden = true
+        rawEl.textContent = ''
+        body.innerHTML = _srchLoading(11)
+        try {
+            const [res] = await Promise.all([api('/inventory/lots', 'POST', { lotNo, page: 1, pageSize: 50 }), lotEnsureLocations()])
+            if (token !== _lotToken) return
+            rawEl.textContent = JSON.stringify(res, null, 2)
+            const rows = Array.isArray(res) ? res : (res?.data ?? [])
+            const total = res?.pagination?.totalCount ?? res?.totalCount ?? rows.length
+            sum.innerHTML = `Lot <span class="srch-part">${_srchEsc(lotNo)}</span> พบ <b>${Number(total).toLocaleString()}</b> Lot` +
+                (total > rows.length ? ` (แสดง ${rows.length})` : '') +
+                `<button type="button" class="srch-raw-toggle" id="lotRawBtn" style="margin-left:auto;padding:0" onclick="lotToggleRaw()"><i class="bi bi-code-slash"></i> Raw Data</button>`
+            sum.hidden = false
+            body.innerHTML = rows.length ? rows.map(x => {
+                const oh = Number(x.onHandQty) || 0, rs = Number(x.reservedQty) || 0
+                return `<tr>
+                    <td><a class="srch-lot" href="Inventory/LotDetail?lot=${encodeURIComponent(x.lotNo ?? '')}">${_srchEsc(x.lotNo ?? '—')}</a></td>
+                    <td class="srch-part">${_srchEsc(x.partNo ?? '—')}</td>
+                    <td>${_srchEsc(x.description ?? '—')}</td>
+                    <td>${_srchWoLink(x.workOrder)}</td>
+                    <td>${_srchWoLink(x.initialWorkOrder)}</td>
+                    <td>${lotLocCell(x.location)}</td>
+                    <td>${_srchEsc(x.statusName ?? x.status ?? '—')}</td>
+                    <td class="num">${_srchNum(oh)}</td>
+                    <td class="num">${_srchNum(rs)}</td>
+                    <td class="num">${_srchNum(x.availableQty ?? (oh - rs))}</td>
+                    <td>${_srchDateTime(x.createdAt)}</td>
+                </tr>`
+            }).join('') : _srchEmpty(11, 'bi-inbox', 'ไม่พบ Lot นี้ในระบบ')
+        } catch (err) {
+            if (token !== _lotToken) return
+            body.innerHTML = _srchEmpty(11, 'bi-exclamation-circle', `ค้นหาไม่สำเร็จ: ${_srchEsc(err.message)}`, 'var(--red)')
+        } finally {
+            if (token === _lotToken) btn.disabled = false
+        }
+    }
+
+    // ปุ่ม Raw Data — โชว์/ซ่อน response ดิบของ /inventory/lots (ทั้งก้อนตามที่ API ส่งมา รวม pagination)
+    function lotToggleRaw() {
+        const el  = document.getElementById('lotRaw')
+        const btn = document.getElementById('lotRawBtn')
+        el.hidden = !el.hidden
+        if (btn) btn.innerHTML = el.hidden ? '<i class="bi bi-code-slash"></i> Raw Data' : '<i class="bi bi-table"></i> ซ่อน Raw Data'
+    }
+
+    // ══════════ 2) LABEL PARSE — POST /label/parse { rawData } ══════════
+    // โชว์ทุก field ที่ได้กลับมา (key / value) — field หลักขึ้นก่อนตามลำดับนี้ ที่เหลือต่อท้ายตามที่ API ส่งมา
+    const LBL_FIRST = ['formatType', 'partNo', 'description', 'qty', 'quantity', 'unit', 'mainWorkOrder', 'subWorkder', 'subWorkOrder', 'workOrder',
+                       'vendor', 'dateCode', 'tradingCode', 'po', 'invoiceNo', 'inventoryNo', 'barcodeSerial', 'traceId', 'wH_TraceId', 'itemType']
+    let _lblToken = 0
+    async function lblRun() {
+        const inp = document.getElementById('lblInput')
+        const raw = inp.value.trim()
+        const out = document.getElementById('lblResult')
+        const sum = document.getElementById('lblSummary')
+        if (!raw) { inp.focus(); return }
+        srchSetUrl({ q: raw })
+
+        const token = ++_lblToken
+        const btn = document.getElementById('lblBtn')
+        btn.disabled = true
+        sum.hidden = true
+        out.innerHTML = `<div class="srch-empty"><span class="spinner-border spinner-border-sm me-2"></span>Parsing…</div>`
+        try {
+            const res = await api('/label/parse', 'POST', { rawData: raw })
+            if (token !== _lblToken) return
+            const d = res?.data ?? res
+            if (!d || typeof d !== 'object') { out.innerHTML = `<div class="srch-empty"><i class="bi bi-inbox"></i>ไม่มีข้อมูลจากการ parse</div>`; return }
+            const unknown = d.formatType === 'UNKNOWN'
+            sum.innerHTML = unknown
+                ? `<span style="color:var(--red);font-weight:700"><i class="bi bi-exclamation-triangle"></i> ไม่รู้จักรูปแบบบาร์โค้ดนี้</span>`
+                : `Format <b>${_srchEsc(d.formatType ?? '—')}</b>` + (d.partNo ? ` · Part <span class="srch-part">${_srchEsc(d.partNo)}</span>
+                    · <a class="srch-wo" href="#" onclick="event.preventDefault(); srchFromLabel('${_srchEsc(String(d.partNo).replace(/'/g, "\\'"))}')">ค้นหา W/O ของ Part นี้ →</a>` : '')
+            sum.hidden = false
+            const keys = [...LBL_FIRST.filter(k => k in d), ...Object.keys(d).filter(k => !LBL_FIRST.includes(k) && k !== 'rawData')]
+            const val = v => {
+                if (v == null || v === '' || v === '-') return `<div class="srch-kv-val empty">—</div>`
+                return `<div class="srch-kv-val">${_srchEsc(typeof v === 'object' ? JSON.stringify(v) : v)}</div>`
+            }
+            out.innerHTML = `<div class="srch-kv">${keys.map(k => `<div class="srch-kv-item"><div class="srch-kv-key">${_srchEsc(k)}</div>${val(d[k])}</div>`).join('')}</div>
+                <button type="button" class="srch-raw-toggle" onclick="const p=this.nextElementSibling;p.hidden=!p.hidden;this.textContent=p.hidden?'ดู JSON ทั้งหมด':'ซ่อน JSON'">ดู JSON ทั้งหมด</button>
+                <pre class="srch-raw" hidden>${_srchEsc(JSON.stringify(d, null, 2))}</pre>`
+        } catch (err) {
+            if (token !== _lblToken) return
+            out.innerHTML = `<div class="srch-empty" style="color:var(--red)"><i class="bi bi-exclamation-circle"></i>Parse ไม่สำเร็จ: ${_srchEsc(err.message)}</div>`
+        } finally {
+            if (token === _lblToken) btn.disabled = false
+        }
+    }
+    // Label Parse → Part No. Search ของ Part ที่อ่านได้
+    function srchFromLabel(partNo) {
+        document.getElementById('srchPartNo').value = partNo
+        srchTab('part')
+        srchRun()
+    }
+
+    // ══════════ 3) PART NO. SEARCH ══════════
+    //  ใส่ Part No. หรือสแกน Lot (Lot No. / QR ของเรา) → หา Part No. ของ Lot นั้นก่อน (POST /inventory/lots — เจอ Lot ตรงตัว = ใช้ partNo ของ Lot
+    //  ไม่เจอ = ถือว่าที่ใส่มาคือ Part No.) แล้วยิง 2 แหล่งพร้อมกัน วาดเป็น 2 ตารางเทียบกัน:
+    //   A) POST /workorder/search-workorders-by-parts { partNos: [partNo] }
+    //   B) GET  /workorder/workorders/recommend/{partNo}
+    //  W/O ที่มีแค่ฝั่งเดียว = ป้าย "มีแค่ฝั่งนี้" (ส้ม) — W/O ที่มีทั้ง 2 ฝั่งไม่มีป้าย
+    let _srchToken = 0   // กันผลของการค้นหารอบเก่ามาทับรอบใหม่ (กด Search ซ้ำเร็วๆ)
+
+    async function srchResolvePart(raw) {
+        const qr = _srchLotFromInput(raw)
+        if (qr?.partNo) return { partNo: qr.partNo, lotNo: qr.lotNo || null }
+        const lotNo = qr?.lotNo || raw
+        try {
+            const res  = await api('/inventory/lots', 'POST', { lotNo, page: 1, pageSize: 5 })
+            const rows = Array.isArray(res) ? res : (res?.data ?? [])
+            const hit  = rows.find(l => String(l.lotNo ?? '').toLowerCase() === lotNo.toLowerCase())
+            if (hit?.partNo) return { partNo: String(hit.partNo).trim(), lotNo: hit.lotNo }
+        } catch (_) {}
+        return { partNo: raw, lotNo: null }
+    }
+
+    // W/O ของแถว (field ต่างกันได้ตามแหล่ง)
+    const _srchRowWo = x => String(x?.workOrderNo ?? x?.moNumber ?? x?.workOrder ?? x?.mo ?? '').trim()
+
+    // ผลของ by-parts อาจซ้อนเป็น { partNo, workOrders: [...] } — แตก array ลูกออกมาเป็นแถว (เติม field ของแม่ที่เป็นค่าเดี่ยวให้)
+    function _srchFlatten(list) {
+        return list.flatMap(item => {
+            if (!item || typeof item !== 'object') return []
+            const arrKey = Object.keys(item).find(k => Array.isArray(item[k]) && item[k].some(c => c && typeof c === 'object'))
+            if (!arrKey) return [item]
+            const parent = Object.fromEntries(Object.entries(item).filter(([, v]) => v == null || typeof v !== 'object'))
+            return item[arrKey].map(c => ({ ...parent, ...c }))
+        })
+    }
+
+    async function srchRun() {
+        const inp  = document.getElementById('srchPartNo')
+        const raw  = inp.value.trim()
+        const sum  = document.getElementById('srchSummary')
+        if (!raw) { inp.focus(); return }
+
+        const token = ++_srchToken
+        const btn   = document.getElementById('srchBtn')
+        btn.disabled = true
+        sum.hidden = true
+        const loading = `<div class="srch-empty"><span class="spinner-border spinner-border-sm me-2"></span>Searching…</div>`
+        document.getElementById('srchTblA').innerHTML = loading
+        document.getElementById('srchTblB').innerHTML = loading
+        document.getElementById('srchCntA').textContent = document.getElementById('srchCntB').textContent = ''
+        try {
+            const { partNo, lotNo } = await srchResolvePart(raw)
+            if (token !== _srchToken) return
+            inp.value = partNo
+            srchSetUrl({ partNo })
+            const fail = err => ({ error: err.message || 'error' })
+            const [a, b] = await Promise.all([
+                api('/workorder/search-workorders-by-parts', 'POST', { partNos: [partNo] }).catch(fail),
+                api(`/workorder/workorders/recommend/${encodeURIComponent(partNo)}`, 'GET').catch(fail),
+            ])
+            if (token !== _srchToken) return
+            const rowsOf = r => r?.error ? null : (Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : Array.isArray(r?.data?.data) ? r.data.data : [])
+            const rowsA = rowsOf(a) && _srchFlatten(rowsOf(a))
+            const rowsB = rowsOf(b)
+            srchRenderCompare(partNo, lotNo, rowsA, a?.error, rowsB, b?.error)
+        } finally {
+            if (token === _srchToken) btn.disabled = false
+        }
+    }
+
+    function srchRenderCompare(partNo, lotNo, rowsA, errA, rowsB, errB) {
+        const setA = new Set((rowsA || []).map(_srchRowWo).filter(Boolean))
+        const setB = new Set((rowsB || []).map(_srchRowWo).filter(Boolean))
+        const both = [...setA].filter(w => setB.has(w)).length
+        const sum  = document.getElementById('srchSummary')
+        sum.innerHTML = (lotNo ? `Lot <span class="srch-part">${_srchEsc(lotNo)}</span> → ` : '') +
+            `Part <span class="srch-part">${_srchEsc(partNo)}</span>` +
+            (rowsA && rowsB ? ` · ตรงกันทั้ง 2 ฝั่ง <b>${both}</b> W/O · มีแค่ By Parts <b>${setA.size - both}</b> · มีแค่ Recommend <b>${setB.size - both}</b>
+                <span class="srch-legend"><span class="srch-only">มีแค่ฝั่งนี้</span></span>` : '')
+        sum.hidden = false
+
+        const box = (id, cntId, rows, err, other, render) => {
+            const el = document.getElementById(id)
+            document.getElementById(cntId).textContent = rows ? `${rows.length.toLocaleString()} แถว` : ''
+            if (err)          { el.innerHTML = `<div class="srch-empty" style="color:var(--red)"><i class="bi bi-exclamation-circle"></i>ค้นหาไม่สำเร็จ: ${_srchEsc(err)}</div>`; return }
+            if (!rows.length) { el.innerHTML = `<div class="srch-empty"><i class="bi bi-inbox"></i>ไม่พบ Work Order</div>`; return }
+            const only = x => { const w = _srchRowWo(x); return w && other && !other.has(w) ? `<span class="srch-only" title="ไม่มี W/O นี้ในอีกฝั่ง">มีแค่ฝั่งนี้</span>` : '' }
+            el.innerHTML = render(rows, only)
+        }
+        box('srchTblA', 'srchCntA', rowsA, errA, rowsB ? setB : null, srchByPartsTable)
+        box('srchTblB', 'srchCntB', rowsB, errB, rowsA ? setA : null, srchRecommendTable)
+    }
+
+    // A) by-parts — ยังไม่รู้ shape แน่นอน: คอลัมน์ตาม field ที่ได้มาจริง (W/O ขึ้นก่อน, ตัด field ที่เป็น object/array ออก)
+    function srchByPartsTable(rows, only) {
+        const woKey = ['workOrderNo', 'moNumber', 'workOrder', 'mo'].find(k => rows.some(r => r[k] != null))
+        const keys  = [...new Set(rows.flatMap(r => Object.keys(r)))]
+            .filter(k => k !== woKey && rows.some(r => r[k] != null && typeof r[k] !== 'object'))
+        const isNum  = k => rows.every(r => r[k] == null || typeof r[k] === 'number')
+        const isDate = k => /date|time|At$/i.test(k)
+        const cell = (k, v) => v == null || v === '' ? '—'
+            : isDate(k) ? _srchDateTime(v)
+            : typeof v === 'number' ? v.toLocaleString()
+            : _srchEsc(v)
+        return `<table class="inv-table srch-table"><thead><tr>
+                ${woKey ? '<th>Work Order</th>' : ''}${keys.map(k => `<th${isNum(k) ? ' class="num"' : ''}>${_srchEsc(k)}</th>`).join('')}
+            </tr></thead><tbody>${rows.map(r => `<tr>
+                ${woKey ? `<td>${_srchWoLink(r[woKey])}${only(r)}</td>` : ''}${keys.map(k => `<td${isNum(k) ? ' class="num"' : ''}>${cell(k, r[k])}</td>`).join('')}
+            </tr>`).join('')}</tbody></table>`
+    }
+
+    // B) recommend — คอลัมน์เดิมของหน้านี้
     // On Hand Rate = onHandQty / requiredQty — คำนวณเองจากตัวเลขในแถว (ไม่พึ่งหน่วยของ onHandRate ที่ API ส่งมา ซึ่งยังไม่ชัดว่าเป็น 0–1 หรือ %)
     function _srchRate(x) {
         const req = Number(x.requiredQty) || 0
@@ -97,72 +477,102 @@
             <span class="srch-rate-lbl" style="color:${color}">${pct.toFixed(0)}%</span>
         </div>`
     }
-
-    let _srchToken = 0   // กันผลของการค้นหารอบเก่ามาทับรอบใหม่ (กด Search ซ้ำเร็วๆ)
-
-    async function srchRun() {
-        const partNo = document.getElementById('srchPartNo').value.trim()
-        const body   = document.getElementById('srchBody')
-        const sum    = document.getElementById('srchSummary')
-        if (!partNo) { document.getElementById('srchPartNo').focus(); return }
-
-        // จำ Part No. ไว้ใน URL — refresh / แชร์ลิงก์แล้วได้ผลเดิม
-        history.replaceState(null, '', `${location.pathname}?partNo=${encodeURIComponent(partNo)}`)
-
-        const token = ++_srchToken
-        const btn   = document.getElementById('srchBtn')
-        btn.disabled = true
-        sum.hidden = true
-        body.innerHTML = `<tr><td colspan="9"><div class="srch-empty"><span class="spinner-border spinner-border-sm me-2"></span>Searching…</div></td></tr>`
-        try {
-            const res  = await api(`/workorder/workorders/recommend/${encodeURIComponent(partNo)}`, 'GET')
-            if (token !== _srchToken) return
-            const rows = Array.isArray(res) ? res : (res?.data ?? [])
-            srchRender(partNo, rows)
-        } catch (err) {
-            if (token !== _srchToken) return
-            body.innerHTML = `<tr><td colspan="9"><div class="srch-empty" style="color:var(--red)"><i class="bi bi-exclamation-circle"></i>ค้นหาไม่สำเร็จ: ${_srchEsc(err.message)}</div></td></tr>`
-        } finally {
-            if (token === _srchToken) btn.disabled = false
-        }
-    }
-
-    function srchRender(partNo, rows) {
-        const body = document.getElementById('srchBody')
-        const sum  = document.getElementById('srchSummary')
-        const totalRemaining = rows.reduce((s, x) => s + (Number(x.remainingQty) || 0), 0)
-        sum.innerHTML = `Part <span class="srch-part">${_srchEsc(partNo)}</span> รับเข้าได้ <b>${rows.length.toLocaleString()}</b> Work Order` +
-            (rows.length ? ` · Remaining รวม <b>${totalRemaining.toLocaleString()}</b>` : '')
-        sum.hidden = false
-
-        if (!rows.length) {
-            body.innerHTML = `<tr><td colspan="9"><div class="srch-empty"><i class="bi bi-inbox"></i>ไม่พบ Work Order ที่ Part นี้รับเข้าได้</div></td></tr>`
-            return
-        }
+    function srchRecommendTable(rows, only) {
         const today = new Date(); today.setHours(0, 0, 0, 0)
         // เรียงตามลำดับที่ API ส่งมา (ถือว่า API เรียงตามลำดับที่แนะนำแล้ว)
-        body.innerHTML = rows.map(x => {
-            const remaining = Number(x.remainingQty) || 0
-            const target    = x.targetDate ? new Date(x.targetDate) : null
-            const late      = target && !isNaN(target) && target < today && remaining > 0   // เลย Target แล้วยังขาดของ
-            return `<tr>
-                <td><a class="srch-wo" href="Inventory/WorkOrderLots?mo=${encodeURIComponent(x.workOrderNo ?? '')}" title="เปิดดู Work Order">${_srchEsc(x.workOrderNo ?? '—')}</a></td>
-                <td>${_srchEsc(x.model ?? '—')}</td>
-                <td class="srch-date${late ? ' late' : ''}"${late ? ' title="เลย Target Date แล้ว"' : ''}>${_srchDate(x.targetDate)}</td>
-                <td class="num">${_srchNum(x.requiredQty)}</td>
-                <td class="num">${_srchNum(x.consumedQty)}</td>
-                <td class="num">${_srchNum(x.additionalQty)}</td>
-                <td class="num"><span class="srch-remaining${remaining ? '' : ' zero'}">${_srchNum(remaining)}</span></td>
-                <td class="num">${_srchNum(x.onHandQty)}</td>
-                <td class="num">${_srchRate(x)}</td>
-            </tr>`
-        }).join('')
+        return `<table class="inv-table srch-table"><thead><tr>
+                <th>Work Order</th><th>Model</th><th>Target Date</th>
+                <th class="num">Required</th><th class="num">Consumed</th><th class="num">Additional</th>
+                <th class="num">Remaining</th><th class="num">On Hand</th><th class="num">On Hand Rate</th>
+            </tr></thead><tbody>${rows.map(x => {
+                const remaining = Number(x.remainingQty) || 0
+                const target    = x.targetDate ? new Date(x.targetDate) : null
+                const late      = target && !isNaN(target) && target < today && remaining > 0   // เลย Target แล้วยังขาดของ
+                return `<tr>
+                    <td>${_srchWoLink(x.workOrderNo)}${only(x)}</td>
+                    <td>${_srchEsc(x.model ?? '—')}</td>
+                    <td class="srch-date${late ? ' late' : ''}"${late ? ' title="เลย Target Date แล้ว"' : ''}>${_srchDate(x.targetDate)}</td>
+                    <td class="num">${_srchNum(x.requiredQty)}</td>
+                    <td class="num">${_srchNum(x.consumedQty)}</td>
+                    <td class="num">${_srchNum(x.additionalQty)}</td>
+                    <td class="num"><span class="srch-remaining${remaining ? '' : ' zero'}">${_srchNum(remaining)}</span></td>
+                    <td class="num">${_srchNum(x.onHandQty)}</td>
+                    <td class="num">${_srchRate(x)}</td>
+                </tr>`
+            }).join('')}</tbody></table>`
     }
 
-    // ?partNo= ใน URL → ใส่ช่องแล้วค้นให้เลย
+    // ══════════ กล้องสแกน (_BarcodeScannerSection + createBarcodeScanner เหมือนหน้า Merge/Move) ══════════
+    // อ่านได้ครั้งแรก → ใส่ช่องของแท็บที่เปิดอยู่ → ปิดกล้อง → ค้นหาให้เลย (onDetect ยิงซ้ำทุกเฟรมที่เห็นโค้ด — _srchCamGot กันซ้ำ)
+    const srchScanner = createBarcodeScanner({
+        videoId: 'bcVideo', canvasId: 'bcCanvas', labelId: 'bcLabel',
+        onDetect: raw => srchCamDetect(raw),
+    })
+    let _srchCamGot = false
+    function srchSetCamBtns(on) {
+        document.querySelectorAll('.srch-cam-btn').forEach(b => {
+            b.classList.toggle('on', on)
+            b.title = on ? 'ปิดกล้อง' : 'เปิดกล้องสแกน'
+            b.setAttribute('aria-label', b.title)
+        })
+    }
+    function srchToggleCam() { if (srchScanner.running) stopScan(); else srchStartCam() }
+    async function srchStartCam() {
+        _srchCamGot = false
+        document.getElementById('srchCamWrap').hidden = false
+        document.getElementById('bcSection').style.display = ''
+        document.getElementById('bcStatus').textContent = 'กำลังสแกน…'
+        srchSetCamBtns(true)
+        try {
+            await srchScanner.start()
+            setTorchBtn(srchScanner.hasTorch())
+        } catch (err) {
+            stopScan()
+            const msg = err.message.includes('BarcodeDetector') ? err.message : 'เปิดกล้องไม่ได้: ' + err.message
+            if (typeof showToast === 'function') showToast(_srchEsc(msg), 'error'); else alert(msg)
+        }
+    }
+    function srchCamDetect(raw) {
+        const text = String(raw ?? '').trim()
+        if (_srchCamGot || !text) return
+        _srchCamGot = true
+        stopScan()
+        const inp = document.getElementById(SRCH_INPUT[_srchTab])
+        inp.value = text
+        ;({ lot: lotRun, label: lblRun, part: srchRun })[_srchTab]()
+    }
+    // ชื่อฟังก์ชันตามที่ปุ่มใน _BarcodeScannerSection เรียก (stopScan / switchCamera / toggleTorch)
+    function stopScan() {
+        srchScanner.stop()
+        document.getElementById('bcSection').style.display = 'none'
+        document.getElementById('srchCamWrap').hidden = true
+        srchSetCamBtns(false)
+        setTorchBtn(false)
+    }
+    async function switchCamera() {
+        await srchScanner.switchCamera()
+        setTorchBtn(srchScanner.hasTorch())
+    }
+    function setTorchBtn(visible) {
+        const btn = document.getElementById('bcTorchBtn')
+        btn.style.display = visible ? 'flex' : 'none'
+        btn.classList.remove('active')
+    }
+    async function toggleTorch() {
+        const on = await srchScanner.toggleTorch()
+        document.getElementById('bcTorchBtn').classList.toggle('active', on)
+    }
+
+    // ── เปิดหน้า: ?tab= เลือกแท็บ / ?q= (Lot, Label) หรือ ?partNo= (Part — ลิงก์เดิมของหน้านี้) ค้นให้เลย ──
     ;(function () {
-        const pn = new URLSearchParams(location.search).get('partNo')
-        if (pn) { document.getElementById('srchPartNo').value = pn; srchRun() }
+        const p   = new URLSearchParams(location.search)
+        const pn  = p.get('partNo')
+        const tab = p.get('tab') || (pn ? 'part' : 'lot')
+        srchTab(tab, true)
+        const q = tab === 'part' ? pn : p.get('q')
+        if (!q) return
+        document.getElementById(SRCH_INPUT[_srchTab]).value = q
+        ;({ lot: lotRun, label: lblRun, part: srchRun })[_srchTab]()
     })()
 </script>
 }

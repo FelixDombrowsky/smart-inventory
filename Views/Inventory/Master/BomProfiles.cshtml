@@ -21,6 +21,12 @@
 #bomTableView .inv-table th[id^="th-"]:hover{ color:var(--blue); }
 #bomTableView .inv-table th.sort-asc::after{ content:' ↑'; color:var(--blue); }
 #bomTableView .inv-table th.sort-desc::after{ content:' ↓'; color:var(--blue); }
+
+/* ── Export Excel — ปุ่ม icon-only สีเขียว (ชุดสีเดียวกับ Transactions.cshtml) ── */
+.btn-export{ width:36px; height:36px; border-radius:8px; border:1.5px solid var(--green); background:var(--green-lt); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:.15s; color:var(--green); flex-shrink:0; font-size:15px; }
+.btn-export:hover:not(:disabled){ background:var(--green); color:#fff; }
+.btn-export:disabled{ opacity:.6; cursor:not-allowed; }
+[data-theme="dark"] .btn-export{ background:#052e1c; }
 </style>
 
 <div class="toast-stack" id="toastStack"></div>
@@ -57,6 +63,9 @@
                     <option value="false">Inactive</option>
                 </select>
             </div>
+            <button type="button" class="btn-export" id="btnExportExcel" onclick="exportBomsToExcel()" title="Export Excel" style="display:none">
+                <i class="bi bi-file-earmark-excel"></i>
+            </button>
             <button class="btn-create" onclick="bomOpenNew()">+ New BOM</button>
         </div>
     </div>
@@ -496,16 +505,12 @@
     }
 
     // ── Table View — flat list ของทุก BOM Profile (ต่างจาก Hierarchy ที่โชว์แค่ root) พร้อม pagination ──
-    function renderBomTable(page) {
-        _bomTablePage = page || 1
-        const tbody = document.getElementById('bomTableBody')
-        if (!tbody) return
-        bomTableCloseSide()   // ปิด side panel ทุกครั้งที่ table re-render (filter/page เปลี่ยน) กัน panel ค้างข้อมูลของ row ที่หายไปแล้ว
+    // filter + sort ตามหน้าจอปัจจุบัน — ใช้ร่วมกันทั้ง renderBomTable() และ exportBomsToExcel() กัน logic เพี้ยนไม่ตรงกัน
+    function _bomFilteredSorted() {
         const q         = (document.getElementById('bomSearch')?.value || '').trim().toLowerCase()
         const fVersion  = (document.getElementById('bomFilterVersion')?.value || '').trim()
         const fActive   = document.getElementById('bomFilterActive')?.value ?? ''
         const fComp     = (document.getElementById('bomFilterComponent')?.value || '').trim().toLowerCase()
-        const pageSize  = parseInt(document.getElementById('bomTablePageSize')?.value) || 10
         const filtered  = _bomProfilesCache.filter(p =>
             (!q        || (p.outputPartNo ?? '').toLowerCase().includes(q) || (p.outputItemName ?? '').toLowerCase().includes(q)) &&
             (!fVersion || String(p.version ?? '') === fVersion) &&
@@ -521,6 +526,16 @@
             if (va > vb) return _bomSortDir === 'desc' ? -1 : 1
             return 0
         })
+        return filtered
+    }
+
+    function renderBomTable(page) {
+        _bomTablePage = page || 1
+        const tbody = document.getElementById('bomTableBody')
+        if (!tbody) return
+        bomTableCloseSide()   // ปิด side panel ทุกครั้งที่ table re-render (filter/page เปลี่ยน) กัน panel ค้างข้อมูลของ row ที่หายไปแล้ว
+        const pageSize    = parseInt(document.getElementById('bomTablePageSize')?.value) || 10
+        const filtered    = _bomFilteredSorted()
         const total       = filtered.length
         const totalPages  = Math.ceil(total / pageSize) || 1
         _bomTablePage      = Math.min(Math.max(1, _bomTablePage), totalPages)
@@ -1271,6 +1286,81 @@
         }
     }
 
+    // ── Export Excel — เห็นปุ่มเฉพาะ Admin หรือคนที่มี permission WMS.UI.Export.Excel (เหมือน Lots/Transactions) ──
+    let canExportExcel = false
+    function applyExportRoleUI() {
+        const user       = JSON.parse(localStorage.getItem('user') || '{}')
+        const userRoles  = Array.isArray(user.roles) ? user.roles : []
+        const userPermis = Array.isArray(user.permissions) ? user.permissions : []
+        canExportExcel   = userRoles.includes('Admin') || userPermis.includes('WMS.UI.Export.Excel')
+        document.getElementById('btnExportExcel').style.display = canExportExcel ? '' : 'none'
+    }
+
+    function _csvCell(v) {
+        if (typeof v === 'number') return String(v)
+        return `"${String(v ?? '').replace(/"/g, '""')}"`
+    }
+
+    // Export BOM ทุกแถวที่ตรงกับ filter/sort ปัจจุบัน (ไม่ใช่แค่หน้าที่โชว์อยู่) — 1 แถวต่อ 1 component
+    // (BOM ที่ไม่มี component ได้ 1 แถว ช่อง component ว่าง) Item Type/ชื่อ component ที่ยังไม่อยู่ใน cache ดึงเพิ่มก่อนสร้างไฟล์
+    async function exportBomsToExcel() {
+        if (!canExportExcel) { alert("You don't have permission please contact admin"); return }
+        const rows = _bomFilteredSorted()
+        if (!rows.length) { showToast('ไม่มีข้อมูลให้ Export', 'error'); return }
+        const btn = document.getElementById('btnExportExcel')
+        const originalHtml = btn.innerHTML
+        btn.disabled  = true
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm"></span>`
+        try {
+            const parts = new Set()
+            rows.forEach(p => {
+                if (p.outputPartNo && !(p.outputPartNo in _bomTypeCache)) parts.add(p.outputPartNo)
+                ;(p.components || []).forEach(c => { if (c.componentPartNo && !(c.componentPartNo in _bomNameCache)) parts.add(c.componentPartNo) })
+            })
+            await Promise.all([...parts].map(async partNo => {
+                try {
+                    const item = await api(`/master/items/${encodeURIComponent(partNo)}`, 'GET')
+                    _bomImgCache[partNo]  = item?.imagePath || ''
+                    _bomNameCache[partNo] = item?.itemName  || ''
+                    _bomTypeCache[partNo] = String(item?.itemTypeName ?? item?.itemType ?? '')
+                } catch { _bomNameCache[partNo] = _bomNameCache[partNo] ?? ''; _bomTypeCache[partNo] = _bomTypeCache[partNo] ?? '' }
+            }))
+
+            const fmtDate = d => d ? new Date(d).toLocaleString('en-GB', {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : ''
+            const headers = ['Output Part No', 'Output Item Name', 'Item Type', 'Version', 'Output Qty', 'Qty/FG', 'Active', 'Created At',
+                             'Component Part No', 'Component Name', 'Component Qty']
+            const lines = [headers.map(_csvCell).join(',')]
+            rows.forEach(p => {
+                const head  = [p.outputPartNo ?? '', p.outputItemName ?? '', _bomTypeCache[p.outputPartNo] ?? '', p.version ?? '',
+                               p.outputQuantity ?? 0, p.qtyPerFG ?? '', p.isActive !== false ? 'Active' : 'Inactive', fmtDate(p.createdAt)]
+                const comps = Array.isArray(p.components) && p.components.length ? p.components : [null]
+                comps.forEach(c => lines.push([...head,
+                    c?.componentPartNo ?? '', c ? (_bomNameCache[c.componentPartNo] ?? '') : '', c ? (c.quantity ?? 0) : ''
+                ].map(_csvCell).join(',')))
+            })
+            // BOM (﻿) นำหน้า — กัน Excel เปิดแล้วภาษาไทยเพี้ยน
+            const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' })
+            const url  = URL.createObjectURL(blob)
+            const a    = document.createElement('a')
+            const ts   = new Date()
+            const pad  = n => String(n).padStart(2, '0')
+            a.href     = url
+            a.download = `BomProfiles_Export_${ts.getFullYear()}${pad(ts.getMonth()+1)}${pad(ts.getDate())}_${pad(ts.getHours())}${pad(ts.getMinutes())}.csv`
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+            URL.revokeObjectURL(url)
+            showToast(`Export สำเร็จ (${rows.length.toLocaleString()} profiles)`)
+        } catch (err) {
+            console.error(err)
+            showToast('Export ไม่สำเร็จ: ' + err.message, 'error')
+        } finally {
+            btn.disabled  = false
+            btn.innerHTML = originalHtml
+        }
+    }
+
+    applyExportRoleUI()
     loadBoms()
 </script>
 }

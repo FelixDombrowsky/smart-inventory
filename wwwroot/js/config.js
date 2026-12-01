@@ -28,7 +28,7 @@ const DASHBOARD = {
 // V1.1.0 - Update Ui
 const APP_FOOTER = "© 2026 WMS V1.1.2";
 
-//For Deploy 25/11/26
+//For Deploy 1/12/26
 // const CONFIG = {
 //     AUTH_API : "/api/auth",
 //     USERS_API : "/api/users",
@@ -38,7 +38,8 @@ const APP_FOOTER = "© 2026 WMS V1.1.2";
 //     TRANSACTION_HUB: "/wms/hubs/transaction",
 //     WORKORDER_HUB : "/wms/hubs/workorders",
 //     NOTIFICATION_HUB: "/wms/hubs/notification",
-//     ORDERS_API: "http://10.204.32.96:8091/api/oms"
+//     ORDERS_API: "http://10.204.32.96:8091/api/oms",
+//     EWIP_API: "http://10.204.33.17:5219/api"
 // }
 
 // For Test

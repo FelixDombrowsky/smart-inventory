@@ -176,6 +176,16 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 .cs-weigh .v small { font-size:12px; color:var(--t3); font-weight:600; margin-left:4px; }
 .cs-weigh input { width:100%; font-size:20px; font-weight:700; color:var(--navy); border:1.5px solid var(--border); border-radius:8px; padding:6px 10px; text-align:right; font-family:inherit; }
 .cs-weigh input.bad { border-color:var(--red); color:var(--red); }
+/* สลับหน่วยคีย์ KGM ↔ g (แสดงเฉพาะ Part ที่หน่วยเป็นกิโลกรัม) */
+.cs-ut-row { display:flex; gap:8px; align-items:stretch; }
+.cs-ut-row > input { flex:1; min-width:0; }
+.cs-ut { display:inline-flex; flex-shrink:0; border:1.5px solid var(--border); border-radius:8px; overflow:hidden; }
+.cs-ut button { border:0; background:transparent; padding:0 12px; font:inherit; font-size:13px; font-weight:700; color:var(--t2); cursor:pointer; }
+.cs-ut button + button { border-left:1px solid var(--border); }
+.cs-ut button.on { background:var(--navy); color:#fff; }
+.cs-ut button:disabled { cursor:not-allowed; opacity:.6; }
+.cs-ut-hint { font-size:12px; color:var(--t3); margin-top:4px; text-align:right; min-height:0; }
+.cs-ut-hint:empty { display:none; }
 .cs-diff { margin-top:12px; border-radius:12px; padding:12px 14px; background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; font-size:12.5px; }
 .cs-diff b { color:#c2410c; }
 .cs-diff .big { font-size:20px; font-weight:800; color:#c2410c; font-variant-numeric:tabular-nums; }
@@ -229,6 +239,16 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 .cs-locpick:focus { border-color:var(--blue); outline:none; }
 #csCoLocList .loc-item { justify-content:space-between; }
 #csCoLocList .loc-item.sel { background:var(--blue-lt); }
+/* ตัวเลือก Line (Location Production) ของแท็บ WorkOrder */
+.cs-woloc { flex:0 0 220px; min-width:0; }
+.cs-woloc .cs-locpick { min-height:40px; padding:6px 12px; font-size:13px; font-weight:600; color:var(--navy); }
+#csWoLocDd { left:auto; right:0; width:280px; }
+#csWoLocList .loc-item { flex-direction:column; align-items:flex-start; gap:4px; }
+#csWoLocList .loc-item.sel { background:var(--blue-lt); }
+#csWoLocList .nm { display:flex; align-items:center; gap:8px; font-weight:700; color:var(--navy); font-size:14px; }
+#csWoLocList .nm .bi { color:var(--blue); }
+#csWoLocList .ty { margin-left:22px; font-size:11.5px; font-weight:700; padding:2px 10px; border-radius:20px; display:inline-flex; align-items:center; gap:5px; }
+@@media (max-width:640px) { .cs-woloc { flex:1 1 auto; } #csWoLocDd { width:auto; left:0; } }
 .cs-btn.primary-out:disabled { opacity:.55; cursor:not-allowed; }
 #csMrBody tr.cs-mr-row, #csWoBody tr.cs-mr-row { cursor:pointer; }
 #csMrBody tr.cs-mr-row:hover td, #csWoBody tr.cs-mr-row:hover td { background:var(--blue-lt); }
@@ -358,7 +378,22 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 </div>
             </div>
             <div class="cs-mr-filters" id="csWoFilters" style="display:none">
-                <select id="csWoLineSel" class="cs-mr-status" title="Line"><option value="">All Line</option></select>
+                <!-- Line = Location (Production) — ค้นหาได้ เหมือน Search Location / เลือกแล้วค่อยดึง Lot ของ Location นั้น -->
+                <div class="cs-ac cs-woloc" id="csWoLocWrap">
+                    <div class="cs-input cs-locpick" id="csWoLocBtn" tabindex="0" role="button" aria-haspopup="listbox" onclick="csWoToggleLoc()" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); csWoToggleLoc() }">
+                        <i class="bi bi-diagram-2" style="color:var(--t3)"></i>
+                        <span id="csWoLocView" style="min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></span>
+                        <i class="bi bi-chevron-down" style="margin-left:auto;color:var(--t3);font-size:12px"></i>
+                    </div>
+                    <div class="cs-dd" id="csWoLocDd" style="max-height:320px">
+                        <div style="padding:8px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--card);z-index:1">
+                            <div class="cs-search" style="min-width:0;flex:none"><i class="bi bi-search"></i>
+                                <input type="search" id="csWoLocSearch" autocomplete="off" placeholder="Search location…" data-i18n-placeholder="searchLocation">
+                            </div>
+                        </div>
+                        <div id="csWoLocList"></div>
+                    </div>
+                </div>
                 <div class="cs-search">
                     <i class="bi bi-search"></i>
                     <input type="search" id="csWoSearch" placeholder="Search W/O…" data-i18n-placeholder="searchWo" autocomplete="off">
@@ -377,6 +412,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 <thead><tr><th data-i18n="thRequestId">Request ID</th><th>W/O</th><th style="text-align:right" data-i18n="thRequest">Request</th><th style="text-align:right" data-i18n="thAssigned">Assigned</th><th style="text-align:right" data-i18n="thRemaining">Remaining</th><th data-i18n="thReserveLoc">Reserve Location</th><th data-i18n="thStatus">Status</th><th data-i18n="thBy">By</th><th data-i18n="thDate">Date</th></tr></thead>
                 <tbody id="csMrBody"><tr><td colspan="9" class="cs-empty">Loading…</td></tr></tbody>
             </table>
+            <div class="cs-tx-pager" data-pager="mr"></div>
         </div>
 
         <!-- History -->
@@ -385,17 +421,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 <thead><tr><th data-i18n="thType">Type</th><th>Lot No</th><th style="text-align:right" data-i18n="thQty">Qty</th><th data-i18n="thWoFromTo">W/O (From → To)</th><th>Line</th><th>Location</th><th data-i18n="thBy">By</th><th data-i18n="thDate">Date</th></tr></thead>
                 <tbody id="csTxBody"><tr><td colspan="8" class="cs-empty">Loading…</td></tr></tbody>
             </table>
-            <!-- แบ่งหน้า History (ฝั่งหน้าเว็บ) — เลือกจำนวนแถวต่อหน้าได้ -->
-            <div class="cs-tx-pager" id="csTxPager">
-                <label><span data-i18n="rowsPerPage">Rows per page</span>
-                    <select id="csTxPageSize" class="cs-input" onchange="csTxSetPageSize(this.value)">
-                        <option value="10">10</option><option value="20" selected>20</option><option value="50">50</option><option value="100">100</option>
-                    </select>
-                </label>
-                <span id="csTxPageInfo" class="cs-tx-pinfo"></span>
-                <button type="button" class="cs-btn" id="csTxPrev" onclick="csTxGoPage(-1)" aria-label="Previous"><i class="bi bi-chevron-left"></i></button>
-                <button type="button" class="cs-btn" id="csTxNext" onclick="csTxGoPage(1)" aria-label="Next"><i class="bi bi-chevron-right"></i></button>
-            </div>
+            <div class="cs-tx-pager" data-pager="tx"></div>
         </div>
 
         <!-- WorkOrder — W/O ที่มี Part นี้อยู่ใน Location Type Production: OH เทียบ Target (BOM planQty) -->
@@ -404,6 +430,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 <thead><tr><th>W/O</th><th>Line</th><th style="min-width:260px">OH · Production / Target</th><th style="text-align:right" data-i18n="thShortOver">Short / Over</th><th style="text-align:right">Lot</th><th>Location</th></tr></thead>
                 <tbody id="csWoBody"><tr><td colspan="6" class="cs-empty">Loading…</td></tr></tbody>
             </table>
+            <div class="cs-tx-pager" data-pager="wo"></div>
         </div>
     </div>
 
@@ -456,7 +483,11 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                     </div>
                     <div class="box">
                         <div class="k"><label for="csUpW2" style="margin:0"><span data-i18n="weigh2">Weigh 2 · Actual remaining</span> <span class="req">*</span></label></div>
-                        <input id="csUpW2" type="number" min="0" step="any" inputmode="decimal" placeholder="0" autocomplete="off">
+                        <div class="cs-ut-row">
+                            <input id="csUpW2" type="number" min="0" step="any" inputmode="decimal" placeholder="0" autocomplete="off">
+                            <div class="cs-ut" id="csUpUt" style="display:none"><button type="button" data-u="base" onclick="csUtSet('Up','base')">KGM</button><button type="button" data-u="g" onclick="csUtSet('Up','g')">g</button></div>
+                        </div>
+                        <div class="cs-ut-hint" id="csUpUtHint"></div>
                     </div>
                 </div>
                 <div class="cs-diff" id="csUpDiff" style="display:none"></div>
@@ -559,6 +590,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         </div>
         <div class="cs-modal-body" id="csMrDetail"></div>
         <div class="cs-modal-foot">
+            <button type="button" class="cs-btn" id="csMrCancelBtn" onclick="csMrCancel()" style="color:var(--red);border-color:var(--red);margin-right:auto;display:none"><i class="bi bi-x-circle"></i><span data-i18n="btnCancelOrder">Cancel Order</span></button>
             <button type="button" class="cs-btn" onclick="csCloseMr()" data-i18n="close">Close</button>
             <button type="button" class="cs-btn primary-out" id="csMrOutBtn" onclick="csMrIssueOut()"><i class="bi bi-arrow-up"></i><span data-i18n="btnIssueOut">Issue Out</span></button>
             <button type="button" class="cs-btn primary-in" id="csMrGetBtn" onclick="csMrGetJob()"><i class="bi bi-box-arrow-in-down"></i><span data-i18n="btnGetJob">รับงาน</span></button>
@@ -725,7 +757,11 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             <div class="cs-grid2">
                 <div class="cs-field">
                     <label class="cs-label" for="csRcQty"><span data-i18n="quantity">Quantity</span> <span class="req">*</span> <span id="csRcUnit" style="font-weight:500;color:var(--t3)"></span></label>
-                    <input class="cs-input cs-qty-input" id="csRcQty" type="number" min="0" step="any" inputmode="decimal" value="1">
+                    <div class="cs-ut-row">
+                        <input class="cs-input cs-qty-input" id="csRcQty" type="number" min="0" step="any" inputmode="decimal" value="1" style="flex:1;min-width:0">
+                        <div class="cs-ut" id="csRcUt" style="display:none"><button type="button" data-u="base" onclick="csUtSet('Rc','base')">KGM</button><button type="button" data-u="g" onclick="csUtSet('Rc','g')">g</button></div>
+                    </div>
+                    <div class="cs-ut-hint" id="csRcUtHint"></div>
                 </div>
                 <div class="cs-field">
                     <label class="cs-label" for="csRcLoc"><span data-i18n="rcLocation">Receive Location</span> <span class="req">*</span></label>
@@ -1081,7 +1117,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     }
 
     async function csReloadPart(partNo) {
-        delete _csWo[partNo]   // OH / W/O ของ Part นี้อาจเปลี่ยน (Assign / Split / Change W/O) — แท็บ WorkOrder โหลดใหม่
+        Object.keys(_csWo).forEach(k => { if (k.startsWith(partNo + '|')) delete _csWo[k] })   // OH / W/O ของ Part นี้อาจเปลี่ยน (Assign / Split / Change W/O) — แท็บ WorkOrder โหลดใหม่
         await Promise.allSettled([csLoadPart(partNo), csLoadTx(partNo), csLoadMr(partNo), _csView === 'wo' && partNo === _csSel ? csLoadWo(partNo) : null])
         csRenderAll()
         csLoadLines()
@@ -1283,6 +1319,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         csMountPrint('csUpPrintSlot')
         document.getElementById('csUpScan').value = ''
         document.getElementById('csUpW2').value   = ''
+        csUtSetup('Up', '')
         document.getElementById('csUpWo').value   = ''
         document.getElementById('csUpWoHint').textContent = ''
         document.getElementById('csUpSub').textContent = csT('upSub')
@@ -1343,6 +1380,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         document.getElementById('csUpWo').value = ''
         document.getElementById('csUpWoHint').textContent = ''
         document.getElementById('csUpW2').value = ''
+        csUtSetup('Up', lot.unit || _csParts[lot.partNo]?.unit || '')
         csStopCam()
         if (navigator.vibrate) navigator.vibrate(80)
         csUpRender()
@@ -1353,12 +1391,48 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         csUpRender()
     }
 
+    // ── สลับหน่วยคีย์ KGM ↔ g (Update ชั่งครั้งที่ 2 / เบิกเข้า) — ส่ง API เป็นหน่วยหลักเสมอ (g ÷ 1000) ──
+    //    แสดงปุ่มเฉพาะ Part ที่หน่วยหลักเป็นกิโลกรัม / สลับหน่วยแล้วแปลงค่าที่กรอกไว้ให้ด้วย (0.5 KGM ↔ 500 g)
+    const CS_UT_INPUT = { Up: 'csUpW2', Rc: 'csRcQty' }
+    const _csUt = { Up: { u: 'base', unit: '' }, Rc: { u: 'base', unit: '' } }
+    const csIsKgUnit = u => /^(kgm|kg|kgs|kilogram)$/i.test(String(u || '').trim())
+    function csUtSetup(key, baseUnit) {
+        const el = document.getElementById(`cs${key}Ut`)
+        _csUt[key] = { u: 'base', unit: baseUnit || '' }
+        el.style.display = csIsKgUnit(baseUnit) ? '' : 'none'
+        el.querySelector('[data-u="base"]').textContent = baseUnit || 'KGM'
+        csUtPaint(key)
+    }
+    function csUtSet(key, u) {
+        const s = _csUt[key]
+        if (s.u === u) return
+        const inp = document.getElementById(CS_UT_INPUT[key])
+        const n = Number(inp.value)
+        if (inp.value !== '' && Number.isFinite(n)) inp.value = csRound(u === 'g' ? n * 1000 : n / 1000)
+        s.u = u
+        csUtPaint(key)
+        inp.dispatchEvent(new Event('input'))
+        inp.focus()
+    }
+    function csUtPaint(key) {
+        const s = _csUt[key]
+        document.querySelectorAll(`#cs${key}Ut button`).forEach(b => b.classList.toggle('on', b.dataset.u === s.u))
+        const v = csUtVal(key)
+        document.getElementById(`cs${key}UtHint`).textContent = s.u === 'g' && v != null && Number.isFinite(v) ? `= ${csNum(v)} ${s.unit}` : ''
+    }
+    function csUtLock(key, on) { document.querySelectorAll(`#cs${key}Ut button`).forEach(b => b.disabled = !!on) }
+    // ค่าที่กรอก แปลงเป็นหน่วยหลักแล้ว (ว่าง = null)
+    function csUtVal(key) {
+        const v = document.getElementById(CS_UT_INPUT[key]).value
+        if (v === '') return null
+        const n = Number(v)
+        return _csUt[key].u === 'g' ? csRound(n / 1000) : n
+    }
+    Object.keys(CS_UT_INPUT).forEach(k => document.getElementById(CS_UT_INPUT[k]).addEventListener('input', () => csUtPaint(k)))
+
     // ── ชั่งครั้งที่ 2 ──
     function csUpW1() { return Number(_csUp?.lot?.onHandQty) || 0 }
-    function csUpW2() {
-        const v = document.getElementById('csUpW2').value
-        return v === '' ? null : Number(v)
-    }
+    function csUpW2() { return csUtVal('Up') }
     function csUpDiff() {
         const w2 = csUpW2()
         return w2 == null || !Number.isFinite(w2) ? null : csUpRound(csUpW1() - w2)
@@ -1431,6 +1505,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         document.getElementById('csUpScan').disabled = locked
         document.getElementById('csUpCamBtn').disabled = locked
         document.getElementById('csUpW2').disabled   = locked
+        csUtLock('Up', locked)
         document.getElementById('csUpWo').disabled   = locked
         // Line ของ W/O ถัดไป — คนละ Line กับ Lot เดิมได้ แค่เตือน
         const diffLine = s.wo && s.line && s.woLine && s.line.toLowerCase() !== s.woLine.toLowerCase()
@@ -1619,9 +1694,43 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         return `<span title="${csEsc(code)}" style="font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;${locTypeBadgeStyle(type)};white-space:nowrap;display:inline-flex;align-items:center;gap:5px">${locHierTypeIcon(type)}${name}</span>`
     }
 
-    let _csTxPage = 1, _csTxPageSize = 20, _csTxPageKey = ''
-    function csTxSetPageSize(v) { _csTxPageSize = Number(v) || 20; _csTxPage = 1; csRenderTx() }
-    function csTxGoPage(d) { _csTxPage += d; csRenderTx(); document.getElementById('csViewHistory').scrollIntoView({ block: 'nearest' }) }
+    // ── แบ่งหน้าฝั่งหน้าเว็บ ใช้ร่วมทุกตาราง (Order / History / WorkOrder) — default 10 แถว/หน้า ──
+    //    <div class="cs-tx-pager" data-pager="id"> → เติม UI ให้ตอนโหลด / csPgSlice(id, rows, key) ตัดแถวของหน้าปัจจุบัน (key เปลี่ยน = กลับหน้า 1)
+    const CS_PG_SIZES = [10, 20, 50, 100], CS_PG_DEFAULT = 10
+    const _csPg = {}   // id → { page, size, key }
+    const CS_PG_RENDER = { tx: () => csRenderTx(), mr: () => csRenderMr(), wo: () => csRenderWo() }
+    document.querySelectorAll('[data-pager]').forEach(el => {
+        const id = el.dataset.pager
+        _csPg[id] = { page: 1, size: CS_PG_DEFAULT, key: '' }
+        el.innerHTML = `<label><span data-i18n="rowsPerPage">Rows per page</span>
+                <select class="cs-input" onchange="csPgSize('${id}', this.value)">${CS_PG_SIZES.map(n => `<option value="${n}"${n === CS_PG_DEFAULT ? ' selected' : ''}>${n}</option>`).join('')}</select>
+            </label>
+            <span class="cs-tx-pinfo" data-pg-info></span>
+            <button type="button" class="cs-btn" data-pg-prev onclick="csPgGo('${id}', -1)" aria-label="Previous"><i class="bi bi-chevron-left"></i></button>
+            <button type="button" class="cs-btn" data-pg-next onclick="csPgGo('${id}', 1)" aria-label="Next"><i class="bi bi-chevron-right"></i></button>`
+    })
+    function csPgSize(id, v) { _csPg[id].size = Number(v) || CS_PG_DEFAULT; _csPg[id].page = 1; CS_PG_RENDER[id]() }
+    function csPgGo(id, d) {
+        _csPg[id].page += d
+        CS_PG_RENDER[id]()
+        document.querySelector(`[data-pager="${id}"]`)?.closest('.cs-table-wrap')?.scrollIntoView({ block: 'nearest' })
+    }
+    // คืน { rows: แถวของหน้านี้, start: index ของแถวแรกใน rows ทั้งหมด } + อัปเดตข้อความ/ปุ่มของ pager
+    function csPgSlice(id, rows, key) {
+        const pg = _csPg[id]
+        const el = document.querySelector(`[data-pager="${id}"]`)
+        if (!pg || !el) return { rows, start: 0 }
+        if (key !== pg.key) { pg.key = key; pg.page = 1 }
+        const pages = Math.max(1, Math.ceil(rows.length / pg.size))
+        pg.page = Math.min(Math.max(1, pg.page), pages)
+        const start = (pg.page - 1) * pg.size
+        const slice = rows.slice(start, start + pg.size)
+        el.querySelector('[data-pg-info]').textContent = rows.length
+            ? `${start + 1}–${start + slice.length} / ${rows.length} · ${csT('pageOf', { p: pg.page, n: pages })}` : ''
+        el.querySelector('[data-pg-prev]').disabled = pg.page <= 1
+        el.querySelector('[data-pg-next]').disabled = pg.page >= pages
+        return { rows: slice, start }
+    }
 
     function csRenderTx() {
         const all  = _csTx[_csSel]
@@ -1630,16 +1739,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const rows = _csTxFilter === 'all' ? all : all.filter(x => csTxKind(x.transactionType) === _csTxFilter)
         document.getElementById('csTxCount').textContent = rows.length
         // แบ่งหน้า — เปลี่ยน Part / filter = กลับหน้า 1
-        const key = `${_csSel}|${_csTxFilter}`
-        if (key !== _csTxPageKey) { _csTxPageKey = key; _csTxPage = 1 }
-        const pages = Math.max(1, Math.ceil(rows.length / _csTxPageSize))
-        _csTxPage = Math.min(Math.max(1, _csTxPage), pages)
-        const start = (_csTxPage - 1) * _csTxPageSize
-        const pageRows = rows.slice(start, start + _csTxPageSize)
-        document.getElementById('csTxPageInfo').textContent = rows.length
-            ? `${start + 1}–${start + pageRows.length} / ${rows.length} · ${csT('pageOf', { p: _csTxPage, n: pages })}` : ''
-        document.getElementById('csTxPrev').disabled = _csTxPage <= 1
-        document.getElementById('csTxNext').disabled = _csTxPage >= pages
+        const pageRows = csPgSlice('tx', rows, `${_csSel}|${_csTxFilter}`).rows
         body.innerHTML = rows.length ? pageRows.map(x => {
             const kind = csTxKind(x.transactionType)
             const loc  = csLocCell(x.toLocation || x.fromLocation)
@@ -1783,15 +1883,21 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     //    Lot ของ Part นี้ทุก W/O (/inventory/lots) → เอาเฉพาะที่อยู่ Location Type "Production" → รวม OH ต่อ W/O
     //    Target = planQty ของ Part ใน BOM (/workorder/{wo}/detail, cache ร่วมกับ Create Order) → Progress bar OH / Target
     //    โหลดตอนเปิดแท็บ / เลือก Part ขณะอยู่แท็บนี้ / Update ข้อมูล — cache ต่อ Part
-    const _csWo = {}      // partNo → rows | { error }
+    //    ต้องเลือก Line (= Location Production) ก่อน → ดึง Lot ของ Part นี้เฉพาะ Location นั้น (/inventory/lots { partNo, locationCode }) — ไม่ดึงทุก Lot ตอนเข้าหน้า
+    const _csWo = {}      // `${partNo}|${locationCode}` → rows | { error }
     const _csWoSeq = {}
+    const csWoKey = pn => `${pn}|${_csWoLineF}`
     async function csLoadWo(pn) {
-        const seq = _csWoSeq[pn] = (_csWoSeq[pn] || 0) + 1
+        const loc = _csWoLineF
+        if (!loc) return
+        const key = `${pn}|${loc}`
+        const seq = _csWoSeq[key] = (_csWoSeq[key] || 0) + 1
         let result
         try {
-            const res  = await api('/inventory/lots', 'POST', { partNo: pn, sortBy: 'createdAt', desc: false, page: 1, pageSize: 1000 })
+            const res  = await api('/inventory/lots', 'POST', { partNo: pn, locationCode: loc, sortBy: 'createdAt', desc: false, page: 1, pageSize: 1000 })
+            // กรองซ้ำฝั่งหน้า (กัน backend ไม่กรอง locationCode)
             const lots = csRows(res).filter(l => (!l.partNo || l.partNo === pn) && l.workOrder && Number(l.onHandQty) > 0
-                && csLotType(l.location ?? l.locationCode, l.locationType).toLowerCase() === CS_CO_OH_TYPE)
+                && (l.location ?? l.locationCode) === loc)
             const byWo = new Map()
             lots.forEach(l => {
                 const g = byWo.get(l.workOrder) || { wo: l.workOrder, oh: 0, lots: 0, locs: new Set(), lotList: [] }
@@ -1803,32 +1909,39 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 byWo.set(l.workOrder, g)
             })
             result = [...byWo.values()]
-            // Target + Line ของแต่ละ W/O (ยิงพร้อมกัน — โหลดไม่ได้ก็แสดงแค่ OH)
-            await Promise.all(result.map(async g => {
-                g.oh = +g.oh.toFixed(6)
-                try {
-                    const d = _csWoDetail[g.wo] ??= await getWorkOrderDetail(g.wo)
-                    const bom = (d?.items || []).filter(x => (x.partNo || '').toUpperCase() === pn.toUpperCase())
-                    g.hasBom = bom.length > 0
-                    g.target = +bom.reduce((s, x) => s + (Number(x.planQty) || 0), 0).toFixed(6)
-                    g.line   = d?.lineName ?? d?.workOrder?.lineName ?? d?.header?.lineName ?? ''
-                } catch (_) { g.detailError = true }
-                if (!g.line) {
-                    if (!(g.wo in _csWoLine)) _csWoLine[g.wo] = await csWoLineOf(g.wo)
-                    g.line = _csWoLine[g.wo] || ''
-                }
-            }))
-            // ขาดมากสุดขึ้นก่อน / ไม่มี Target ไปท้าย
-            const shortOf = g => g.target > 0 ? g.target - g.oh : -Infinity
-            result.sort((a, b) => shortOf(b) - shortOf(a) || String(a.wo).localeCompare(String(b.wo)))
+            result.forEach(g => { g.oh = +g.oh.toFixed(6) })
+            // Target / Line ยังไม่โหลดตรงนี้ — ยิง W/O detail เฉพาะแถวของหน้าที่แสดงอยู่ (csWoLoadPageDetails)
+            // เรียง: OH น้อยสุดขึ้นก่อน (น่าจะขาดมาก) แล้วตาม W/O
+            result.sort((a, b) => a.oh - b.oh || String(a.wo).localeCompare(String(b.wo)))
         } catch (err) { result = { error: err.message || 'error' } }
-        if (seq === _csWoSeq[pn]) _csWo[pn] = result
+        if (seq === _csWoSeq[key]) _csWo[key] = result
+    }
+    // Target + Line ของ W/O ในหน้าปัจจุบัน (ยิงพร้อมกัน ครั้งเดียวต่อแถว — หน้าอื่นรอกดเปลี่ยนหน้าก่อน) / โหลดไม่ได้ก็แสดงแค่ OH
+    function csWoLoadPageDetails(pn, rows) {
+        const todo = rows.filter(g => !g.dState)
+        if (!todo.length) return
+        todo.forEach(g => { g.dState = 'loading' })
+        Promise.all(todo.map(async g => {
+            try {
+                const d = _csWoDetail[g.wo] ??= await getWorkOrderDetail(g.wo)
+                const bom = (d?.items || []).filter(x => (x.partNo || '').toUpperCase() === pn.toUpperCase())
+                g.hasBom = bom.length > 0
+                g.target = +bom.reduce((s, x) => s + (Number(x.planQty) || 0), 0).toFixed(6)
+                g.line   = d?.lineName ?? d?.workOrder?.lineName ?? d?.header?.lineName ?? ''
+            } catch (_) { g.detailError = true }
+            if (!g.line) {
+                if (!(g.wo in _csWoLine)) _csWoLine[g.wo] = await csWoLineOf(g.wo)
+                g.line = _csWoLine[g.wo] || ''
+            }
+            g.dState = 'done'
+        })).then(() => { if (_csView === 'wo' && pn === _csSel) csRenderWo() })
     }
     async function csEnsureWo(pn) {
-        if (_csWo[pn]) return csRenderWo()
+        if (!_csWoLineF || _csWo[csWoKey(pn)]) return csRenderWo()
+        const key = csWoKey(pn)
         csRenderWo()
         await csLoadWo(pn)
-        if (pn === _csSel) csRenderWo()
+        if (pn === _csSel && key === csWoKey(_csSel)) csRenderWo()
     }
     function csWoBar(oh, target) {
         if (!(target > 0)) return `<div class="cs-wo-bar"><i style="width:${oh > 0 ? 100 : 0}%;background:var(--t3)"></i></div>`
@@ -1842,14 +1955,36 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     function csRenderWo() {
         const body = document.getElementById('csWoBody')
         const cnt  = document.getElementById('csWoCount')
-        const data = _csWo[_csSel]
-        if (!data) { cnt.textContent = ''; body.innerHTML = `<tr><td colspan="6" class="cs-empty">${_csView === 'wo' ? csT('loading') : '-'}</td></tr>`; return }
+        csWoSetLocView()
+        document.getElementById('csWoSearch').disabled = !_csWoLineF
+        // ยังไม่เลือก Line → ไม่ดึงอะไรเลย (ไม่ยิง Lot / W/O detail)
+        if (!_csWoLineF) {
+            cnt.textContent = ''
+            csPgSlice('wo', [], `${_csSel}|`)
+            body.innerHTML = `<tr><td colspan="6" class="cs-empty">${csT('woPickLineFirst')}</td></tr>`
+            return
+        }
+        const data = _csWo[csWoKey(_csSel)]
+        if (!data) { cnt.textContent = ''; csPgSlice('wo', [], `${_csSel}|`); body.innerHTML = `<tr><td colspan="6" class="cs-empty">${_csView === 'wo' ? csT('loading') : '-'}</td></tr>`; return }
         if (data.error) { cnt.textContent = ''; body.innerHTML = `<tr><td colspan="6" class="cs-empty" style="color:var(--red)">${csT('loadWoFail')}${csEsc(data.error)}</td></tr>`; return }
-        csWoRenderLineOptions(data)
-        const rows = csWoFiltered(data)
         cnt.textContent = data.length
+        const rows = csWoFiltered(data)
         const unit = csEsc(_csParts[_csSel]?.unit || '')
-        body.innerHTML = rows.length ? rows.map(g => {
+        const pageRows = csPgSlice('wo', rows, `${_csSel}|${_csWoLineF}|${_csWoQ}`).rows
+        csWoLoadPageDetails(_csSel, pageRows)
+        body.innerHTML = rows.length ? pageRows.map(g => {
+            if (g.dState !== 'done') {
+                // กำลังโหลด Target / Line ของแถวนี้
+                const locs = [...g.locs]
+                return `<tr>
+                    <td><span class="cs-mono" style="font-weight:700;color:var(--navy)">${csEsc(g.wo)}</span></td>
+                    <td><span style="color:var(--t3)">…</span></td>
+                    <td><div style="font-size:12px;margin-bottom:5px"><b style="color:var(--navy);font-size:13px">${csNum(g.oh)}</b> <span style="color:var(--t3)">/ … ${unit}</span></div>${csWoBar(0, 0)}</td>
+                    <td style="text-align:right;color:var(--t3)">…</td>
+                    <td style="text-align:right">${g.lots}</td>
+                    <td><div style="display:flex;gap:4px;flex-wrap:wrap">${locs.slice(0, 3).map(c => csLocCell(c)).join('')}</div></td>
+                </tr>`
+            }
             const has  = g.target > 0
             const diff = has ? +(g.target - g.oh).toFixed(6) : null
             const pct  = has ? Math.round(g.oh / g.target * 100) : null
@@ -1871,26 +2006,84 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 <td><div style="display:flex;gap:4px;flex-wrap:wrap">${locs.slice(0, 3).map(c => csLocCell(c)).join('')}${locs.length > 3 ? `<span style="color:var(--t3);font-size:12px">+${locs.length - 3}</span>` : ''}</div></td>
             </tr>`
         }).join('') : `<tr><td colspan="6" class="cs-empty">${data.length
-            ? `${csT('noWoMatch')}${_csWoLineF ? ` (Line: ${csEsc(_csWoLineF)})` : ''}${_csWoQ ? ` "${csEsc(_csWoQ)}"` : ''}`
-            : csT('noWoProd')}</td></tr>`
+            ? `${csT('noWoMatch')}${_csWoQ ? ` "${csEsc(_csWoQ)}"` : ''}`
+            : csT('noWoInLine', { line: csEsc(csWoLocInfo(_csWoLineF).name) })}</td></tr>`
     }
 
-    // ── ตัวกรองแท็บ WorkOrder (ฝั่งหน้า) — Line (dropdown จาก Line ที่เจอ) + ค้นหา W/O (มีคำนั้นอยู่ ไม่สนตัวพิมพ์) ──
+    // ── ตัวกรองแท็บ WorkOrder — ต้องเลือก Line (= Location Production) ก่อน แล้วค่อยค้น W/O ──
     let _csWoQ = '', _csWoLineF = ''
     function csWoFiltered(data) {
         const q = _csWoQ.toLowerCase()
-        return data.filter(g => (!_csWoLineF || (g.line || '') === _csWoLineF)
-            && (!q || String(g.wo).toLowerCase().includes(q) || (g.line || '').toLowerCase().includes(q)))
+        return data.filter(g => !q || String(g.wo).toLowerCase().includes(q) || (g.line || '').toLowerCase().includes(q))
     }
-    function csWoRenderLineOptions(data) {
-        const sel   = document.getElementById('csWoLineSel')
-        const lines = [...new Set(data.map(g => g.line).filter(Boolean))].sort()
-        if (_csWoLineF && !lines.includes(_csWoLineF)) lines.unshift(_csWoLineF)   // คงค่าที่เลือกไว้ แม้ Part นี้ไม่มี Line นั้น
-        const html = `<option value="">${csT('allLine')}</option>` + lines.map(l => `<option value="${csEsc(l)}">${csEsc(l)}</option>`).join('')
-        if (sel.innerHTML !== html) sel.innerHTML = html
-        sel.value = _csWoLineF
+    // ข้อมูล Location สำหรับแสดง — ชื่อ (displayName) + ประเภท จาก Location master (loadLocation.js)
+    function csWoLocInfo(c) {
+        const l = typeof _locNameMap !== 'undefined' ? _locNameMap.get(c) : null
+        return { c, name: l?.displayName || l?.locationName || c, type: csLotType(c, l?.typeName || l?.locationTypeName || '') }
     }
-    document.getElementById('csWoLineSel').addEventListener('change', e => { _csWoLineF = e.target.value; csRenderWo() })
+    // รายการ = Location ประเภท Production จาก master (ชุดเดียวกับ Search Location) — ค้นจากชื่อ / code / ประเภท
+    function csWoLocPool() {
+        return (typeof locations !== 'undefined' && Array.isArray(locations) ? locations : [])
+            .filter(l => l?.locationCode && l.isActive !== false && csCoIsProd(l))
+            .map(l => csWoLocInfo(l.locationCode))
+            .sort((a, b) => a.name.localeCompare(b.name))
+    }
+    function csWoSetLocView() {
+        const x = _csWoLineF ? csWoLocInfo(_csWoLineF) : null
+        document.getElementById('csWoLocView').innerHTML = x
+            ? `<span title="${csEsc(x.c)}">${csEsc(x.name)}</span>`
+            : `<span style="color:var(--t3);font-weight:500">${csT('woPickLineOpt')}</span>`
+    }
+    function csWoRenderLocList() {
+        const q = document.getElementById('csWoLocSearch').value.trim().toLowerCase()
+        const all  = csWoLocPool()
+        const rows = all.filter(x => !q || [x.name, x.c, x.type].some(v => String(v ?? '').toLowerCase().includes(q)))
+        const shown = rows.slice(0, 100)
+        const badge = t => t ? `<span class="ty" style="${typeof locTypeBadgeStyle === 'function' ? locTypeBadgeStyle(t) : ''}">${typeof locHierTypeIcon === 'function' ? locHierTypeIcon(t) : ''}${csEsc(t)}</span>` : ''
+        document.getElementById('csWoLocList').innerHTML = shown.length
+            ? shown.map(x => `<div class="loc-item${x.c === _csWoLineF ? ' sel' : ''}" onmousedown="event.preventDefault()" onclick="csWoPickLoc('${csEsc(x.c).replace(/'/g, '&#39;')}')" title="${csEsc(x.c)}">
+                    <span class="nm"><i class="bi bi-geo-alt-fill"></i>${csEsc(x.name)}</span>${badge(x.type)}
+                </div>`).join('') + (rows.length > shown.length ? `<div class="cs-hint" style="padding:8px 14px">${csT('show100', { n: rows.length })}</div>` : '')
+            : `<div class="cs-empty" style="padding:14px">${all.length ? csT('noLocFound') : csT('loading')}</div>`
+    }
+    function csWoToggleLoc(force) {
+        const dd   = document.getElementById('csWoLocDd')
+        const open = force ?? dd.style.display !== 'block'
+        dd.style.display = open ? 'block' : 'none'
+        if (!open) return
+        document.getElementById('csWoLocSearch').value = ''
+        csWoRenderLocList()
+        csWoPlaceLocDd()
+        setTimeout(() => document.getElementById('csWoLocSearch').focus(), 0)
+        // Location master ยังไม่โหลด → โหลดแล้ววาดรายการใหม่
+        if (typeof _locNameMap !== 'undefined' && !_locNameMap.size && typeof loadLocation === 'function')
+            loadLocation().then(() => { if (dd.style.display === 'block') csWoRenderLocList() }).catch(() => {})
+    }
+    // dropdown แบบ position:fixed ชิดขวาของปุ่ม — ไม่โดน overflow ของแถบตัวกรองตัด
+    function csWoPlaceLocDd() {
+        const dd = document.getElementById('csWoLocDd')
+        if (dd.style.display !== 'block') return
+        const r = document.getElementById('csWoLocBtn').getBoundingClientRect()
+        const w = Math.min(Math.max(r.width, 280), window.innerWidth - 32)
+        const left = Math.max(16, Math.min(r.right - w, window.innerWidth - w - 16))
+        Object.assign(dd.style, { position: 'fixed', top: (r.bottom + 4) + 'px', left: left + 'px', right: 'auto', width: w + 'px', zIndex: 1100,
+            maxHeight: Math.max(180, Math.min(360, window.innerHeight - r.bottom - 16)) + 'px' })
+    }
+    window.addEventListener('resize', csWoPlaceLocDd)
+    window.addEventListener('scroll', csWoPlaceLocDd, true)
+    function csWoPickLoc(code) {
+        csWoToggleLoc(false)
+        if (code === _csWoLineF) return
+        _csWoLineF = code
+        _csWoQ = ''
+        document.getElementById('csWoSearch').value = ''
+        csEnsureWo(_csSel)
+    }
+    document.getElementById('csWoLocSearch').addEventListener('input', csWoRenderLocList)
+    document.getElementById('csWoLocSearch').addEventListener('keydown', e => { if (e.key === 'Escape') csWoToggleLoc(false) })
+    document.addEventListener('mousedown', e => {
+        if (document.getElementById('csWoLocDd').style.display === 'block' && !document.getElementById('csWoLocWrap').contains(e.target)) csWoToggleLoc(false)
+    })
     let _csWoTimer
     document.getElementById('csWoSearch').addEventListener('input', e => {
         clearTimeout(_csWoTimer)
@@ -1899,7 +2092,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     // ── WorkOrder Detail ──
     function csOpenWo(wo) {
-        const g = (Array.isArray(_csWo[_csSel]) ? _csWo[_csSel] : []).find(x => String(x.wo) === String(wo))
+        const g = (Array.isArray(_csWo[csWoKey(_csSel)]) ? _csWo[csWoKey(_csSel)] : []).find(x => String(x.wo) === String(wo))
         if (!g) return
         const d    = _csWoDetail[wo] || {}
         const unit = csEsc(_csParts[_csSel]?.unit || '')
@@ -2104,7 +2297,6 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     const CS_MR_STATUS_DOT = { pending: 'var(--amber)', assigned: 'var(--blue)', picking: 'var(--blue)', reserved: 'var(--blue)', partial: 'var(--blue)',
                                delivered: 'var(--green)', completed: 'var(--green)', done: 'var(--green)', cancelled: 'var(--red)', canceled: 'var(--red)', rejected: 'var(--red)' }
     csDropdownSafe(document.getElementById('csMrStatus'), { icon: 'bi-funnel', dot: v => CS_MR_STATUS_DOT[String(v).toLowerCase()] || 'var(--t3)' })
-    csDropdownSafe(document.getElementById('csWoLineSel'), { icon: 'bi-diagram-2' })
 
     function csMrStatus(s) {
         const st = CS_MR_STATUS[(s || '').toLowerCase()] || 'background:var(--surface-2, #eef0f5);color:var(--t2)'
@@ -2147,7 +2339,10 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         if (data.error) { cnt.textContent = ''; body.innerHTML = `<tr><td colspan="9" class="cs-empty" style="color:var(--red)">${csT('loadOrderFail')}${csEsc(data.error)}</td></tr>`; return }
         cnt.textContent = data.length
         const unit = csEsc(_csParts[_csSel]?.unit || '')
-        body.innerHTML = data.length ? data.map((x, i) => {
+        // แบ่งหน้า — onclick ใช้ index ในรายการทั้งหมด (csOpenMr อ่านจาก _csMr[_csSel])
+        const pg = csPgSlice('mr', data, `${_csSel}|${_csMrStatus}|${_csMrSearch}`)
+        body.innerHTML = data.length ? pg.rows.map((x, j) => {
+            const i = pg.start + j
             const r = x.request || {}
             return `<tr class="cs-mr-row" onclick="csOpenMr(${i})" title="${csT('viewOrder')}">
                 <td><span class="cs-mono">${csEsc(x.materialRequestId ?? '-')}</span></td>
@@ -2201,12 +2396,15 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                     <td>${csMrStatus(v.status)}</td>
                     <td style="color:var(--t3);font-size:12px;white-space:nowrap">${dt(v.createdAt)}</td>
                 </tr>`).join('')}</tbody></table></div>`
-              : '<div class="cs-empty" style="padding:14px;border:1px dashed var(--border);border-radius:10px">' + csT('noResv') + '</div>'}`
+              : '<div class="cs-empty" style="padding:14px;border:1px dashed var(--border);border-radius:10px">' + csT('noResv') + '</div>'}
+            <label class="cs-label" style="margin-top:14px">${csT('lotActivity')} <span style="font-weight:500;color:var(--t3)" id="csMrTxCnt"></span></label>
+            <div id="csMrTx"></div>`
+        csMrLoadLotTx(x, resv)
 
         // ปุ่ม Issue Out — มีสิทธิ์ถึงเห็น / ปิดไว้ถ้าไม่มีสต็อกให้เบิก หรือ Order ไม่เหลือจำนวนค้าง
         const btn   = document.getElementById('csMrOutBtn')
         const avail = csTotals(_csParts[_csSel]).avail
-        btn.style.display = csCan(CS_PERM.out) ? '' : 'none'
+        btn.style.display = csCan(CS_PERM.out) && csMrCancelable(x) ? '' : 'none'   // Order ที่จบแล้ว / ยกเลิกแล้ว ไม่ต้องเตรียมของ
         btn.disabled = !(avail > 0) || !(Number(r.remainingQty) > 0)
         btn.title = !(avail > 0) ? csT('noStock') : !(Number(r.remainingQty) > 0) ? csT('noRemain') : ''
         // ปุ่มรับงาน — สิทธิ์ WMS.UI.Consume.Get / ต้องมีของที่เตรียมไว้แล้ว (Assigned > 0 หรือมี Reservation) + Order ต้องมี Reserve Location
@@ -2215,10 +2413,79 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         getBtn.style.display = csCan(CS_PERM.get) ? '' : 'none'
         getBtn.disabled = !ready || !x.reserveLocation?.locationCode
         getBtn.title = !ready ? csT('notReady') : !x.reserveLocation?.locationCode ? csT('noReserveLoc') : ''
+        // ปุ่มยกเลิก Order — เฉพาะคนเตรียม (WMS.UI.Consume.Out) / Order ที่จบไปแล้ว (Delivered / Completed / Cancelled) ยกเลิกไม่ได้
+        const cBtn = document.getElementById('csMrCancelBtn')
+        cBtn.style.display = csCan(CS_PERM.out) && csMrCancelable(x) ? '' : 'none'
+        cBtn.disabled = false
         document.getElementById('csMrModal').classList.add('open')
+    }
+    const CS_MR_NO_CANCEL = ['delivered', 'completed', 'cancelled', 'canceled']
+    const csMrCancelable = x => !CS_MR_NO_CANCEL.includes(String(x?.status ?? '').trim().toLowerCase())
+    async function csMrCancel() {
+        const x = _csMrOpen
+        if (!x || !csCan(CS_PERM.out) || !csMrCancelable(x)) return
+        const ok = await csConfirm({
+            title: csT('cancelOrderTitle', { id: x.materialRequestId }),
+            html: csT('cancelOrderBody', { id: csEsc(x.materialRequestId), wo: csEsc(x.workOrder?.moNumber || '-'), qty: csNum(x.request?.qty), unit: csEsc(x.item?.baseUnit || _csParts[_csSel]?.unit || '') }),
+            okText: csT('btnCancelOrder'), cancelText: csT('close'),
+        })
+        if (!ok) return
+        const btn = document.getElementById('csMrCancelBtn')
+        btn.disabled = true
+        try {
+            const res = await api(`/material-requests/cancel?MeaterialRequestId=${encodeURIComponent(x.materialRequestId)}`, 'POST')   // สะกดตาม backend
+            console.log('[ConsumeStock Cancel Order] response ←', res)
+            const err = csResultError(res)
+            if (err) throw new Error(err)
+            csCloseMr()
+            csToast(csT('toastCancelOk', { id: x.materialRequestId }))
+            await csReloadPart(_csSel)
+        } catch (err) {
+            console.error('[ConsumeStock Cancel Order]', err)
+            btn.disabled = false
+            csToast(csT('errCancelOrder') + (err.message || csT('errGeneric')), true)
+        }
     }
     function csCloseMr() {
         document.getElementById('csMrModal').classList.remove('open')
+    }
+
+    // ── ประวัติของ Lot ใน Order (Lot จาก Reservations) — ใครทำอะไรกับ Lot นี้บ้าง ──
+    //    POST /transaction/get ต่อ Lot (ส่ง lotNo + partNo) แล้วกรอง lotNo ฝั่งหน้าซ้ำ กัน backend ไม่รู้จัก lotNo แล้วส่งทั้ง Part มา
+    let _csMrTxSeq = 0
+    async function csMrLoadLotTx(x, resv) {
+        const seq  = ++_csMrTxSeq
+        const box  = document.getElementById('csMrTx')
+        const cnt  = document.getElementById('csMrTxCnt')
+        const lots = [...new Set(resv.map(csResvLot).filter(Boolean))]
+        if (!lots.length) { box.innerHTML = `<div class="cs-empty" style="padding:14px;border:1px dashed var(--border);border-radius:10px">${csT('lotActivityNoLot')}</div>`; return }
+        box.innerHTML = `<div class="cs-empty" style="padding:14px">${csT('loading')}</div>`
+        const partNo = x.item?.partNo || _csSel
+        const results = await Promise.all(lots.map(lotNo =>
+            api('/transaction/get', 'POST', { partNo, lotNo, page: 1, pageSize: 200, sortBy: 'createdAt', desc: true })
+                .then(res => (res?.data || []).filter(t => t.lotNo === lotNo))
+                .catch(err => { console.warn('[ConsumeStock Order Lot Tx]', lotNo, err?.message); return null })))
+        if (seq !== _csMrTxSeq) return   // เปิด Order อื่นไปแล้ว
+        const seen = new Set()
+        const rows = results.flatMap(r => r || [])
+            .filter(t => !seen.has(t.id ?? `${t.lotNo}|${t.createdAt}|${t.transactionType}`) && seen.add(t.id ?? `${t.lotNo}|${t.createdAt}|${t.transactionType}`))
+            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        const failed = results.filter(r => r == null).length
+        cnt.textContent = `(${rows.length})`
+        const dt = d => d ? new Date(d).toLocaleString('th-TH-u-ca-gregory') : '-'
+        box.innerHTML = (failed ? `<div style="color:var(--red);font-size:12px;margin-bottom:6px">${csT('lotActivityFail', { n: failed })}</div>` : '')
+            + (rows.length ? `<div class="cs-table-wrap" style="max-height:320px;overflow:auto"><table class="cs-table" style="min-width:0">
+                <thead><tr><th>Lot No</th><th>${csT('thType')}</th><th style="text-align:right">${csT('thQty')}</th><th>W/O</th><th>Location</th><th>${csT('thBy')}</th><th>${csT('thDate')}</th></tr></thead>
+                <tbody>${rows.map(t => `<tr>
+                    <td><span class="cs-mono">${csEsc(t.lotNo || '-')}</span></td>
+                    <td>${typeof txTypeBadge === 'function' ? txTypeBadge(t.transactionType) : csEsc(t.transactionType)}</td>
+                    <td style="text-align:right;font-weight:700">${csNum(t.quantity)}</td>
+                    <td>${csWoCell(t)}</td>
+                    <td>${csLocCell(t.toLocation || t.fromLocation)}</td>
+                    <td style="white-space:nowrap">${csEsc(t.performedBy || '-')}</td>
+                    <td style="color:var(--t3);font-size:12px;white-space:nowrap">${dt(t.createdAt)}</td>
+                </tr>`).join('')}</tbody></table></div>`
+              : failed ? '' : `<div class="cs-empty" style="padding:14px;border:1px dashed var(--border);border-radius:10px">${csT('lotActivityNone')}</div>`)
     }
     async function csMrIssueOut() {
         const x = _csMrOpen
@@ -2967,6 +3234,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const p = _csParts[_csSel]
         if (!p) return
         _csOut = { mr: null, picked: [], assignDone: false }
+        _csOutUt = 'base'
         document.getElementById('csOutSub').textContent = `${p.partNo} · ${csT('fromWo')} ${CS_WORK_ORDER}`
         document.getElementById('csOutScan').value = ''
         csOutError('')
@@ -3150,10 +3418,20 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         csOutSyncUi()
     }
 
+    // หน่วยที่คีย์ Qty ของ Lot (KGM ↔ g) — p.qty เก็บเป็นหน่วยหลักเสมอ / ช่องกรอกแสดงตามหน่วยที่เลือก
+    let _csOutUt = 'base'
+    const csOutUnit = () => _csOut?.mr?.item?.baseUnit || _csParts[_csSel]?.unit || ''
+    const csOutQtyShow = q => _csOutUt === 'g' ? csRound(Number(q) * 1000) : q
+    function csOutSetUt(u) {
+        if (_csOutUt === u || _csOutBusy || csOutLocked()) return
+        _csOutUt = u
+        csOutRenderLot()
+    }
+
     function csOutSetQty(i, v) {
         const p = _csOut?.picked[i]
         if (!p) return
-        p.qty = v === '' ? 0 : Number(v)
+        p.qty = v === '' ? 0 : _csOutUt === 'g' ? csRound(Number(v) / 1000) : Number(v)
         csOutRenderTotal()
         csOutSyncUi()
         const inp = document.querySelector(`.cs-asg-qty[data-i="${i}"]`)
@@ -3185,7 +3463,16 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const first = _csOutReco[0]?.lotNo
         const unit  = csEsc(_csOut.mr?.item?.baseUnit || _csParts[_csSel]?.unit || '')
         const lock  = _csOutBusy || csOutLocked()
-        el.innerHTML = `<div class="cs-asg">
+        const baseU = csOutUnit()
+        const inU   = _csOutUt === 'g' ? 'g' : unit
+        // ปุ่มสลับหน่วยคีย์ — เฉพาะ Part หน่วยกิโลกรัม
+        const utBar = csIsKgUnit(baseU) ? `<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;color:var(--t3)">
+            <span>${csT('inputUnit')}</span>
+            <div class="cs-ut" style="height:28px">
+                <button type="button" class="${_csOutUt === 'base' ? 'on' : ''}" onclick="csOutSetUt('base')" ${lock ? 'disabled' : ''}>${csEsc(baseU)}</button><button type="button" class="${_csOutUt === 'g' ? 'on' : ''}" onclick="csOutSetUt('g')" ${lock ? 'disabled' : ''}>g</button>
+            </div>
+        </div>` : ''
+        el.innerHTML = `${utBar}<div class="cs-asg">
             ${picked.map((p, i) => {
                 const isFifo = !first || picked.some(x => x.lot.lotNo === first)
                 return `<div class="cs-asg-row${isFifo ? '' : ' warn'}">
@@ -3197,9 +3484,9 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                         </div>
                         <div class="cs-asg-split" data-split="${i}">${csOutSplitHint(p, unit)}</div>
                     </div>
-                    <input class="cs-asg-qty${csOutQtyOk(p) ? '' : ' bad'}" data-i="${i}" type="number" min="0" step="any" max="${csEsc(p.lot.onHandQty)}" value="${csEsc(p.qty)}"
+                    <input class="cs-asg-qty${csOutQtyOk(p) ? '' : ' bad'}" data-i="${i}" type="number" min="0" step="any" max="${csEsc(csOutQtyShow(p.lot.onHandQty))}" value="${csEsc(csOutQtyShow(p.qty))}"
                            oninput="csOutSetQty(${i}, this.value)" ${lock ? 'disabled' : ''} title="${csT('asgQtyTitle')}">
-                    <small style="color:var(--t3);min-width:28px">${unit}</small>
+                    <small style="color:var(--t3);min-width:28px">${inU}</small>
                     <button type="button" class="cs-asg-del" onclick="csOutRemoveLot(${i})" title="${csT('remove')}" ${lock ? 'disabled' : ''}><i class="bi bi-x-lg"></i></button>
                 </div>`
             }).join('')}
@@ -3492,6 +3779,10 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     function csRcPartChanged() {
         document.getElementById('csRcUnit').textContent = csRcPart()?.unit ? `(${csRcPart().unit})` : ''
+        // เปลี่ยน P/N = กลับเป็นหน่วยหลัก (ถ้ากรอกเป็น g อยู่ แปลงกลับก่อน กันค่าเพี้ยน)
+        const qi = document.getElementById('csRcQty')
+        if (_csUt.Rc.u === 'g' && qi.value !== '' && Number.isFinite(Number(qi.value))) qi.value = csRound(Number(qi.value) / 1000)
+        csUtSetup('Rc', csRcPart()?.unit || '')
         csRcDefaultLoc()
     }
     document.getElementById('csRcPart').addEventListener('change', csRcPartChanged)
@@ -3505,6 +3796,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             return `<option value="${csEsc(pn)}">${csEsc(pn)}${d ? ' · ' + csEsc(d) : ''}</option>`
         }).join('')
         sel.value = _csSel
+        _csUt.Rc.u = 'base'   // เปิดใหม่ = คีย์หน่วยหลัก (ค่า 1 ด้านล่างไม่ถูกแปลงเป็น g)
         document.getElementById('csRcQty').value = 1
         document.getElementById('csRcCopy').value = 1
         _csRcPending = null   // เปิดใหม่ = เริ่มรายการใหม่ (Lot ที่ค้างพิมพ์ไปพิมพ์ซ้ำที่ Print QR › Re-Print ได้)
@@ -3528,6 +3820,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             ? '<i class="bi bi-arrow-repeat"></i>Re-Print'
             : '<i class="bi bi-printer"></i>Receive &amp; Print'
         ;['csRcPart', 'csRcQty', 'csRcLoc', 'csRcCopy'].forEach(id => document.getElementById(id).disabled = pending)
+        csUtLock('Rc', pending)
     }
 
     function csRcSetBusy(busy, label) {
@@ -3548,7 +3841,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         if (_csRcPending) return csReprintPending()   // Receive ไปแล้ว — พิมพ์ซ้ำอย่างเดียว
         _csRcPrint = _csIsAdmin ? withPrint : true   // non-admin ไม่มีทางเลือก — พิมพ์เสมอ
         csRcError('')
-        const qty = Number(document.getElementById('csRcQty').value)
+        const qty = csUtVal('Rc') ?? 0   // แปลง g → หน่วยหลักแล้ว
         if (!csRcPart()) return csRcError(csT('errPickPn'))
         if (!qty || qty <= 0) { document.getElementById('csRcQty').focus(); return csRcError(csT('errQtyPositive')) }
         const copies = Number(document.getElementById('csRcCopy').value)
@@ -3584,7 +3877,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     async function csReceiveRun() {
         if (_csRcBusy) return
         const p       = csRcPart()
-        const qty     = Number(document.getElementById('csRcQty').value)
+        const qty     = csUtVal('Rc') ?? 0   // หน่วยหลัก (คีย์เป็น g ก็แปลงแล้ว)
         const locCode = document.getElementById('csRcLoc').value
         const copies  = Math.min(CS_RC_COPY_MAX, Math.max(1, Math.floor(Number(document.getElementById('csRcCopy').value) || 1)))
         const sendBtn = document.getElementById('csPcSendBtn')

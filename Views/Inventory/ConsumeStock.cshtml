@@ -202,6 +202,13 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 .cs-error { background:var(--red-lt); color:var(--red); border-radius:9px; padding:9px 12px; font-size:12.5px; margin-top:12px; display:none; }
 /* รายละเอียด failedItems ใต้ข้อความ error — กด summary เพื่อเปิด/ปิด */
 .cs-fail-dd { margin-top:8px; }
+.cs-out-split-note { margin:0 0 10px; padding:10px 12px; border-radius:10px; background:var(--amber-bg, #fffbeb); border:1px solid var(--amber-border, #fde68a); color:var(--amber-text, #92400e); font-size:12.5px; line-height:1.55; }
+.cs-asg-split { margin-top:4px; font-size:11.5px; color:var(--amber, #d97706); font-weight:600; }
+.cs-tx-pager { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap; padding:10px 14px; border-top:1px solid var(--border, #e5e7eb); font-size:13px; color:var(--t2); }
+.cs-tx-pager label { display:flex; align-items:center; gap:8px; margin:0; }
+.cs-tx-pager select.cs-input { width:auto; padding:4px 28px 4px 10px; height:auto; font-size:13px; }
+.cs-tx-pager .cs-btn { padding:4px 10px; min-width:0; }
+.cs-tx-pinfo { color:var(--t3); }
 .cs-fail-dd summary { display:inline-flex; align-items:center; gap:6px; list-style:none; cursor:pointer; padding:4px 10px; border:1px solid currentColor; border-radius:7px; font-weight:600; font-size:12px; user-select:none; }
 .cs-fail-dd summary::-webkit-details-marker { display:none; }
 .cs-fail-dd summary i { font-size:11px; transition:transform .15s; }
@@ -378,6 +385,17 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 <thead><tr><th data-i18n="thType">Type</th><th>Lot No</th><th style="text-align:right" data-i18n="thQty">Qty</th><th data-i18n="thWoFromTo">W/O (From → To)</th><th>Line</th><th>Location</th><th data-i18n="thBy">By</th><th data-i18n="thDate">Date</th></tr></thead>
                 <tbody id="csTxBody"><tr><td colspan="8" class="cs-empty">Loading…</td></tr></tbody>
             </table>
+            <!-- แบ่งหน้า History (ฝั่งหน้าเว็บ) — เลือกจำนวนแถวต่อหน้าได้ -->
+            <div class="cs-tx-pager" id="csTxPager">
+                <label><span data-i18n="rowsPerPage">Rows per page</span>
+                    <select id="csTxPageSize" class="cs-input" onchange="csTxSetPageSize(this.value)">
+                        <option value="10">10</option><option value="20" selected>20</option><option value="50">50</option><option value="100">100</option>
+                    </select>
+                </label>
+                <span id="csTxPageInfo" class="cs-tx-pinfo"></span>
+                <button type="button" class="cs-btn" id="csTxPrev" onclick="csTxGoPage(-1)" aria-label="Previous"><i class="bi bi-chevron-left"></i></button>
+                <button type="button" class="cs-btn" id="csTxNext" onclick="csTxGoPage(1)" aria-label="Next"><i class="bi bi-chevron-right"></i></button>
+            </div>
         </div>
 
         <!-- WorkOrder — W/O ที่มี Part นี้อยู่ใน Location Type Production: OH เทียบ Target (BOM planQty) -->
@@ -508,6 +526,12 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 <!-- กล้องสแกนมีชุดเดียว (id ซ้ำไม่ได้) — ย้ายไปวางใน modal ที่กดกล้อง (ดู csToggleCam) -->
                 <div id="csOutCamSlot"><partial name="_BarcodeScannerSection" /></div>
                 <div id="csOutLot" style="margin-top:10px"></div>
+            </div>
+
+            <!-- จ่ายไม่หมด Lot → Split ก่อน Assign แล้วพิมพ์ Barcode ทั้ง Lot ใหม่ + Lot เดิม — Layout/Printer ชุดเดียวกับเบิกเข้า (csMountPrint) -->
+            <div id="csOutPrintWrap" style="display:none">
+                <div class="cs-out-split-note" id="csOutSplitNote"></div>
+                <div id="csOutPrintSlot"></div>
             </div>
 
             <!-- Advanced Options (ตัวเดียวกับ modal เบิกเข้า — ย้ายมาวางตรงนี้ตอนเปิด ดู csMountAdv) -->
@@ -713,11 +737,11 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             <!-- Layout + Printer มีชุดเดียว (id ซ้ำไม่ได้) — ใช้ร่วมกับ modal Update (พิมพ์ Lot ใหม่หลัง Split) ย้ายไปมาด้วย csMountPrint -->
             <div id="csRcPrintSlot"><div id="csRcPrintBox">
                 <div class="cs-field">
-                    <label class="cs-label" for="csRcLayout">Layout Template</label>
+                    <label class="cs-label" for="csRcLayout" data-i18n="rcLayout">Layout Template</label>
                     <select class="cs-input" id="csRcLayout"><option value="">Loading…</option></select>
                 </div>
                 <div class="cs-field">
-                    <label class="cs-label" style="display:flex;align-items:center;gap:8px">Printer
+                    <label class="cs-label" style="display:flex;align-items:center;gap:8px"><span data-i18n="rcPrinter">Printer</span>
                         <button type="button" class="rp-pd-refresh-btn" title="Refresh Printer" onclick="printerPickerManualRefresh(csPrinterPicker, this)"><i class="bi bi-arrow-repeat"></i></button>
                     </label>
                     <div class="rp-pd-wrap">
@@ -736,6 +760,13 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                     </div>
                 </div>
             </div></div>
+
+            <!-- Copy Qty — อยู่นอก csRcPrintBox (กล่องนั้นถูกย้ายไปใช้ใน modal Update ด้วย) -->
+            <div class="cs-field">
+                <label class="cs-label" for="csRcCopy" data-i18n="rcCopyQty">Copy Qty</label>
+                <select class="cs-input" id="csRcCopy">@for (var i = 1; i <= 10; i++) { <option value="@i">@i</option> }</select>
+                <div style="font-size:12px;color:var(--t3);margin-top:4px" data-i18n="rcCopyHint">New Lots with the same data (different Lot No) · max 10</div>
+            </div>
 
             <!-- Skip ต่างๆ ตามสิทธิ์ (applyAdvancedOptionsPermissions) — ใช้ร่วมกับ modal เบิกออก (ย้ายไปมาด้วย csMountAdv) -->
             <div id="csRcAdvSlot"><partial name="_AdvancedOptions" /></div>
@@ -981,7 +1012,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         return _csOutTxTypesReq
     }
     async function csLoadTx(partNo) {
-        const base = { partNo, page: 1, pageSize: 100, sortBy: 'createdAt', desc: true }
+        const base = { partNo, page: 1, pageSize: 500, sortBy: 'createdAt', desc: true }   // ดึงเยอะไว้ แบ่งหน้าฝั่งหน้าเว็บ
         const outTypes = await csOutTxTypes()
         const [own, ...outs] = await Promise.all([
             api('/transaction/get', 'POST', { ...base, workOrder: CS_WORK_ORDER }),
@@ -1588,13 +1619,28 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         return `<span title="${csEsc(code)}" style="font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;${locTypeBadgeStyle(type)};white-space:nowrap;display:inline-flex;align-items:center;gap:5px">${locHierTypeIcon(type)}${name}</span>`
     }
 
+    let _csTxPage = 1, _csTxPageSize = 20, _csTxPageKey = ''
+    function csTxSetPageSize(v) { _csTxPageSize = Number(v) || 20; _csTxPage = 1; csRenderTx() }
+    function csTxGoPage(d) { _csTxPage += d; csRenderTx(); document.getElementById('csViewHistory').scrollIntoView({ block: 'nearest' }) }
+
     function csRenderTx() {
         const all  = _csTx[_csSel]
         const body = document.getElementById('csTxBody')
         if (!all) { body.innerHTML = `<tr><td colspan="8" class="cs-empty">${csT('loading')}</td></tr>`; return }
         const rows = _csTxFilter === 'all' ? all : all.filter(x => csTxKind(x.transactionType) === _csTxFilter)
         document.getElementById('csTxCount').textContent = rows.length
-        body.innerHTML = rows.length ? rows.map(x => {
+        // แบ่งหน้า — เปลี่ยน Part / filter = กลับหน้า 1
+        const key = `${_csSel}|${_csTxFilter}`
+        if (key !== _csTxPageKey) { _csTxPageKey = key; _csTxPage = 1 }
+        const pages = Math.max(1, Math.ceil(rows.length / _csTxPageSize))
+        _csTxPage = Math.min(Math.max(1, _csTxPage), pages)
+        const start = (_csTxPage - 1) * _csTxPageSize
+        const pageRows = rows.slice(start, start + _csTxPageSize)
+        document.getElementById('csTxPageInfo').textContent = rows.length
+            ? `${start + 1}–${start + pageRows.length} / ${rows.length} · ${csT('pageOf', { p: _csTxPage, n: pages })}` : ''
+        document.getElementById('csTxPrev').disabled = _csTxPage <= 1
+        document.getElementById('csTxNext').disabled = _csTxPage >= pages
+        body.innerHTML = rows.length ? pageRows.map(x => {
             const kind = csTxKind(x.transactionType)
             const loc  = csLocCell(x.toLocation || x.fromLocation)
             return `<tr>
@@ -2920,11 +2966,12 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     function csOpenOut(order) {
         const p = _csParts[_csSel]
         if (!p) return
-        _csOut = { mr: null, picked: [] }
+        _csOut = { mr: null, picked: [], assignDone: false }
         document.getElementById('csOutSub').textContent = `${p.partNo} · ${csT('fromWo')} ${CS_WORK_ORDER}`
         document.getElementById('csOutScan').value = ''
         csOutError('')
         csMountAdv('csOutAdvSlot')
+        csMountPrint('csOutPrintSlot')
         csOutRenderOrders(order ? [order] : [], order?.materialRequestId)
         csOutRenderLot()
         csOutSyncUi()
@@ -3068,6 +3115,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     })
 
     async function csOutSetLot(lotNo, uniqueId) {
+        if (csOutLocked()) return   // Split/Assign ไปแล้วบางส่วน — ห้ามเพิ่ม Lot
         csOutError('')
         if (!lotNo) { csOutError(csT('errBarcodeNotFound')); return }
         if (!_csOut.mr) { csOutError(csT('errPickOrderFirst')); return }
@@ -3084,7 +3132,8 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         if (lot.workOrder !== CS_WORK_ORDER) { csOutError(csT('errLotWo', { lot: csLotB(lotNo), wo: csEsc(lot.workOrder || '-'), want: csEsc(CS_WORK_ORDER) })); return }
         if (!(Number(lot.onHandQty) > 0)) { csOutError(csT('errLotNoOh', { lot: csLotB(lotNo) })); return }
         if (!_csOut || _csOut.picked.some(p => p.lot.lotNo === lot.lotNo)) return   // ปิด modal / กดซ้ำระหว่างรอ
-        _csOut.picked.push({ lot, uniqueId: uniqueId || lot.uniqueId || '', qty: csRound(Math.min(Number(lot.onHandQty), csRound(csMrRemain(_csOut.mr) - csOutPickedQty()))) })
+        // Qty ตั้งต้น = OH ทั้ง Lot (user ปรับเองได้ — ถ้าน้อยกว่า OH จะ Split ตอนยืนยัน / รวมเกิน Remaining ยืนยันไม่ได้)
+        _csOut.picked.push({ lot, uniqueId: uniqueId || lot.uniqueId || '', qty: csRound(Number(lot.onHandQty)) })
         csStopCam()
         if (navigator.vibrate) navigator.vibrate(80)
         csOutRenderLot()
@@ -3111,6 +3160,23 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         if (inp) inp.classList.toggle('bad', !csOutQtyOk(p))
     }
     const csOutQtyOk = p => Number.isFinite(p.qty) && p.qty > CS_EPS && p.qty <= Number(p.lot.onHandQty) + CS_EPS
+    // จ่ายไม่หมด Lot → ต้อง Split (ส่วนที่จ่ายเป็น Lot ใหม่ → Assign Lot ใหม่ / Lot เดิมเหลือ OH − จ่าย) + พิมพ์ทั้ง 2 Lot
+    const csOutNeedSplit = p => p.splitDone || (csOutQtyOk(p) && p.qty < Number(p.lot.onHandQty) - CS_EPS)
+    const csOutSplits    = () => (_csOut?.picked || []).filter(csOutNeedSplit)
+    // ขั้นที่ทำไปแล้วบางส่วน (Split ผ่าน / Assign ผ่าน) → ล็อกการแก้ Lot/Qty/Order กันข้อมูลไม่ตรงกับที่ทำไปแล้ว
+    const csOutLocked    = () => !!(_csOut && (_csOut.assignDone || _csOut.picked.some(p => p.splitDone)))
+    // ป้ายที่ต้องพิมพ์: Lot ใหม่ (ส่วนที่จ่าย) + Lot เดิม (ส่วนที่เหลือ) ของทุก Lot ที่ Split
+    function csOutLabelJobs() {
+        const pn = _csSel
+        const base = {
+            partNo: pn, unit: _csOut.mr?.item?.baseUnit || _csParts[pn]?.unit || '',
+            itemType: _csMaster[pn]?.itemType || 1, description: _csParts[pn]?.description || '',
+        }
+        return csOutSplits().flatMap(p => [
+            { key: `${p.lot.lotNo}:child`,  item: { ...base, lotNo: p.childLotNo, quantity: csRound(p.qty), workOrder: p.lot.workOrder || CS_WORK_ORDER } },
+            { key: `${p.lot.lotNo}:parent`, item: { ...base, lotNo: p.lot.lotNo, quantity: csRound(Number(p.lot.onHandQty) - p.qty), workOrder: p.lot.workOrder || CS_WORK_ORDER } },
+        ])
+    }
 
     function csOutRenderLot() {
         const el = document.getElementById('csOutLot')
@@ -3118,6 +3184,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         if (!picked.length) { el.innerHTML = ''; return }
         const first = _csOutReco[0]?.lotNo
         const unit  = csEsc(_csOut.mr?.item?.baseUnit || _csParts[_csSel]?.unit || '')
+        const lock  = _csOutBusy || csOutLocked()
         el.innerHTML = `<div class="cs-asg">
             ${picked.map((p, i) => {
                 const isFifo = !first || picked.some(x => x.lot.lotNo === first)
@@ -3128,17 +3195,37 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                             ${csLocCell(p.lot.location ?? p.lot.locationCode)}
                             <span>OH <b style="color:var(--navy)">${csNum(p.lot.onHandQty)}</b></span>
                         </div>
+                        <div class="cs-asg-split" data-split="${i}">${csOutSplitHint(p, unit)}</div>
                     </div>
                     <input class="cs-asg-qty${csOutQtyOk(p) ? '' : ' bad'}" data-i="${i}" type="number" min="0" step="any" max="${csEsc(p.lot.onHandQty)}" value="${csEsc(p.qty)}"
-                           oninput="csOutSetQty(${i}, this.value)" ${_csOutBusy ? 'disabled' : ''} title="${csT('asgQtyTitle')}">
+                           oninput="csOutSetQty(${i}, this.value)" ${lock ? 'disabled' : ''} title="${csT('asgQtyTitle')}">
                     <small style="color:var(--t3);min-width:28px">${unit}</small>
-                    <button type="button" class="cs-asg-del" onclick="csOutRemoveLot(${i})" title="${csT('remove')}" ${_csOutBusy ? 'disabled' : ''}><i class="bi bi-x-lg"></i></button>
+                    <button type="button" class="cs-asg-del" onclick="csOutRemoveLot(${i})" title="${csT('remove')}" ${lock ? 'disabled' : ''}><i class="bi bi-x-lg"></i></button>
                 </div>`
             }).join('')}
             <div class="cs-asg-total" id="csOutTotal"></div>
         </div>
         ${first && !picked.some(x => x.lot.lotNo === first) ? `<div style="margin-top:6px;color:var(--amber);font-weight:600;font-size:12.5px"><i class="bi bi-exclamation-triangle me-1"></i>${csT('fifoNotFirst', { lot: csEsc(first) })}</div>` : ''}`
         csOutRenderTotal()
+    }
+
+    // ข้อความใต้ Lot — จ่ายไม่หมด Lot = จะ Split / Split แล้ว = บอก Lot ใหม่
+    function csOutSplitHint(p, unit) {
+        if (p.splitDone) return `<i class="bi bi-scissors me-1"></i>${csT('outSplitDone', { lot: csEsc(p.childLotNo), qty: csNum(p.qty), unit })}`
+        if (!csOutNeedSplit(p)) return ''
+        return `<i class="bi bi-scissors me-1"></i>${csT('outWillSplit', { qty: csNum(csRound(p.qty)), left: csNum(csRound(Number(p.lot.onHandQty) - p.qty)), unit })}`
+    }
+    // กล่อง Layout/Printer + คำอธิบาย — แสดงเมื่อมี Lot ที่ต้อง Split
+    function csOutRenderPrint() {
+        const splits = _csOut ? csOutSplits() : []
+        document.getElementById('csOutPrintWrap').style.display = splits.length ? '' : 'none'
+        document.getElementById('csOutSplitNote').innerHTML = splits.length
+            ? `<i class="bi bi-scissors me-1"></i>${csT('outSplitNote', { n: splits.length })}` : ''
+        const unit = csEsc(_csOut?.mr?.item?.baseUnit || _csParts[_csSel]?.unit || '')
+        ;(_csOut?.picked || []).forEach((p, i) => {
+            const h = document.querySelector(`.cs-asg-split[data-split="${i}"]`)
+            if (h) h.innerHTML = csOutSplitHint(p, unit)
+        })
     }
 
     function csOutRenderTotal() {
@@ -3209,17 +3296,22 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     function csOutReady() {
         const s = _csOut
         if (!s?.mr || !s.picked.length) return false
+        if (s.assignDone) return true   // เหลือแค่พิมพ์ (Re-Print) — Remaining ของ Order ลดไปแล้ว ไม่ต้องเช็คซ้ำ
         if (!s.picked.every(csOutQtyOk)) return false
         return csOutPickedQty() <= csMrRemain(s.mr) + CS_EPS
     }
 
     function csOutSyncUi() {
-        document.getElementById('csOutScan').disabled   = _csOutBusy
-        document.getElementById('csOutCamBtn').disabled = _csOutBusy
-        document.getElementById('csOutOrder').disabled  = _csOutBusy || !_csOutOrders.length
+        const lock = _csOutBusy || csOutLocked()
+        document.getElementById('csOutScan').disabled   = lock
+        document.getElementById('csOutCamBtn').disabled = lock
+        document.getElementById('csOutOrder').disabled  = lock || !_csOutOrders.length
+        csOutRenderPrint()
         const btn = document.getElementById('csOutBtn')
         btn.disabled = !csOutReady() || _csOutBusy
-        if (!_csOutBusy) btn.innerHTML = '<i class="bi bi-check2"></i>' + csT('confirmAssign')
+        if (!_csOutBusy) btn.innerHTML = _csOut?.assignDone ? '<i class="bi bi-arrow-repeat"></i>Re-Print'
+            : _csOut?.picked.some(p => p.splitDone) ? '<i class="bi bi-arrow-repeat"></i>Retry Assign'
+            : '<i class="bi bi-check2"></i>' + csT('confirmAssign')
     }
 
     // ── Step 3: ยืนยัน ──
@@ -3229,6 +3321,12 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const s = _csOut
         if (!s?.mr)             return csOutError(csT('errPickOrder'))
         if (!s.picked.length)   return csOutError(csT('errPickLot'))
+        // มี Split → ต้องพิมพ์ทั้ง 2 Lot → ต้องเลือก Layout + Printer ก่อนเริ่ม (กัน Split ไปแล้วพิมพ์ไม่ได้)
+        if (csOutSplits().length) {
+            if (!document.getElementById('csRcLayout').value)      return csOutError(csT('errPickLayout'))
+            if (!document.getElementById('csPrinterSelect').value) return csOutError(csT('errPickPrinter'))
+        }
+        if (s.assignDone) return csOutRun()   // เหลือแค่ Re-Print
         const bad = s.picked.find(p => !csOutQtyOk(p))
         if (bad) return csOutError(csT('errLotQty', { lot: csLotB(bad.lot.lotNo), oh: csNum(bad.lot.onHandQty) }))
         if (csOutPickedQty() > csMrRemain(s.mr) + CS_EPS) return csOutError(csT('errTotalOver', { n: csNum(csOutPickedQty()), remain: csNum(csMrRemain(s.mr)) }))
@@ -3258,39 +3356,88 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const mr      = s.mr
         const sendBtn = document.getElementById('csPcSendBtn')
         if (sendBtn) sendBtn.disabled = true
+        s.printed ??= new Set()     // key ของป้ายที่พิมพ์ผ่านแล้ว (Re-Print พิมพ์เฉพาะที่เหลือ)
+        s.printTried ??= new Set()  // key ที่เคยพิมพ์ไม่ผ่าน → ครั้งถัดไปส่ง isReprint
         try {
-            csOutSetBusy(true, 'Assigning…')
-            const body = {
-                commands: [{
-                    materialRequestId: mr.materialRequestId,
-                    lots: s.picked.map(p => ({ lotNo: p.lot.lotNo, quantity: csRound(p.qty) })),
-                    linkOrderNo: '',
-                }],
-                options: getAdvancedOptions(),
-                // destinationWorkOrderNo: mr.workOrder?.moNumber || '',
+            // 1) Split Lot ที่จ่ายไม่หมด — ส่วนที่จ่ายออกเป็น Lot ใหม่ (ทีละ Lot / Split ผ่านแล้วไม่ทำซ้ำตอน Retry)
+            const toSplit = s.picked.filter(p => csOutNeedSplit(p) && !p.splitDone)
+            if (toSplit.length && !s.assignDone) {
+                csOutSetBusy(true, 'Getting GPS…')
+                const gps = await csGetGps()
+                for (const p of toSplit) {
+                    csOutSetBusy(true, `Splitting ${p.lot.lotNo}…`)
+                    const prefix = String(p.lot.lotNo ?? '').includes('-') ? p.lot.lotNo.split('-')[0] : ''
+                    const nr = await api(`/inventory/new-lotNo${prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''}`, 'GET')
+                    const childLotNo = nr?.lotNo ?? (typeof nr === 'string' ? nr : null)
+                    if (!childLotNo) throw new Error(csT('errNewLotNo'))
+                    // backend สะกด longtitude / heigth แบบนี้ (เหมือนหน้า Split)
+                    const payload = { parentLotNo: p.lot.lotNo, childLotNo, qty: csRound(p.qty), latitude: gps.lat ?? 0, longtitude: gps.lng ?? 0, heigth: gps.alt ?? 0, options: getAdvancedOptions() }
+                    console.log('[ConsumeStock Out] split payload →', payload)
+                    const sr = await apiForm('/inventory/split', payload, csPhoto.getBlobs(), 10000, 'POST', 'files')
+                    console.log('[ConsumeStock Out] split response ←', sr)
+                    const serr = csResultError(sr)
+                    if (serr) throw new Error(`${csT('errSplit')}${serr} (${p.lot.lotNo})`)
+                    p.splitDone  = true
+                    p.childLotNo = childLotNo
+                }
             }
-            const blobs = csPhoto.getBlobs()
-            console.log('[ConsumeStock Out] assign payload →', JSON.parse(JSON.stringify(body)), `Images: ${blobs.length}`)
-            let res
-            try {
-                res = await apiForm('/material-requests/assign', body, blobs, 15000, 'POST', 'Images')
-            } catch (e) {
-                console.error('[ConsumeStock Out] assign response (error) ←', e.status ?? '', e.message)
-                throw e
+
+            // 2) Assign — Lot ที่ Split ใช้ Lot ใหม่ (จ่ายทั้ง Lot) / ที่เหลือใช้ Lot เดิม
+            if (!s.assignDone) {
+                csOutSetBusy(true, 'Assigning…')
+                const body = {
+                    commands: [{
+                        materialRequestId: mr.materialRequestId,
+                        lots: s.picked.map(p => ({ lotNo: p.splitDone ? p.childLotNo : p.lot.lotNo, quantity: csRound(p.qty) })),
+                        linkOrderNo: '',
+                    }],
+                    options: getAdvancedOptions(),
+                    // destinationWorkOrderNo: mr.workOrder?.moNumber || '',
+                }
+                const blobs = csPhoto.getBlobs()
+                console.log('[ConsumeStock Out] assign payload →', JSON.parse(JSON.stringify(body)), `Images: ${blobs.length}`)
+                let res
+                try {
+                    res = await apiForm('/material-requests/assign', body, blobs, 15000, 'POST', 'Images')
+                } catch (e) {
+                    console.error('[ConsumeStock Out] assign response (error) ←', e.status ?? '', e.message)
+                    throw e
+                }
+                console.log('[ConsumeStock Out] assign response ←', res)
+                const err = csResultError(res)
+                if (err) throw new Error(csT('errAssign') + err)
+                s.assignDone = true
             }
-            console.log('[ConsumeStock Out] assign response ←', res)
-            const err = csResultError(res)
-            if (err) throw new Error(csT('errAssign') + err)
+
+            // 3) พิมพ์ Barcode ทั้ง Lot ใหม่ + Lot เดิม (ทำท้ายสุด — Printer มีปัญหาก็ไม่ค้างงาน Stock)
+            const jobs = csOutLabelJobs().filter(j => !s.printed.has(j.key))
+            for (let i = 0; i < jobs.length; i++) {
+                const j = jobs[i]
+                csOutSetBusy(true, `Printing ${i + 1}/${jobs.length}…`)
+                try {
+                    await csPrintLabel({ ...j.item, reprintReason: 'Consume Stock - Assign Re-Print (previous print failed)' }, s.printTried.has(j.key))
+                } catch (e) {
+                    s.printTried.add(j.key)
+                    throw new Error(`${csT('errPrint')}${e.message || 'Print failed'} (Lot ${j.item.lotNo})`)
+                }
+                s.printed.add(j.key)
+            }
 
             csPhoto.reset()
             _csOutBusy = false
+            const splits = csOutSplits()
             csCloseOut()
-            csToast(csT('toastAssignOk', { n: s.picked.length, qty: csNum(csOutPickedQty()), id: mr.materialRequestId, wo: mr.workOrder?.moNumber || '-' }))
+            csToast(csT('toastAssignOk', { n: s.picked.length, qty: csNum(csOutPickedQty()), id: mr.materialRequestId, wo: mr.workOrder?.moNumber || '-' })
+                + (splits.length ? ' · ' + csT('toastOutSplit', { n: splits.length }) : ''))
             await csReloadPart(_csSel)
         } catch (err) {
             console.error('[ConsumeStock Out]', err)
             csPhoto.close()
-            csOutError(csEsc(err.message || csT('errGeneric')))
+            const done = s.assignDone ? csT('outAfterAssign')
+                : s.picked.some(p => p.splitDone) ? csT('outAfterSplit', { lots: s.picked.filter(p => p.splitDone).map(p => csLotB(p.childLotNo)).join(', ') })
+                : ''
+            csOutError(csEsc(err.message || csT('errGeneric')) + (done ? '<br>' + done : ''))
+            if (done) csReloadPart(_csSel)
         } finally {
             csOutSetBusy(false)
             if (sendBtn) sendBtn.disabled = false
@@ -3309,7 +3456,8 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     let _csLayouts  = []
     let _csRcPrint  = true     // โหมดที่กดล่าสุด (true = Receive & Print)
     let _csRcBusy   = false
-    let _csRcPending = null    // item ที่ Receive สำเร็จแล้วแต่ Print ไม่ผ่าน — ระหว่างนี้ปุ่มหลักเป็น Re-Print (พิมพ์อย่างเดียว ไม่ Receive ซ้ำ)
+    let _csRcPending = null    // [items] ที่ Receive สำเร็จแล้วแต่ Print ยังไม่ครบ — ระหว่างนี้ปุ่มหลักเป็น Re-Print (พิมพ์เฉพาะที่ค้าง ไม่ Receive ซ้ำ)
+    const CS_RC_COPY_MAX = 10  // Copy Qty = จำนวน Lot ใหม่ข้อมูลเหมือนกัน (ต่างแค่ Lot No) — สูงสุด 10 เหมือนหน้า Receive
     let csPhoto     = null
     let csPrinterPicker = null
     ;(function () {
@@ -3358,6 +3506,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         }).join('')
         sel.value = _csSel
         document.getElementById('csRcQty').value = 1
+        document.getElementById('csRcCopy').value = 1
         _csRcPending = null   // เปิดใหม่ = เริ่มรายการใหม่ (Lot ที่ค้างพิมพ์ไปพิมพ์ซ้ำที่ Print QR › Re-Print ได้)
         csMountAdv('csRcAdvSlot')
         csMountPrint('csRcPrintSlot')
@@ -3378,7 +3527,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         document.getElementById('csRcBtnPrint').innerHTML = pending
             ? '<i class="bi bi-arrow-repeat"></i>Re-Print'
             : '<i class="bi bi-printer"></i>Receive &amp; Print'
-        ;['csRcPart', 'csRcQty', 'csRcLoc'].forEach(id => document.getElementById(id).disabled = pending)
+        ;['csRcPart', 'csRcQty', 'csRcLoc', 'csRcCopy'].forEach(id => document.getElementById(id).disabled = pending)
     }
 
     function csRcSetBusy(busy, label) {
@@ -3402,6 +3551,8 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const qty = Number(document.getElementById('csRcQty').value)
         if (!csRcPart()) return csRcError(csT('errPickPn'))
         if (!qty || qty <= 0) { document.getElementById('csRcQty').focus(); return csRcError(csT('errQtyPositive')) }
+        const copies = Number(document.getElementById('csRcCopy').value)
+        if (!Number.isInteger(copies) || copies < 1 || copies > CS_RC_COPY_MAX) return csRcError(csT('errCopyQty', { max: CS_RC_COPY_MAX }))
         if (!document.getElementById('csRcLoc').value) return csRcError(csT('errPickRcLoc'))
         if (_csRcPrint) {
             if (!document.getElementById('csRcLayout').value) return csRcError(csT('errPickLayout'))
@@ -3435,22 +3586,28 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const p       = csRcPart()
         const qty     = Number(document.getElementById('csRcQty').value)
         const locCode = document.getElementById('csRcLoc').value
+        const copies  = Math.min(CS_RC_COPY_MAX, Math.max(1, Math.floor(Number(document.getElementById('csRcCopy').value) || 1)))
         const sendBtn = document.getElementById('csPcSendBtn')
         if (sendBtn) sendBtn.disabled = true
         csRcSetBusy(true, 'Getting GPS…')
-        let received = false, lotNo = '', item = null
+        let okItems = [], printed = 0, rcFailMsg = ''
         try {
             const gps = await csGetGps()
             csRcSetBusy(true, 'Receiving…')
 
-            const lotRes = await api(`/inventory/new-lotNo?prefix=${encodeURIComponent(CS_LOT_PREFIX)}`, 'GET')
-            lotNo = lotRes?.lotNo ?? (typeof lotRes === 'string' ? lotRes : '')
-            if (!lotNo) throw new Error(csT('errNewLotNo'))
+            // Copy Qty = ขอเลข Lot ใหม่ทีละอัน (ข้อมูลเหมือนกันหมด ต่างแค่ Lot No)
+            const lotNos = []
+            for (let i = 0; i < copies; i++) {
+                const lotRes = await api(`/inventory/new-lotNo?prefix=${encodeURIComponent(CS_LOT_PREFIX)}`, 'GET')
+                const no = lotRes?.lotNo ?? (typeof lotRes === 'string' ? lotRes : '')
+                if (!no) throw new Error(csT('errNewLotNo'))
+                lotNos.push(no)
+            }
 
             // itemType / ชื่อ จาก Master Item (เหมือน PrintQR) — ไม่เจอใช้ค่าจาก stock summary
             let master = null
             try { master = await api(`/master/items/${encodeURIComponent(p.partNo)}`, 'GET') } catch (_) {}
-            item = {
+            const items = lotNos.map(lotNo => ({
                 lotNo, partNo: p.partNo,
                 description: master?.itemName || p.description || '',
                 workOrderNo: CS_WORK_ORDER,
@@ -3461,35 +3618,54 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 productionDeadlineAt: null, rawBarCode: '',
                 itemType: master?.itemType || 1,
                 latitude: gps.lat, longitude: gps.lng, zHeigth: gps.alt ?? 0,
-            }
-            const payload = { command: { items: [item] }, options: getAdvancedOptions() }
+            }))
+            const payload = { command: { items }, options: getAdvancedOptions() }
             console.log('[ConsumeStock Receive] payload →', payload)
-            const res = await apiForm('/inventory/receive', payload, csPhoto.getBlobs(), 10000)
+            const res = await apiForm('/inventory/receive', payload, csPhoto.getBlobs(), 10000 + 2000 * copies)
             console.log('[ConsumeStock Receive] response →', res)
-            const fails = (Array.isArray(res?.data) ? res.data : []).filter(d => !(d.sucess || d.success))
-            if (res?.success === false || fails.length) {
+            const results = Array.isArray(res?.data) ? res.data : []
+            const isOk = d => !!(d?.sucess || d?.success)
+            const fails = results.filter(d => !isOk(d))
+            if (res?.success === false && !results.some(isOk)) {
                 const f = fails[0] || res
                 throw new Error([f.errorCode, f.message].filter(Boolean).join(': ') || 'Receive failed')
             }
-            received = true
+            // ผลรายตัว — จับคู่ด้วย lotNo ถ้ามี ไม่งั้นตามลำดับ / บางตัวไม่ผ่าน = พิมพ์เฉพาะตัวที่ผ่าน + แจ้ง error ตัวที่ไม่ผ่าน
+            okItems = items.filter((it, i) => {
+                const r = results.find(d => d?.lotNo === it.lotNo) ?? results[i]
+                return !r || isOk(r)
+            })
+            if (fails.length) rcFailMsg = fails.map(f => [f.lotNo, f.errorCode, f.message].filter(Boolean).join(': ')).join('<br>')
+            if (!okItems.length) throw new Error(rcFailMsg || 'Receive failed')
 
             if (_csRcPrint) {
-                csRcSetBusy(true, 'Printing…')
-                await csPrintLabel(item)
+                for (const it of okItems) {
+                    csRcSetBusy(true, `Printing ${printed + 1}/${okItems.length}…`)
+                    await csPrintLabel(it)
+                    printed++
+                }
             }
             csPhoto.reset()
+            _csSel = p.partNo
+            const lotsTxt = okItems.map(it => it.lotNo).join(', ')
+            if (rcFailMsg) {
+                // รับเข้าได้บางส่วน — ค้าง modal ไว้แจ้งตัวที่ไม่ผ่าน
+                csRcError(`${csT('toastRcOk', { qty: csNum(qty), unit: okItems[0].unit, pn: p.partNo, lot: csEsc(lotsTxt) })}<br>${rcFailMsg}`)
+                _csRcBusy = false
+                csReloadPart(p.partNo)
+                return
+            }
             _csRcBusy = false
             csCloseReceive()
-            csToast(`${csT('toastRcOk', { qty: csNum(qty), unit: item.unit, pn: p.partNo, lot: lotNo })}${_csRcPrint ? ' ' + csT('printed') : ''}`)
-            _csSel = p.partNo
+            csToast(`${csT('toastRcOk', { qty: csNum(qty), unit: okItems[0].unit, pn: p.partNo, lot: lotsTxt })}${copies > 1 ? ` (×${copies})` : ''}${_csRcPrint ? ' ' + csT('printed') : ''}`)
             await csReloadPart(p.partNo)
         } catch (err) {
             console.error('[ConsumeStock Receive]', err)
             csPhoto.close()
-            if (received) {
-                // รับเข้าแล้วแต่พิมพ์ไม่สำเร็จ — จำ item ไว้ ปุ่มหลักกลายเป็น Re-Print (พิมพ์อย่างเดียว ไม่ Receive ซ้ำ)
-                _csRcPending = item
-                csRcError(csT('errRcPrint', { lot: csLotB(lotNo), err: csEsc(err.message) }))
+            if (okItems.length) {
+                // รับเข้าแล้วแต่พิมพ์ไม่ครบ — จำ Lot ที่ยังไม่ได้พิมพ์ ปุ่มหลักกลายเป็น Re-Print (พิมพ์อย่างเดียว ไม่ Receive ซ้ำ)
+                _csRcPending = okItems.slice(printed)
+                csRcError(csT('errRcPrint', { lot: _csRcPending.map(it => csLotB(it.lotNo)).join(', '), err: csEsc(err.message) }) + (rcFailMsg ? '<br>' + rcFailMsg : ''))
                 _csRcBusy = false
                 csReloadPart(p.partNo)
             } else {
@@ -3503,22 +3679,27 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     // Re-Print ของ Lot ที่ Receive ไปแล้ว (พิมพ์ครั้งก่อนไม่ผ่าน) — เปลี่ยน Layout/Printer ได้ก่อนกด
     async function csReprintPending() {
-        const item = _csRcPending
-        if (!item) return
+        const list = _csRcPending
+        if (!list?.length) return
         csRcError('')
         if (!document.getElementById('csRcLayout').value) return csRcError(csT('errPickLayout'))
         if (!document.getElementById('csPrinterSelect').value) return csRcError(csT('errPickPrinter'))
         _csRcPrint = true
-        csRcSetBusy(true, 'Printing…')
+        const done = []
         try {
-            await csPrintLabel(item, true)
+            for (const item of [...list]) {
+                csRcSetBusy(true, `Printing ${done.length + 1}/${list.length}…`)
+                await csPrintLabel(item, true)
+                done.push(item.lotNo)
+                _csRcPending = list.slice(done.length)   // พิมพ์ผ่านแล้วตัดออก — ถ้าพังกลางทาง Re-Print รอบหน้าพิมพ์เฉพาะที่เหลือ
+            }
             _csRcPending = null
             _csRcBusy = false
             csCloseReceive()
-            csToast(csT('toastPrintOk', { lot: item.lotNo }))
+            csToast(csT('toastPrintOk', { lot: done.join(', ') }))
         } catch (err) {
             console.error('[ConsumeStock Re-Print]', err)
-            csRcError(csT('errReprint', { lot: csLotB(item.lotNo), err: csEsc(err.message || 'Print failed') }))
+            csRcError(csT('errReprint', { lot: _csRcPending.map(it => csLotB(it.lotNo)).join(', '), err: csEsc(err.message || 'Print failed') }))
         } finally {
             csRcSetBusy(false)
         }

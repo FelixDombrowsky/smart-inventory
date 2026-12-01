@@ -140,6 +140,30 @@ tr:hover .wo-num { color:var(--blue); }
 }
 .modal-error.show { display:block; }
 
+/* ── EXPORT EXCEL — ปุ่ม icon-only สีเขียว (แบบเดียวกับหน้า Transactions) ── */
+.btn-export {
+    width:36px; height:36px; border-radius:10px; border:1.5px solid var(--green); background:var(--green-lt);
+    display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transition:.15s;
+    color:var(--green); flex-shrink:0; font-size:15px;
+}
+.btn-export:hover:not(:disabled) { background:var(--green); color:#fff; }
+.btn-export:disabled { opacity:.6; cursor:not-allowed; }
+.modal-sub { font-size:13px; color:var(--t2); margin:-10px 0 16px; }
+.modal-info-row {
+    background:var(--surface-2); border-radius:10px; padding:10px 14px; font-size:13px; color:var(--t2);
+    display:flex; justify-content:space-between; align-items:center;
+}
+.modal-info-row strong { color:var(--navy); font-size:15px; font-variant-numeric:tabular-nums; }
+.export-progress { margin-top:14px; }
+.export-progress[hidden] { display:none; }
+.export-progress-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--t2); margin-bottom:6px; }
+.export-progress-head strong { color:var(--green); font-variant-numeric:tabular-nums; }
+.export-progress-track { height:8px; background:var(--surface-2); border:1px solid var(--border); border-radius:999px; overflow:hidden; box-sizing:content-box; }
+.export-progress-fill { height:100%; width:0; background:var(--green); border-radius:999px; transition:width .25s ease; }
+.modal-btn-green { background:var(--green); color:#fff; }
+.modal-btn-green:hover:not(:disabled) { filter:brightness(.92); }
+.modal-btn-green:disabled { opacity:.7; cursor:not-allowed; }
+
 /* ── TOAST ── */
 .toast-wrap { position:fixed; top:20px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
 .toast-item { padding:11px 18px; border-radius:12px; font-size:13px; font-weight:600; color:#fff; box-shadow:0 6px 18px rgba(10,20,40,.2); animation:toastIn .25s ease; min-width:160px; }
@@ -169,6 +193,9 @@ tr:hover .wo-num { color:var(--blue); }
                 <span data-i18n="pageTitle">Work Orders</span>
                 <span class="count-badge" title="Total WOs" data-i18n-title="totalWOs"><span id="woTotal">—</span></span>
             </div>
+            <button type="button" class="btn-export" id="btnExportExcel" style="display:none" onclick="openWoExportConfirm()" title="Export Excel" data-i18n-title="exportExcel">
+                <i class="bi bi-file-earmark-excel"></i>
+            </button>
         </div>
         <div class="filter-bar">
             <div class="wo-search">
@@ -215,7 +242,7 @@ tr:hover .wo-num { color:var(--blue); }
                     <th id="th-totalOnHandRate" onclick="sort('totalOnHandRate')" data-i18n="colPctOnHand">% On Hand</th>
                     <th id="th-achievementRate" onclick="sort('achievementRate')" data-i18n="colFgOutput">FG Output %</th>
                     <th class="no-sort" data-i18n="colScrap">Scrap %</th>
-                    <th class="no-sort" data-i18n="colProductionPct" title="onHandQty ที่ locationType=Production / plannedQty ของทุก part ใน WO นี้ (จาก POST /workorder/inventory-summary/batch) — ยิงแค่ WO ที่อยู่ในหน้านี้">Production %</th>
+                    <th class="no-sort" data-i18n="colProductionPct" title="onHandRate ของ locationSummaries ที่ locationType = Production (onHandQty ที่ Production / totalPlanQty จาก /workorder)">Production %</th>
                     <th id="th-targetDate"   onclick="sort('targetDate')" data-i18n="colTargetDate">Target Date</th>
                     <th id="th-closeDate"    onclick="sort('closeDate')" data-i18n="colClosedDate">Closed Date</th>
                     <th id="th-lastSyncedAt" onclick="sort('lastSyncedAt')" data-i18n="colLastSynced">Last Synced</th>
@@ -259,6 +286,30 @@ tr:hover .wo-num { color:var(--blue); }
         <div class="modal-error" id="woEditError"></div>
         <div class="modal-actions">
             <button class="modal-btn modal-btn-cancel" data-i18n="cancel" onclick="closeModal('woEditModal')">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- EXPORT CONFIRM MODAL -->
+<div class="modal-overlay" id="woExportModal">
+    <div class="modal-box">
+        <div class="modal-title"><span class="sc-title-ico" style="background:var(--green-lt);color:var(--green)"><i class="bi bi-file-earmark-excel"></i></span><span data-i18n="exportConfirmTitle">Export to Excel</span></div>
+        <div class="modal-sub" data-i18n="exportConfirmSub">This will export every work order matching your current filters.</div>
+        <div class="modal-info-row">
+            <span data-i18n="exportRowCount">Rows to export</span>
+            <strong id="woExportRowCount">—</strong>
+        </div>
+        <div class="export-progress" id="woExportProgress" hidden>
+            <div class="export-progress-head">
+                <span id="woExportProgressText"></span>
+                <strong id="woExportProgressPct">0%</strong>
+            </div>
+            <div class="export-progress-track"><div class="export-progress-fill" id="woExportProgressFill"></div></div>
+        </div>
+        <div class="modal-error" id="woExportError"></div>
+        <div class="modal-actions">
+            <button class="modal-btn modal-btn-cancel" data-i18n="cancel" onclick="woCancelExport()">Cancel</button>
+            <button class="modal-btn modal-btn-green" id="woExportConfirmBtn" data-i18n="exportExcel" onclick="confirmWoExport()">Export Excel</button>
         </div>
     </div>
 </div>
@@ -312,32 +363,25 @@ tr:hover .wo-num { color:var(--blue); }
         </div>`
     }
 
-    // Production % (คอลัมน์เดียวกับ "Production OH" ของหน้า Dashboard Line Status Board) — ยิง batch เดียวเอาเฉพาะ WO ที่อยู่ในหน้านี้
-    // (~pageSize ตัว ไม่ใช่ยิงทีละแถวหรือทั้งระบบ) ผ่าน POST /workorder/inventory-summary/batch แล้วคำนวณต่อ WO เอง:
-    // Production % = SUM(parts[].locations[Production].onHandQty) / SUM(parts[].plannedQty) × 100 (รวมทุก part ใน BOM ไม่ใช่แค่ FG part เดียว)
-    async function loadProductionPctForRows(rows) {
-        const moNumbers = rows.map(r => r.moNumber).filter(Boolean)
-        if (!moNumbers.length) return
-        try {
-            const res = await api('/workorder/inventory-summary/batch', 'POST', moNumbers)
-            ;(res?.data || []).forEach(entry => {
-                const prodOH = (entry.parts || []).reduce((s, p) => {
-                    const loc = (p.locations || []).find(l => l.locationType === 'Production')
-                    return s + Number(loc?.onHandQty || 0)
-                }, 0)
-                const plannedQty = (entry.parts || []).reduce((s, p) => s + Number(p.plannedQty || 0), 0)
-                const cell = document.getElementById(`prodpct-${entry.workOrderNo}`)
-                if (cell) cell.innerHTML = pctBar(prodOH, plannedQty, 'var(--purple)')
-            })
-        } catch (err) {
-            console.warn('loadProductionPctForRows:', err)
-        }
+    // Production % = locationSummaries[locationType = "Production"].onHandRate ที่ backend คำนวณมาใน /workorder เลย
+    // (onHandQty ที่ Production / totalPlanQty) — ไม่ต้องยิง /workorder/inventory-summary/batch แยกอีก
+    // ไม่มี entry Production แต่ WO มีแผน (totalPlanQty > 0) = 0%, ไม่มีแผนเลย = null (โชว์ "—")
+    function woProductionRate(x) {
+        const loc = (x.locationSummaries || []).find(l => l.locationType === 'Production')
+        if (loc) return Number(loc.onHandRate ?? 0)
+        return Number(x.totalPlanQty) ? 0 : null
     }
 
     // Filter อีกชั้นจาก /transaction/get (group "+ Transaction" ในแถบ filter) — ตอนเปิดใช้ filter นี้ ต้องรู้ set ของ WO
     // ที่มี transaction ตรงเงื่อนไข from/to/type "ทั้งระบบ" ก่อน (ไม่ใช่แค่หน้าปัจจุบัน) ถึงจะเอาไปกรอง+คำนวณ total/pagination
     // ใหม่ได้ถูกต้อง — ยิง /transaction/get แบบ paginate จนครบ (ไม่ filter workOrder ในนั้น เพราะต้องได้ set มาก่อน)
-    async function fetchTxWorkOrderSet(startDate, endDate, txType) {
+    // job ที่ยกเลิกได้ (ใช้ตอน Export) — api() ไม่รับ AbortSignal เลยเช็ค flag นี้ก่อนยิง request ชุดถัดไปแทน
+    // request ที่ยิงออกไปแล้วจะปล่อยให้จบแต่ทิ้งผล ไม่ยิงชุดต่อ
+    function woCheckCancel(job) {
+        if (job?.cancelled) { const e = new Error('cancelled'); e.cancelled = true; throw e }
+    }
+
+    async function fetchTxWorkOrderSet(startDate, endDate, txType, job, onProgress) {
         const body = { pageSize: 1000 }
         if (txType)    body.transactionType = txType
         if (startDate) body.startDate = new Date(startDate + 'T00:00:00').toISOString()
@@ -348,13 +392,16 @@ tr:hover .wo-num { color:var(--blue); }
         try {
             let p = 1, totalPages2 = 1
             do {
+                woCheckCancel(job)
                 const res = await api('/transaction/get', 'POST', { ...body, page: p })
                 const arr = res?.data ?? []
                 arr.forEach(t => { if (t.workOrder) woSet.add(t.workOrder) })
                 totalPages2 = res?.totalPages ?? 1
+                onProgress?.(p, Math.min(totalPages2, MAX_PAGES))
                 p++
             } while (p <= totalPages2 && p <= MAX_PAGES)
         } catch (err) {
+            if (err.cancelled) throw err
             console.warn('fetchTxWorkOrderSet:', err)
         }
         return woSet
@@ -363,17 +410,27 @@ tr:hover .wo-num { color:var(--blue); }
     // ไล่ดึง /workorder ทุกหน้าที่ตรง filter หลัก (baseUrl มี SortBy/Search/ProductionPlant/Status/Type/IsBomSynced ครบแล้ว
     // ขาดแค่ Page/PageSize) — ใช้เฉพาะตอนเปิด filter กลุ่ม "+ Transaction" เท่านั้น เพราะต้องเอา WO ทั้งหมดมาตัดกับ
     // set จาก fetchTxWorkOrderSet() ก่อนคำนวณ total/pagination ที่ถูกต้อง ปกติ (ไม่เปิด filter นี้) จะไม่ไล่ทุกหน้าแบบนี้
-    async function fetchAllWorkOrders(baseUrl) {
-        const MAX_PAGES = 100
-        const bigPageSize = 500
-        let all = [], p = 1, totalPages2 = 1
-        do {
-            const res = await api(`${baseUrl}&Page=${p}&PageSize=${bigPageSize}`, 'GET')
-            const inner = res?.data ?? {}
-            all = all.concat(inner?.data ?? [])
-            totalPages2 = inner?.totalPages ?? 1
-            p++
-        } while (p <= totalPages2 && p <= MAX_PAGES)
+    // backend รับ PageSize สูงสุด 100 — โหลดหน้าแรกก่อนให้รู้ totalPages แล้วค่อยยิงหน้าที่เหลือทีละ 5 หน้าพร้อมกัน
+    // (เร็วกว่ายิงทีละหน้า แต่ไม่ถล่ม backend ทีเดียวหลายสิบ request) ต่อผลตามลำดับหน้าเพื่อคง sort เดิมไว้
+    // job/onProgress ใช้ตอน Export (ยกเลิกได้ + รายงาน % ) — maxPages ของ export ตั้งสูงกว่าเพราะต้องได้ครบทุกแถว
+    async function fetchAllWorkOrders(baseUrl, { job, onProgress, maxPages = 200 } = {}) {
+        const PAGE_SIZE   = 100
+        const CONCURRENCY = 5
+        const getPage = async p => (await api(`${baseUrl}&Page=${p}&PageSize=${PAGE_SIZE}`, 'GET'))?.data ?? {}
+
+        woCheckCancel(job)
+        const first = await getPage(1)
+        let all = first?.data ?? []
+        const lastPage = Math.min(first?.totalPages ?? 1, maxPages)
+        onProgress?.(1, lastPage)
+        for (let start = 2; start <= lastPage; start += CONCURRENCY) {
+            woCheckCancel(job)
+            const pages = []
+            for (let p = start; p < start + CONCURRENCY && p <= lastPage; p++) pages.push(getPage(p))
+            ;(await Promise.all(pages)).forEach(inner => { all = all.concat(inner?.data ?? []) })
+            onProgress?.(Math.min(start + CONCURRENCY - 1, lastPage), lastPage)
+        }
+        woCheckCancel(job)
         return all
     }
 
@@ -472,13 +529,14 @@ tr:hover .wo-num { color:var(--blue); }
         document.getElementById('btnWoReset').hidden = !dirty
     }
 
-    async function loadWorkOrders() {
+    // อ่าน filter ปัจจุบันจากหน้าจอ — ใช้ร่วมกันทั้ง loadWorkOrders() (ทีละหน้า) และ exportWoToExcel() (ทุกหน้า)
+    // กัน logic อ่าน filter ไม่ตรงกันระหว่าง 2 จุด (baseUrl ยังไม่มี Page/PageSize ผู้เรียกเติมเอง)
+    function woReadFilters() {
         const search    = document.getElementById("filterSearch").value.trim()
         const plant     = document.getElementById("filterProductionPlant").value.trim()
         const status    = document.getElementById("filterStatus").value
         const type      = document.getElementById("filterType").value
         const bomSynced = document.getElementById("filterBomSynced").value
-        const pageSize  = parseInt(document.getElementById("pageSize").value)
 
         let baseUrl = `/workorder?SortBy=${sortBy}&SortDir=${sortDir}`
         if (search)    baseUrl += `&Search=${encodeURIComponent(search)}`
@@ -490,7 +548,14 @@ tr:hover .wo-num { color:var(--blue); }
         const txStartDate = woTxDateRange.getFrom()
         const txEndDate   = woTxDateRange.getTo()
         const txType      = document.getElementById('filterTxType').value
-        const txFilterActive = !!(txStartDate || txEndDate || txType)
+        return { baseUrl, txStartDate, txEndDate, txType, txFilterActive: !!(txStartDate || txEndDate || txType) }
+    }
+
+    let _woLastTotal = 0   // total ล่าสุดจาก loadWorkOrders() — โชว์ preview จำนวนแถวใน modal ยืนยัน Export
+
+    async function loadWorkOrders() {
+        const pageSize = parseInt(document.getElementById("pageSize").value)
+        const { baseUrl, txStartDate, txEndDate, txType, txFilterActive } = woReadFilters()
         woUpdateResetBtn()
 
         try {
@@ -530,6 +595,7 @@ tr:hover .wo-num { color:var(--blue); }
                 document.getElementById("btnNext").disabled = cp >= totalPages
             }
 
+            _woLastTotal = total
             document.getElementById("woTotal").textContent = total.toLocaleString()
 
             const html = rows.map((x, i) => `
@@ -545,7 +611,7 @@ tr:hover .wo-num { color:var(--blue); }
                 <td>${pctBarRate(x.totalOnHandRate, 'var(--blue)')}</td>
                 <td>${pctBarRate(x.achievementRate, 'var(--green)')}</td>
                 <td>${pctBar(x.fgScrapQty, x.fgTargetQty, 'var(--red)')}</td>
-                <td id="prodpct-${x.moNumber}"><span class="wo-dash">…</span></td>
+                <td>${pctBarRate(woProductionRate(x), 'var(--purple)')}</td>
                 <td class="wo-muted">${fmtDateOnly(x.targetDate)}</td>
                 <td style="font-size:12.5px">${closeDateCell(x)}</td>
                 <td class="wo-muted">${fmtDate(x.lastSyncedAt)}</td>
@@ -572,7 +638,6 @@ tr:hover .wo-num { color:var(--blue); }
             // กลับมาจาก WorkOrderLots → เลื่อนให้เห็นแถว WO ที่เพิ่งเปิดไป (ไฮไลต์ด้วย .wo-last)
             const lastRow = _woLastMo && document.querySelector(`#woTable tr.wo-last`)
             if (lastRow && !_woScrolledToLast) { _woScrolledToLast = true; lastRow.scrollIntoView({ block: 'center' }) }
-            loadProductionPctForRows(rows)   // ยิง batch เดียวเอาแค่ WO ที่อยู่ในหน้านี้ (~pageSize ตัว) ไม่ใช่ทั้งระบบ
 
         } catch (err) {
             console.error(err)
@@ -659,7 +724,11 @@ tr:hover .wo-num { color:var(--blue); }
         el.classList.remove("show")
     }
     document.querySelectorAll(".modal-overlay").forEach(el =>
-        el.addEventListener("click", e => { if (e.target === el) closeModal(el.id) }))
+        el.addEventListener("click", e => {
+            if (e.target !== el) return
+            if (el.id === "woExportModal") woCancelExport()   // คลิกนอก modal ระหว่าง export = ยกเลิก
+            else closeModal(el.id)
+        }))
 
     // ── Edit Status modal — สามปุ่ม Active/Inactive/Closed เทียบกับ status ปัจจุบันของแถวนั้น ──
     let _woEditMoNumber = null
@@ -704,6 +773,134 @@ tr:hover .wo-num { color:var(--blue); }
         }
     }
 
+    // ── Export Excel ──────────────────────────────
+    // เห็นปุ่มเฉพาะ Admin หรือคนที่มี permission WMS.UI.Export.Excel (เหมือนหน้า Transactions) — กันซ้ำอีกชั้นที่ onclick
+    let canExportExcel = false
+    function woApplyRoleUI() {
+        let user = {}
+        try { user = JSON.parse(localStorage.getItem("user") || "{}") } catch (_) {}
+        const roles = Array.isArray(user.roles) ? user.roles : []
+        const perms = Array.isArray(user.permissions) ? user.permissions : []
+        canExportExcel = roles.includes("Admin") || perms.includes("WMS.UI.Export.Excel")
+        document.getElementById("btnExportExcel").style.display = canExportExcel ? "" : "none"
+    }
+
+    let _woExportJob = null   // export ที่กำลังรันอยู่ ({ cancelled }) — null = ไม่มี
+
+    function openWoExportConfirm() {
+        if (!canExportExcel) { toast(woDict().exportNoPermission, 'err'); return }
+        if (_woExportJob) { openModal("woExportModal"); return }   // กำลัง export อยู่ → เปิดดู progress เดิม
+        document.getElementById("woExportRowCount").textContent = _woLastTotal.toLocaleString()
+        clearModalError("woExportError")
+        woSetExportProgress(null)
+        openModal("woExportModal")
+    }
+
+    // pct = null → ซ่อน progress bar; ไม่งั้นโชว์ % + ข้อความสถานะ
+    function woSetExportProgress(pct, text) {
+        const wrap = document.getElementById("woExportProgress")
+        if (pct == null) { wrap.hidden = true; return }
+        wrap.hidden = false
+        const p = Math.max(0, Math.min(100, pct))
+        document.getElementById("woExportProgressFill").style.width = p + "%"
+        document.getElementById("woExportProgressPct").textContent = Math.floor(p) + "%"
+        document.getElementById("woExportProgressText").textContent = text || ""
+    }
+
+    // กดยกเลิก / คลิกนอก modal ระหว่าง export → หยุดยิง request ชุดถัดไป
+    function woCancelExport() {
+        if (_woExportJob) _woExportJob.cancelled = true
+        closeModal("woExportModal")
+    }
+
+    async function confirmWoExport() {
+        if (_woExportJob) return
+        const btn = document.getElementById("woExportConfirmBtn")
+        const label = btn.innerHTML
+        const job = _woExportJob = { cancelled: false }
+        clearModalError("woExportError")
+        btn.disabled = true
+        btn.innerHTML = `<span class="spinner-border spinner-border-sm"></span>`
+        woSetExportProgress(0, woDict().exportFetching)
+        try {
+            const n = await exportWoToExcel(job)
+            closeModal("woExportModal")
+            toast(`${woDict().exportSuccess} (${n.toLocaleString()})`, 'ok')
+        } catch (err) {
+            if (err.cancelled) toast(woDict().exportCancelled, 'err')
+            else showModalError("woExportError", `${woDict().exportFailed}: ${err.message}`)
+        } finally {
+            _woExportJob = null
+            btn.disabled = false
+            btn.innerHTML = label
+            if (job.cancelled) woSetExportProgress(null)
+        }
+    }
+
+    function _csvCell(v) {
+        if (typeof v === "number") return String(v)
+        return `"${String(v ?? "").replace(/"/g, '""')}"`
+    }
+    const _pctNum = v => (v == null || isNaN(v)) ? "" : Math.round(v * 10) / 10
+
+    // ดึง WO "ทุกแถวที่ตรง filter ปัจจุบัน" (รวม filter กลุ่ม Transaction ด้วย) ไม่ใช่แค่หน้าที่โชว์อยู่ → CSV (Excel เปิดได้)
+    // progress = การดึง WO (เฉลี่ยกับการดึง Transaction ถ้าเปิด filter นั้น) — ข้อมูลทุกคอลัมน์มาจาก /workorder เส้นเดียวแล้ว
+    async function exportWoToExcel(job) {
+        const d = woDict()
+        const { baseUrl, txStartDate, txEndDate, txType, txFilterActive } = woReadFilters()
+        const frac = { wo: 0, tx: txFilterActive ? 0 : 1 }
+        const reportFetch = () => woSetExportProgress((frac.wo + frac.tx) / 2 * 100, d.exportFetching)
+        const woOpts = {
+            job, maxPages: 1000,   // 1000 หน้า × 100 = 100,000 แถว
+            onProgress: (done, total) => { frac.wo = done / total; reportFetch() },
+        }
+
+        let rows
+        if (txFilterActive) {
+            const [allRows, woSet] = await Promise.all([
+                fetchAllWorkOrders(baseUrl, woOpts),
+                fetchTxWorkOrderSet(txStartDate, txEndDate, txType, job, (done, total) => { frac.tx = done / total; reportFetch() }),
+            ])
+            rows = allRows.filter(r => woSet.has(r.moNumber))
+        } else {
+            rows = await fetchAllWorkOrders(baseUrl, woOpts)
+        }
+        if (!rows.length) throw new Error(d.noWorkOrdersFound)
+
+        woSetExportProgress(100, d.exportBuilding)
+        const statusName = s => _woStatus.find(t => t.id === s)?.name ?? ""
+        const scrapPct = x => Number(x.fgTargetQty) ? (Number(x.fgScrapQty) || 0) / Number(x.fgTargetQty) * 100 : null
+
+        const headers = ["MO Number", "Model", "Line", "Plant", "Status", "Type", "BOM Synced", "Lots",
+                         "% On Hand", "FG Output %", "Scrap %", "Production %",
+                         "Target Date", "Closed Date", "Last Synced", "Updated At"]
+        const lines = [headers.map(_csvCell).join(",")]
+        rows.forEach(x => {
+            const fmt = (d, f) => d ? f(d) : ""
+            lines.push([
+                x.moNumber ?? "", x.modelName ?? "", x.lineName ?? "", x.productionplant ?? "",
+                statusName(x.status), x.workOrderType == null ? "" : typeName(x.workOrderType),
+                x.isBomSynced ? "Yes" : "No", Number(x.totalLot ?? 0),
+                _pctNum(x.totalOnHandRate), _pctNum(x.achievementRate), _pctNum(scrapPct(x)), _pctNum(woProductionRate(x)),
+                fmt(x.targetDate, fmtDateOnly), fmt(x.closeDate, fmtDateOnly), fmt(x.lastSyncedAt, fmtDate), fmt(x.updateAt, fmtDate),
+            ].map(_csvCell).join(","))
+        })
+
+        // BOM (﻿) นำหน้า — กัน Excel เปิดแล้วภาษาไทยเพี้ยน
+        const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" })
+        const url  = URL.createObjectURL(blob)
+        const a    = document.createElement("a")
+        const ts   = new Date()
+        const pad  = n => String(n).padStart(2, "0")
+        a.href     = url
+        a.download = `WorkOrders_Export_${ts.getFullYear()}${pad(ts.getMonth()+1)}${pad(ts.getDate())}_${pad(ts.getHours())}${pad(ts.getMinutes())}.csv`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        URL.revokeObjectURL(url)
+        return rows.length
+    }
+
     function sort(col) {
         sortDir = (sortBy === col && sortDir === 'desc') ? 'asc' : 'desc'
         sortBy  = col
@@ -744,6 +941,7 @@ tr:hover .wo-num { color:var(--blue); }
     // กด Back แล้ว browser คืนหน้าจาก bfcache (ค่า filter/ตารางเก่าค้าง) → reload ใหม่
     window.addEventListener('pageshow', e => { if (e.persisted) location.reload() })
 
+    woApplyRoleUI()
     Promise.allSettled([loadWoTypes(),loadWoStatus(),loadTxTypesForFilter()]).then(() => applyWorkOrdersLang())
 
 </script>

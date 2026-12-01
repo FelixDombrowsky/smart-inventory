@@ -26,7 +26,7 @@ const DASHBOARD = {
 
 
 // V1.1.0 - Update Ui
-const APP_FOOTER = "© 2026 WMS V1.1.1";
+const APP_FOOTER = "© 2026 WMS V1.1.2";
 
 //For Deploy 25/11/26
 // const CONFIG = {

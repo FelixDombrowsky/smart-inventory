@@ -252,6 +252,16 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 .cs-btn.primary-out:disabled { opacity:.55; cursor:not-allowed; }
 #csMrBody tr.cs-mr-row, #csWoBody tr.cs-mr-row { cursor:pointer; }
 #csMrBody tr.cs-mr-row:hover td, #csWoBody tr.cs-mr-row:hover td { background:var(--blue-lt); }
+/* หัวข้อพับได้ (Lot activity ใน Order Detail) */
+.cs-fold > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:6px; user-select:none; }
+.cs-fold > summary::-webkit-details-marker { display:none; }
+.cs-fold .cs-fold-ico { margin-left:auto; color:var(--t3); font-size:12px; transition:transform .2s; }
+.cs-fold[open] .cs-fold-ico { transform:rotate(180deg); }
+/* Order ที่รอ user คนนี้ดำเนินการ (คนเตรียม = Pending / คนสั่ง = Assigned) — กระพริบ */
+@@keyframes csMrBlink { 0%, 100% { background:transparent; } 50% { background:rgba(245, 158, 11, .22); } }
+#csMrBody tr.cs-mr-row.cs-mr-blink td { animation:csMrBlink 1.2s ease-in-out infinite; }
+#csMrBody tr.cs-mr-row.cs-mr-blink td:first-child { box-shadow:inset 3px 0 0 var(--amber); }
+@@media (prefers-reduced-motion: reduce) { #csMrBody tr.cs-mr-row.cs-mr-blink td { animation:none; background:rgba(245, 158, 11, .14); } }
 .cs-mr-kv { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px 16px; margin-bottom:16px; }
 @@media (max-width:520px) { .cs-mr-kv { grid-template-columns:1fr; } }
 .cs-mr-kv .k { font-size:11px; font-weight:700; color:var(--t3); text-transform:uppercase; letter-spacing:.04em; }
@@ -315,10 +325,18 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 <div class="cs-card">
     <div class="cs-card-head">
         <h3 class="cs-card-title"><span data-i18n="selectPn">Select P/N</span> <small id="csPartCount"></small></h3>
-        <label class="cs-loctype" title="Show stock only in this Location type" data-i18n-title="locTypeTitle">
-            <i class="bi bi-geo-alt" style="font-size:16px;color:var(--navy)"></i>
-            <select id="csLocType" onchange="csSetLocType(this.value)"></select>
-        </label>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end">
+            <!-- Admin: เปิด/ปิดแจ้งเตือน Order ใหม่ (Modal + เสียง) ตลอด — เก็บใน localStorage (consumeSetMuteAll) -->
+            <button type="button" class="cs-btn" id="csMuteAllBtn" style="display:none;padding:6px 10px" onclick="consumeSetMuteAll(!consumeMuteAll())"></button>
+            <!-- W/O ที่ใช้ตัดยอด (CONSUME_WORK_ORDERS) -->
+            <span class="cs-loctype" id="csWoToggleWrap" title="Work Order" style="display:none"><i class="bi bi-briefcase" style="font-size:15px;color:var(--navy)"></i>
+                <span class="cs-ut" id="csWoToggle" style="height:32px"></span>
+            </span>
+            <label class="cs-loctype" title="Show stock only in this Location type" data-i18n-title="locTypeTitle">
+                <i class="bi bi-geo-alt" style="font-size:16px;color:var(--navy)"></i>
+                <select id="csLocType" onchange="csSetLocType(this.value)"></select>
+            </label>
+        </div>
     </div>
     <div class="cs-parts" id="csParts"></div>
 </div>
@@ -336,6 +354,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="cs-btn primary-order" id="csBtnOrder" onclick="csOpenOrder()"><i class="bi bi-clipboard-plus"></i><span data-i18n="btnCreateOrder">Create Order</span></button>
+            <button type="button" class="cs-btn primary-out" id="csBtnIssue" onclick="csOpenIssue()"><i class="bi bi-box-arrow-up-right"></i><span data-i18n="btnIssueOut">Issue Out</span></button>
             <button type="button" class="cs-btn" id="csBtnMaster" onclick="csOpenMaster()"><i class="bi bi-pencil-square"></i><span data-i18n="btnPnSetting">P/N Settings</span></button>
         </div>
     </div>
@@ -525,21 +544,39 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         <div class="cs-modal-head out">
             <span class="cs-action-icon"><i class="bi bi-arrow-up"></i></span>
             <div>
-                <h4 class="cs-modal-title" id="csOutTitle" data-i18n="outTitle">Issue Out · Prepare for Order (Assign)</h4>
+                <h4 class="cs-modal-title" id="csOutTitle">Issue Out</h4>
                 <div class="cs-modal-sub" id="csOutSub"></div>
             </div>
             <button type="button" class="cs-modal-close" onclick="csCloseOut()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
         </div>
         <div class="cs-modal-body">
-            <!-- 1. Order ที่จะเตรียมของให้ -->
-            <div class="cs-field">
+            <!-- 1. Order ที่จะเตรียมของให้ (โหมด assign) -->
+            <div class="cs-field" id="csOutOrderField">
                 <label class="cs-label" for="csOutOrder"><span class="cs-step">1</span>Order <span class="req">*</span></label>
                 <select class="cs-input" id="csOutOrder" onchange="csOutSetOrder(this.value)"><option value="">Loading…</option></select>
                 <div id="csOutOrderInfo" style="margin-top:8px"></div>
             </div>
+            <!-- 1. Location ปลายทาง (โหมด move = ปุ่ม Issue Out ข้าง Create Order) — myLocations / ค่าจริงอยู่ใน hidden #csOutLoc -->
+            <div class="cs-field" id="csOutLocField" style="display:none">
+                <label class="cs-label"><span class="cs-step">1</span><span data-i18n="destLocation">Destination Location</span> <span class="req">*</span></label>
+                <div class="cs-ac" id="csOutLocWrap">
+                    <div class="cs-input cs-locpick" id="csOutLocBtn" tabindex="0" role="button" aria-haspopup="listbox" onclick="csOutToggleLoc()" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); csOutToggleLoc() }">
+                        <span id="csOutLocView" style="min-width:0;overflow:hidden"></span>
+                        <i class="bi bi-chevron-down" style="margin-left:auto;color:var(--t3);font-size:12px"></i>
+                    </div>
+                    <input type="hidden" id="csOutLoc">
+                    <div class="cs-dd" id="csOutLocDd" style="max-height:300px">
+                        <div style="padding:8px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--card)">
+                            <input class="cs-input" id="csOutLocSearch" type="text" autocomplete="off" placeholder="Search location…" data-i18n-placeholder="searchLocation" style="padding:7px 10px">
+                        </div>
+                        <div id="csOutLocList"></div>
+                    </div>
+                </div>
+                <div class="cs-hint" id="csOutLocHint" data-i18n="issueLocHint">Lots stay on the same W/O — partial qty is split first, then the new Lot is moved here</div>
+            </div>
 
-            <!-- Lot แนะนำ FIFO (กดเพื่อเลือก) -->
-            <div class="cs-field">
+            <!-- Lot แนะนำ FIFO (กดเพื่อเลือก) — แสดงเฉพาะ Admin / คนเตรียมทั่วไปต้องสแกนอย่างเดียว (ดู csOpenOut) -->
+            <div class="cs-field" id="csOutRecoField">
                 <label class="cs-label"><span data-i18n="recoLots">Recommended Lots (FIFO — first created, first used)</span> <span style="font-weight:500;color:var(--t3)" data-i18n="clickToPick">· click to select</span></label>
                 <div class="cs-reco" id="csOutReco"><div class="cs-empty" style="padding:14px">Loading…</div></div>
             </div>
@@ -572,7 +609,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         </div>
         <div class="cs-modal-foot">
             <button type="button" class="cs-btn" onclick="csCloseOut()" data-i18n="cancel">Cancel</button>
-            <button type="button" class="cs-btn primary-out" id="csOutBtn" onclick="csOutConfirm()" disabled><i class="bi bi-check2"></i><span data-i18n="confirmAssign">Confirm Assign</span></button>
+            <button type="button" class="cs-btn primary-out" id="csOutBtn" onclick="csOutConfirm()" disabled><i class="bi bi-check2"></i><span>Confirm</span></button>
         </div>
     </div>
 </div>
@@ -591,6 +628,8 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         <div class="cs-modal-body" id="csMrDetail"></div>
         <div class="cs-modal-foot">
             <button type="button" class="cs-btn" id="csMrCancelBtn" onclick="csMrCancel()" style="color:var(--red);border-color:var(--red);margin-right:auto;display:none"><i class="bi bi-x-circle"></i><span data-i18n="btnCancelOrder">Cancel Order</span></button>
+            <!-- Release Lot ที่ Assign ไว้ทั้งหมดของ Order — เฉพาะคนเตรียม (WMS.UI.Consume.Out) + status Assigned -->
+            <button type="button" class="cs-btn" id="csMrReleaseBtn" onclick="csMrRelease()" style="color:var(--amber);border-color:var(--amber);display:none"><i class="bi bi-unlock"></i><span data-i18n="btnReleaseLot">Release Lot</span></button>
             <button type="button" class="cs-btn" onclick="csCloseMr()" data-i18n="close">Close</button>
             <button type="button" class="cs-btn primary-out" id="csMrOutBtn" onclick="csMrIssueOut()"><i class="bi bi-arrow-up"></i><span data-i18n="btnIssueOut">Issue Out</span></button>
             <button type="button" class="cs-btn primary-in" id="csMrGetBtn" onclick="csMrGetJob()"><i class="bi bi-box-arrow-in-down"></i><span data-i18n="btnGetJob">รับงาน</span></button>
@@ -910,7 +949,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     }
     // ปุ่ม action ตามสิทธิ์ — ไม่มีสักปุ่มก็ซ่อนทั้งแถว
     //    Issue Out อยู่ใน Order Detail (เช็ค CS_PERM.out ที่ csOpenMr)
-    ;[['csBtnUpdate', CS_PERM.update], ['csBtnIn', CS_PERM.in], ['csBtnOrder', CS_PERM.request]].forEach(([id, perm]) => {
+    ;[['csBtnUpdate', CS_PERM.update], ['csBtnIn', CS_PERM.in], ['csBtnOrder', CS_PERM.request], ['csBtnIssue', CS_PERM.out]].forEach(([id, perm]) => {
         if (!csCan(perm)) document.getElementById(id).remove()
     })
     // ตั้งค่า P/N — Admin หรือคนที่มีสิทธิ์ Receive (Consume.In) หรือ Issue Out (Consume.Out)
@@ -919,7 +958,11 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     // ── Part ที่ติดตาม + W/O ที่ใช้ตัดยอด + Master (Min stock / อายุ) — แก้ที่ js/consumeStock.config.js ที่เดียว (_Layout โหลดไว้ให้) ──
     //    ปุ่ม "ตั้งค่า P/N" แสดงค่าจาก config อย่างเดียว บันทึกไม่ได้ (TODO: ย้ายไปเก็บที่ backend)
-    const CS_WORK_ORDER  = CONSUME_WORK_ORDER
+    // W/O สลับได้จาก toggle ข้าง dropdown Location (CONSUME_WORK_ORDERS) — จำค่าที่เลือกไว้ใน localStorage
+    const CS_WO_LIST    = (typeof CONSUME_WORK_ORDERS !== 'undefined' && CONSUME_WORK_ORDERS.length) ? CONSUME_WORK_ORDERS : [CONSUME_WORK_ORDER]
+    const CS_WO_KEY     = 'consumeStock.workOrder'
+    //   toggle เห็นเฉพาะ Admin — คนอื่นใช้ W/O ตัวแรกเสมอ (ไม่อ่านค่าที่จำไว้)
+    let   CS_WORK_ORDER = !_csAuth.admin ? CS_WO_LIST[0] : (() => { try { const v = localStorage.getItem(CS_WO_KEY); return CS_WO_LIST.includes(v) ? v : CS_WO_LIST[0] } catch (_) { return CS_WO_LIST[0] } })()
     const CS_PART_MASTER = CONSUME_PART_MASTER
     const CS_PART_NOS    = CONSUME_PART_NOS
 
@@ -966,7 +1009,10 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     // ── Data ──
     async function csLoadPart(partNo) {
+        await csEnsureSpareLocs()   // รอรายการ Location ก่อน — ได้ค่า Default (Solder) ไปค้นตั้งแต่ครั้งแรก
+        const wo    = CS_WORK_ORDER  // สลับ W/O ระหว่างโหลด → ทิ้งผลชุดนี้ (ดูท้ายฟังก์ชัน)
         const body  = { workOrder: CS_WORK_ORDER, partNo, page: 1, pageSize: 50, desc: true }
+        if (_csLoc !== 'all') body.location = _csLoc   // เลือก Location ใน dropdown → ให้ backend ค้นเฉพาะ Location นั้น
         // stock summary ไม่มี createdAt ของ Lot — ดึง /inventory/lots คู่กันมาทำ map lotNo → createdAt (ใช้เรียง FIFO + แสดงวันที่สร้าง)
         const createdP = api('/inventory/lots', 'POST', { partNo, workOrder: CS_WORK_ORDER, page: 1, pageSize: 500, sortBy: 'createdAt', desc: false })
             .then(r => new Map(csRows(r).map(l => [l.lotNo, l.createdAt])))
@@ -1000,6 +1046,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             if (a.createdAt !== b.createdAt) return a.createdAt ? -1 : 1
             return String(a.lotNo).localeCompare(String(b.lotNo))
         })
+        if (wo !== CS_WORK_ORDER) return
         _csParts[partNo] = { partNo, description: head.description || '', unit: head.unit || '', lots }
         csApplyMaster(partNo)
     }
@@ -1049,16 +1096,18 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     }
     async function csLoadTx(partNo) {
         const base = { partNo, page: 1, pageSize: 500, sortBy: 'createdAt', desc: true }   // ดึงเยอะไว้ แบ่งหน้าฝั่งหน้าเว็บ
+        const wo   = CS_WORK_ORDER   // สลับ W/O ระหว่างโหลด → ทิ้งผลชุดนี้
         const outTypes = await csOutTxTypes()
         const [own, ...outs] = await Promise.all([
-            api('/transaction/get', 'POST', { ...base, workOrder: CS_WORK_ORDER }),
+            api('/transaction/get', 'POST', { ...base, workOrder: wo }),
             ...outTypes.map(t => api('/transaction/get', 'POST', { ...base, transactionType: t }).catch(() => null)),
         ])
 
         const seen = new Set()
         // ชุดที่ 1 เอาเฉพาะที่เกี่ยวกับ CS_WORK_ORDER / ชุด Transfer เอาเฉพาะประเภท Out (กัน backend ไม่รู้จัก transactionType แล้วส่งทุกประเภทมา)
         const isOut = x => csTxKind(x.transactionType) === 'out'
-        const mine  = x => isOut(x) || x.workOrder === CS_WORK_ORDER || x.fromWorkOrder === CS_WORK_ORDER || x.toWorkOrder === CS_WORK_ORDER
+        const mine  = x => isOut(x) || x.workOrder === wo || x.fromWorkOrder === wo || x.toWorkOrder === wo
+        if (wo !== CS_WORK_ORDER) return
         _csTx[partNo] = [...(own?.data || []), ...outs.flatMap(r => (r?.data || []).filter(isOut))]
             .filter(x => mine(x) && (!x.itemPartNo || x.itemPartNo === partNo) && !seen.has(x.id) && seen.add(x.id))
             .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -1108,6 +1157,42 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         return _csWoLine[wo] ? `<b style="color:var(--navy)">${csEsc(_csWoLine[wo])}</b>` : '<span style="color:var(--t3)">-</span>'
     }
 
+    // ── สลับ W/O (toggle ข้าง dropdown Location) → ล้างข้อมูลที่ผูกกับ W/O แล้วโหลดใหม่ทั้งหมด ──
+    function csRenderWoToggle() {
+        document.getElementById('csWoToggleWrap').style.display = _csAuth.admin ? '' : 'none'
+        if (!_csAuth.admin) return
+        document.getElementById('csWoToggle').innerHTML = CS_WO_LIST.map(wo =>
+            `<button type="button" class="${wo === CS_WORK_ORDER ? 'on' : ''}" onclick="csSetWorkOrder('${csEsc(wo).replace(/'/g, '&#39;')}')">${csEsc(wo)}</button>`).join('')
+    }
+    // ── ปุ่มกระดิ่ง (Admin) — สถานะปิดแจ้งเตือนตลอด ──
+    function csRenderMuteAllBtn() {
+        const b = document.getElementById('csMuteAllBtn')
+        if (!_csAuth.admin) { b.style.display = 'none'; return }
+        const off = consumeMuteAll()
+        b.style.display = ''
+        b.style.color = off ? 'var(--red)' : 'var(--green)'
+        b.title = csT(off ? 'alertOffTitle' : 'alertOnTitle')   // ไอคอนอย่างเดียว — ข้อความอยู่ใน tooltip
+        b.setAttribute('aria-label', csT(off ? 'alertOff' : 'alertOn'))
+        b.innerHTML = `<i class="bi ${off ? 'bi-bell-slash-fill' : 'bi-bell-fill'}" style="font-size:15px"></i>`
+    }
+    window.addEventListener('consume-muteall', e => {
+        csRenderMuteAllBtn()
+        if (!e.detail) csCheckPending(true)   // เปิดแจ้งเตือนกลับ → เช็คทันที
+    })
+
+    function csSetWorkOrder(wo) {
+        if (!_csAuth.admin || wo === CS_WORK_ORDER || !CS_WO_LIST.includes(wo)) return
+        CS_WORK_ORDER = wo
+        try { localStorage.setItem(CS_WO_KEY, wo) } catch (_) {}
+        csRenderWoToggle()
+        _csParts = {}
+        _csTx    = {}
+        Object.keys(_csWo).forEach(k => delete _csWo[k])
+        csRenderAll()
+        csReloadAll()
+        csCheckPending(true)
+    }
+
     async function csReloadAll() {
         const res = await Promise.allSettled(CS_PART_NOS.flatMap(p => [csLoadPart(p), csLoadTx(p), csLoadMaster(p), csLoadMr(p)]))
         const failed = res.filter(r => r.status === 'rejected')
@@ -1124,33 +1209,68 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         csCheckPending(true)   // หลัง Create Order / Assign — อัปเดตกรอบ Pending ทันที (ไม่เด้ง Toast เพราะเป็น Order ที่ user เพิ่งทำเอง)
     }
 
-    // ── Location Type filter (มุมบนขวาของ Select P/N) — Default = Spare / 'all' = ทุกประเภท ──
-    //    ประเภทของ Lot: locationType จาก stock summary ก่อน ไม่มีค่อย join จาก Location master (_locNameMap)
+    // ── Location filter (มุมบนขวาของ Select P/N) ──
+    //    ตัวเลือก = Location ลูกของ type Spare (/location?type=CONSUME_SPARE_LOC_TYPE — ตัดตัวที่เป็นแม่ของตัวอื่นออก)
+    //    ทุกคนเห็นเหมือนกัน ไม่กรองตาม Location Permission
+    //    'all' = ทุก Location ในรายการ / เลือก Location → ส่ง location ไป get-stock-summary (โหลดใหม่) + กรองซ้ำฝั่งหน้า
+    //    ประเภทของ Lot (ใช้ที่อื่น เช่น Create Order): locationType จาก stock summary ก่อน ไม่มีค่อย join จาก Location master (_locNameMap)
     const CS_LOC_TYPE_DEFAULT = 'Spare'
-    let _csLocType = CS_LOC_TYPE_DEFAULT
+    let _csLoc       = 'all'
+    let _csSpareLocs = null   // null = ยังโหลดไม่เสร็จ / [] = ไม่มี
     function csLotType(code, type) {
         if (type) return String(type)
         const loc = typeof _locNameMap !== 'undefined' ? _locNameMap.get(code) : null
         return String(loc?.typeName ?? loc?.type ?? '')
     }
-    const csTypeMatch = (code, type) => _csLocType === 'all' || csLotType(code, type).toLowerCase() === _csLocType.toLowerCase()
+    const csIsSpareType = (code, type) => csLotType(code, type).trim().toLowerCase().startsWith(CS_LOC_TYPE_DEFAULT.toLowerCase())
+    function csTypeMatch(code, type) {
+        if (_csLoc !== 'all') return code === _csLoc
+        if (_csSpareLocs?.length) return _csSpareLocs.some(l => l.locationCode === code)
+        return csIsSpareType(code, type)   // ยังโหลดรายการ Location ไม่เสร็จ / โหลดไม่ได้ → ใช้ประเภท Spare แทน
+    }
     const csLotsOf = p => (p?.lots || []).filter(l => csTypeMatch(l.locationCode, l.locationType))
-    function csSetLocType(v) {
-        _csLocType = v || 'all'
+    const csLocName = code => _csSpareLocs?.find(l => l.locationCode === code)?.displayName || code
+
+    async function csLoadSpareLocs() {
+        try {
+            const res  = await api(`/location?type=${CONSUME_SPARE_LOC_TYPE}&page=1&pageSize=500`, 'GET')
+            const rows = (Array.isArray(res) ? res : (res?.data ?? [])).filter(l => l && l.isActive !== false)
+            const parents = new Set(rows.map(l => l.parentLocationId).filter(v => v != null))
+            _csSpareLocs = rows.filter(l => !parents.has(l.id))
+                .sort((a, b) => String(a.displayName || a.locationCode).localeCompare(String(b.displayName || b.locationCode)))
+        } catch (err) {
+            console.warn('[ConsumeStock] load spare locations', err?.message)
+            _csSpareLocs = []
+        }
+        // Default = CONSUME_DEFAULT_SPARE_LOC (ถ้า user ยังไม่ได้เลือกเอง)
+        if (!_csLocTouched) {
+            const want = String(CONSUME_DEFAULT_SPARE_LOC || '').trim().toLowerCase()
+            const d = want && _csSpareLocs.find(l => String(l.displayName || '').trim().toLowerCase() === want || String(l.locationCode || '').toLowerCase() === want)
+            if (d) _csLoc = d.locationCode
+        }
         csRenderAll()
     }
-    // ตัวเลือก = All + Spare + ประเภทที่เจอใน Lot ของทั้ง 3 Part
+    let _csSpareReq = null
+    const csEnsureSpareLocs = () => (_csSpareReq ??= csLoadSpareLocs())
+
+    let _csLocToken = 0, _csLocTouched = false
+    async function csSetLocType(v) {
+        _csLocTouched = true
+        _csLoc = v || 'all'
+        const token = ++_csLocToken
+        csRenderAll()   // กรองจากข้อมูลเดิมให้เห็นทันที ระหว่างรอโหลดใหม่
+        const res = await Promise.allSettled(CS_PART_NOS.map(p => csLoadPart(p)))
+        if (token !== _csLocToken) return   // เปลี่ยน Location ซ้ำระหว่างรอ — ทิ้งผลเก่า
+        const failed = res.find(r => r.status === 'rejected')
+        if (failed) csToast(csT('loadPartialFail') + (failed.reason?.message || ''), true)
+        csRenderAll()
+    }
     function csRenderLocTypeOptions() {
-        const sel = document.getElementById('csLocType')
-        const types = new Map([[CS_LOC_TYPE_DEFAULT.toLowerCase(), CS_LOC_TYPE_DEFAULT]])
-        Object.values(_csParts).forEach(p => (p?.lots || []).forEach(l => {
-            const t = csLotType(l.locationCode, l.locationType)
-            if (t && !types.has(t.toLowerCase())) types.set(t.toLowerCase(), t)
-        }))
-        const opts = [['all', csT('allTypes')], ...[...types.values()].sort().map(t => [t, t])]
+        const sel  = document.getElementById('csLocType')
+        const opts = [['all', csT('allTypes')], ...(_csSpareLocs || []).map(l => [l.locationCode, l.displayName || l.locationCode])]
+        if (_csLoc !== 'all' && !opts.some(([v]) => v === _csLoc)) opts.push([_csLoc, _csLoc])
         sel.innerHTML = opts.map(([v, t]) => `<option value="${csEsc(v)}">${csEsc(t)}</option>`).join('')
-        sel.value = opts.some(([v]) => v.toLowerCase() === _csLocType.toLowerCase())
-            ? opts.find(([v]) => v.toLowerCase() === _csLocType.toLowerCase())[0] : 'all'
+        sel.value = _csLoc
     }
 
     // ── Totals (นับเฉพาะ Lot ที่ผ่าน Location Type filter) ──
@@ -1222,6 +1342,8 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         try {
             const res = await consumeLoadPending(statuses)   // js/consumeStock.config.js — ตัวเดียวกับที่ sidebar ใช้
             if (!Object.keys(res).length) return
+            // คนเตรียม: Order Pending ที่ยังไม่ปิดเสียง → Modal + เสียงดังวนจนกดปิดเสียง (consumeStock.config.js)
+            consumeAlertUpdate(Object.values(res).flat(), Object.keys(res).length === CS_PART_NOS.length)
             // key = id + status → Order เดิมที่เปลี่ยนจาก Pending เป็น Assigned นับเป็นรายการใหม่ (คนสั่งได้ Toast ว่าเตรียมของแล้ว)
             const keyOf = x => `${x.materialRequestId}:${String(x.status || '').toLowerCase()}`
             const ids = new Set(), fresh = []
@@ -1345,12 +1467,28 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             return csUpSetLot(lotNo)
         },
     })
+    // ── พิมพ์ Lot No เอง (manual) — scan pipeline โหมด ours เข้าใจแค่ QR ของเรา (JSON) / barcode vendor
+    //    ข้อความธรรมดาจะถูกส่งไปหา raw barcode ของ vendor แล้วหาไม่เจอ → เช็คก่อนว่าเป็น Lot No ที่มีจริงไหม
+    //    เจอ (ตรงทั้งตัว ไม่สนตัวพิมพ์) → ใช้ Lot นั้นเลย / ไม่เจอ → ส่งเข้า pipeline ตามเดิม (เครื่องสแกนแบบคีย์บอร์ดยังใช้ได้)
+    async function csSubmitTyped(v, scanner, onLot) {
+        if (!v.startsWith('{')) {
+            try {
+                const res = await api('/inventory/lots', 'POST', { lotNo: v, page: 1, pageSize: 5 })
+                const hit = csRows(res).find(l => String(l.lotNo || '').toUpperCase() === v.toUpperCase())
+                if (hit) return onLot(hit.lotNo, hit.uniqueId || '')
+            } catch (_) { /* หาไม่ได้ → ลองแบบ barcode ต่อ */ }
+        }
+        scanner.submit(v)
+    }
     document.getElementById('csUpScan').addEventListener('keydown', e => {
         if (e.key !== 'Enter') return
         e.preventDefault()
         const v = e.target.value.trim()
         e.target.value = ''
-        if (v) csUpScanner.submit(v)
+        if (v) csSubmitTyped(v, csUpScanner, lotNo => {
+            if (!document.getElementById('csUpModal').classList.contains('open') || _csUpBusy || _csUp?.splitDone) return
+            return csUpSetLot(lotNo)
+        })
     })
 
     async function csWoLineOf(mo) {
@@ -1788,7 +1926,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const el = document.getElementById('csLots')
         if (!p) { el.innerHTML = `<div class="cs-empty">${csT('loading')}</div>`; return }
         const lots = csLotsOf(p)
-        if (!lots.length) { el.innerHTML = `<div class="cs-empty">${csT('noLots', { wo: csEsc(CS_WORK_ORDER) })}${_csLocType !== 'all' ? ` (Location Type: ${csEsc(_csLocType)})` : ''}</div>`; return }
+        if (!lots.length) { el.innerHTML = `<div class="cs-empty">${csT('noLots', { wo: csEsc(CS_WORK_ORDER) })}${_csLoc !== 'all' ? ` (Location: ${csEsc(csLocName(_csLoc))})` : ''}</div>`; return }
         const firstAvail = lots.find(l => l.available > 0)?.lotNo
         el.innerHTML = lots.map(l => `
             <div class="cs-lot">
@@ -1828,7 +1966,12 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     // ── Status filter → ?status=<name> — รายการจาก GET /material-requests/status-type ([{name, value}] เรียงตาม value)
     //    ตั้งต้นด้วยชุดเดียวกับ backend (ใช้ได้ทันที/กรณีโหลดไม่สำเร็จ) แล้วแทนด้วยผลจาก API / status แปลกที่เจอในผลจะต่อท้ายให้ ──
-    let _csMrStatus = ''
+    // Status Default ของตาราง Order ตามบทบาท: คนเตรียม (Consume.Out) = Pending (รอเตรียมของ) / คนสั่ง (Consume.Request) = Assigned (เตรียมของแล้ว)
+    //   มีทั้ง 2 สิทธิ์ / Admin / ไม่มีทั้งคู่ = All Status
+    let _csMrStatus = (() => {
+        const out = csCan(CS_PERM.out), req = csCan(CS_PERM.request)
+        return out && !req ? 'Pending' : req && !out ? 'Assigned' : ''
+    })()
     let _csMrStatuses = ['Pending', 'Assigned', 'Picking', 'Delivered', 'Completed', 'Cancelled']
     function csMrAddStatus(s) {
         if (!s || _csMrStatuses.some(x => x.toLowerCase() === String(s).toLowerCase())) return
@@ -1839,6 +1982,9 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const sel = document.getElementById('csMrStatus')
         sel.innerHTML = `<option value="">${csT('allStatus')}</option>` +
             _csMrStatuses.map(s => `<option value="${csEsc(s)}">${csEsc(csMrStLabel(s))}</option>`).join('')   // value = ชื่อจาก API (ส่ง ?status=) / ข้อความ = คำแปล
+        // ค่า Default ตามบทบาท — ให้ตรงตัวพิมพ์กับชื่อจาก API
+        const hit = _csMrStatuses.find(s => s.toLowerCase() === String(_csMrStatus).toLowerCase())
+        if (_csMrStatus && hit) _csMrStatus = hit
         sel.value = _csMrStatus
     }
     csMrRenderStatusOptions()
@@ -2229,27 +2375,33 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         wrap.appendChild(sel)
         wrap.insertAdjacentHTML('beforeend', `
             <button type="button" class="cs-sdd-btn" title="${csEsc(sel.title || '')}" aria-haspopup="listbox" aria-expanded="false">
-                ${opts.icon ? `<i class="bi ${opts.icon}" style="color:var(--t3)"></i>` : ''}<span class="cs-sdd-dot" style="display:none"></span><span class="lbl"></span><i class="bi bi-chevron-down"></i>
+                ${opts.icon ? `<i class="bi ${opts.icon}" style="color:var(--t3)"></i>` : ''}<span class="cs-sdd-dot" style="display:none"></span><i class="cs-sdd-ico" style="display:none"></i><span class="lbl"></span><i class="bi bi-chevron-down"></i>
             </button>
             <div class="cs-sdd-menu" role="listbox"></div>`)
         const btn = wrap.querySelector('.cs-sdd-btn'), menu = wrap.querySelector('.cs-sdd-menu')
         const dotOf = v => (v && opts.dot) ? opts.dot(v) : ''
+        const icoOf = v => (v && opts.itemIcon) ? opts.itemIcon(v) : ''   // opts.itemIcon(value) → class ไอคอน (มี = แสดงไอคอนสีเดียวกับ dot แทนจุด)
         let kb = -1
 
         function sync() {
             const o = sel.options[sel.selectedIndex]
             btn.querySelector('.lbl').textContent = o ? o.text : ''
             const d = btn.querySelector('.cs-sdd-dot'), c = dotOf(o?.value)
-            d.style.display = c ? '' : 'none'
+            const ic = btn.querySelector('.cs-sdd-ico'), icon = icoOf(o?.value)
+            d.style.display = c && !icon ? '' : 'none'
             d.style.background = c
+            ic.className = 'cs-sdd-ico' + (icon ? ' bi ' + icon : '')
+            ic.style.display = icon ? '' : 'none'
+            ic.style.color = c || 'var(--t3)'
             if (wrap.classList.contains('open')) build()
         }
         function build() {
             menu.innerHTML = [...sel.options].map((o, i) => {
-                const c = dotOf(o.value)
+                const c = dotOf(o.value), icon = icoOf(o.value)
                 return `${i === 1 && !sel.options[0].value ? '<div class="cs-sdd-sep"></div>' : ''}
                     <button type="button" class="cs-sdd-item${o.selected ? ' sel' : ''}${i === kb ? ' kb' : ''}" role="option" data-i="${i}">
-                        ${opts.dot ? `<span class="cs-sdd-dot" style="background:${c || 'transparent'};${c ? '' : 'border:1.5px solid var(--t3)'}"></span>` : ''}
+                        ${icon ? `<i class="bi ${icon}" style="color:${c || 'var(--t3)'};width:16px;text-align:center;flex-shrink:0"></i>`
+                          : opts.dot ? `<span class="cs-sdd-dot" style="background:${c || 'transparent'};${c ? '' : 'border:1.5px solid var(--t3)'}"></span>` : ''}
                         <span>${csEsc(o.text)}</span><i class="bi bi-check2 ck"></i>
                     </button>`
             }).join('')
@@ -2296,11 +2448,16 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     }
     const CS_MR_STATUS_DOT = { pending: 'var(--amber)', assigned: 'var(--blue)', picking: 'var(--blue)', reserved: 'var(--blue)', partial: 'var(--blue)',
                                delivered: 'var(--green)', completed: 'var(--green)', done: 'var(--green)', cancelled: 'var(--red)', canceled: 'var(--red)', rejected: 'var(--red)' }
-    csDropdownSafe(document.getElementById('csMrStatus'), { icon: 'bi-funnel', dot: v => CS_MR_STATUS_DOT[String(v).toLowerCase()] || 'var(--t3)' })
+    // ไอคอนของแต่ละ Status (ใช้ทั้ง pill ในตาราง/รายละเอียด และ dropdown กรอง Status)
+    const CS_MR_STATUS_ICON = { pending: 'bi-hourglass-split', assigned: 'bi-truck', picking: 'bi-box-seam', reserved: 'bi-bookmark-check', partial: 'bi-pie-chart',
+                                delivered: 'bi-box-arrow-in-down', completed: 'bi-check-circle-fill', done: 'bi-check-circle-fill',
+                                cancelled: 'bi-x-circle', canceled: 'bi-x-circle', rejected: 'bi-slash-circle' }
+    const csMrStIcon = s => CS_MR_STATUS_ICON[String(s || '').toLowerCase()] || 'bi-circle'
+    csDropdownSafe(document.getElementById('csMrStatus'), { icon: 'bi-funnel', dot: v => CS_MR_STATUS_DOT[String(v).toLowerCase()] || 'var(--t3)', itemIcon: v => csMrStIcon(v) })
 
     function csMrStatus(s) {
         const st = CS_MR_STATUS[(s || '').toLowerCase()] || 'background:var(--surface-2, #eef0f5);color:var(--t2)'
-        return `<span class="cs-pill" style="${st}" title="${csEsc(s || '')}">${csEsc(s ? csMrStLabel(s) : '-')}</span>`
+        return `<span class="cs-pill" style="${st};display:inline-flex;align-items:center;gap:5px;white-space:nowrap" title="${csEsc(s || '')}">${s ? `<i class="bi ${csMrStIcon(s)}"></i>` : ''}${csEsc(s ? csMrStLabel(s) : '-')}</span>`
     }
     function csMrLoc(rl) {
         if (!rl?.locationCode) return '<span style="color:var(--t3)">-</span>'
@@ -2341,10 +2498,13 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const unit = csEsc(_csParts[_csSel]?.unit || '')
         // แบ่งหน้า — onclick ใช้ index ในรายการทั้งหมด (csOpenMr อ่านจาก _csMr[_csSel])
         const pg = csPgSlice('mr', data, `${_csSel}|${_csMrStatus}|${_csMrSearch}`)
+        // กระพริบ Order ที่ status ตรงกับงานของ user คนนี้ (กติกาเดียวกับแจ้งเตือน — consumeNoticeStatuses ใน consumeStock.config.js)
+        const blinkSt = new Set(consumeNoticeStatuses().map(s => s.toLowerCase()))
         body.innerHTML = data.length ? pg.rows.map((x, j) => {
             const i = pg.start + j
             const r = x.request || {}
-            return `<tr class="cs-mr-row" onclick="csOpenMr(${i})" title="${csT('viewOrder')}">
+            const blink = blinkSt.has(String(x.status || '').toLowerCase())
+            return `<tr class="cs-mr-row${blink ? ' cs-mr-blink' : ''}" onclick="csOpenMr(${i})" title="${csT('viewOrder')}">
                 <td><span class="cs-mono">${csEsc(x.materialRequestId ?? '-')}</span></td>
                 <td><span class="cs-mono">${csEsc(x.workOrder?.moNumber || '-')}</span></td>
                 <td style="text-align:right;font-weight:700;color:var(--navy);white-space:nowrap">${csNum(r.qty)} <small style="color:var(--t3);font-weight:500">${csEsc(x.item?.baseUnit || unit)}</small></td>
@@ -2397,8 +2557,11 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                     <td style="color:var(--t3);font-size:12px;white-space:nowrap">${dt(v.createdAt)}</td>
                 </tr>`).join('')}</tbody></table></div>`
               : '<div class="cs-empty" style="padding:14px;border:1px dashed var(--border);border-radius:10px">' + csT('noResv') + '</div>'}
-            <label class="cs-label" style="margin-top:14px">${csT('lotActivity')} <span style="font-weight:500;color:var(--t3)" id="csMrTxCnt"></span></label>
-            <div id="csMrTx"></div>`
+            <!-- Lot activity — หุบไว้เป็นค่าเริ่มต้น (ยังโหลดเบื้องหลัง เห็นจำนวนบนหัวข้อ) กดหัวข้อเพื่อกาง -->
+            <details class="cs-fold" style="margin-top:14px">
+                <summary class="cs-label" style="margin:0">${csT('lotActivity')} <span style="font-weight:500;color:var(--t3)" id="csMrTxCnt"></span><i class="bi bi-chevron-down cs-fold-ico"></i></summary>
+                <div id="csMrTx" style="margin-top:8px"></div>
+            </details>`
         csMrLoadLotTx(x, resv)
 
         // ปุ่ม Issue Out — มีสิทธิ์ถึงเห็น / ปิดไว้ถ้าไม่มีสต็อกให้เบิก หรือ Order ไม่เหลือจำนวนค้าง
@@ -2417,7 +2580,41 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const cBtn = document.getElementById('csMrCancelBtn')
         cBtn.style.display = csCan(CS_PERM.out) && csMrCancelable(x) ? '' : 'none'
         cBtn.disabled = false
+        // ปุ่ม Release Lot — เฉพาะคนเตรียม + Order status Assigned
+        const rBtn = document.getElementById('csMrReleaseBtn')
+        rBtn.style.display = csCan(CS_PERM.out) && String(x.status || '').trim().toLowerCase() === 'assigned' ? '' : 'none'
+        rBtn.disabled = false
         document.getElementById('csMrModal').classList.add('open')
+    }
+    // POST /material-requests/release-all-by-material-request-id  body: [materialRequestId] — ปลด Lot ที่ Assign ไว้ทั้งหมดของ Order
+    async function csMrRelease() {
+        const x = _csMrOpen
+        if (!x || !csCan(CS_PERM.out) || String(x.status || '').trim().toLowerCase() !== 'assigned') return
+        const lots = (x.reservations || x.lots || []).map(l => l.lotNo).filter(Boolean)
+        const ok = await csConfirm({
+            title: csT('releaseTitle', { id: x.materialRequestId }),
+            html: csT('releaseBody', { id: csEsc(x.materialRequestId), qty: csNum(x.request?.assignedQty), unit: csEsc(x.item?.baseUnit || _csParts[_csSel]?.unit || '') })
+                + (lots.length ? `<div class="cs-mono" style="margin-top:8px;font-size:12px;color:var(--t2)">${lots.map(csEsc).join(', ')}</div>` : ''),
+            okText: csT('btnReleaseLot'), cancelText: csT('close'),
+        })
+        if (!ok) return
+        const btn = document.getElementById('csMrReleaseBtn')
+        btn.disabled = true
+        try {
+            const body = [Number(x.materialRequestId)]
+            console.log('[ConsumeStock Release] payload →', body)
+            const res = await api('/material-requests/release-all-by-material-request-id', 'POST', body)
+            console.log('[ConsumeStock Release] response ←', res)
+            const err = csResultError(res)
+            if (err) throw new Error(err)
+            csCloseMr()
+            csToast(csT('toastReleaseOk', { id: x.materialRequestId }))
+            await csReloadPart(_csSel)
+        } catch (err) {
+            console.error('[ConsumeStock Release]', err)
+            btn.disabled = false
+            csToast(csT('errRelease') + (err.message || csT('errGeneric')), true)
+        }
     }
     const CS_MR_NO_CANCEL = ['delivered', 'completed', 'cancelled', 'canceled']
     const csMrCancelable = x => !CS_MR_NO_CANCEL.includes(String(x?.status ?? '').trim().toLowerCase())
@@ -2584,7 +2781,10 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         e.preventDefault()
         const v = e.target.value.trim()
         e.target.value = ''
-        if (v) csGetScanner.submit(v)
+        if (v) csSubmitTyped(v, csGetScanner, (lotNo, uniqueId) => {
+            if (!document.getElementById('csGetModal').classList.contains('open') || _csGetBusy) return
+            return csGetAddLot(lotNo, uniqueId)
+        })
     })
 
     function csGetToggleResv(i) {
@@ -3071,13 +3271,13 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     }
     async function csOpenOrder() {
         csCoSetupAc()
-        _csCo.wo = null
-        csCoError('')
         document.getElementById('csCoPart').innerHTML = CS_PART_NOS.map(pn => {
             const d = _csParts[pn]?.description
             return `<option value="${csEsc(pn)}">${csEsc(pn)}${d ? ' — ' + csEsc(d) : ''}</option>`
         }).join('')
         document.getElementById('csCoPart').value = _csSel
+        _csCo.wo = null
+        csCoError('')
         document.getElementById('csCoWo').value   = ''
         document.getElementById('csCoWoHint').textContent = ''
         _csCo.picked = new Set()
@@ -3230,24 +3430,101 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     const csRound = n => Math.round(n * 1e6) / 1e6
 
     // order = Order ที่กดมาจาก Order Detail (ถ้ามี)
-    function csOpenOut(order) {
+    // mode: 'assign' = เตรียมของให้ Order (Split → Assign) / 'move' = Issue Out ตรง (Split → Move Lot ใหม่ไป Location ปลายทาง, W/O เดิม)
+    //   (_csOut.assignDone = ขั้นหลักผ่านแล้ว ใช้ทั้ง 2 โหมด — Assign หรือ Move)
+    const csOutIsMove = () => _csOut?.mode === 'move'
+    function csOpenOut(order, mode = 'assign') {
         const p = _csParts[_csSel]
         if (!p) return
-        _csOut = { mr: null, picked: [], assignDone: false }
+        _csOut = { mode, mr: null, picked: [], assignDone: false }
         _csOutUt = 'base'
+        const move = mode === 'move'
+        document.getElementById('csOutTitle').textContent = csT(move ? 'issueTitle' : 'outTitle')
+        document.getElementById('csOutOrderField').style.display = move ? 'none' : ''
+        document.getElementById('csOutLocField').style.display   = move ? '' : 'none'
+        // Lot แนะนำ (กดเลือก) เฉพาะ Admin — คนอื่นสแกนอย่างเดียว (ยังโหลด Lot แนะนำไว้ใช้เตือน FIFO + เลือก Lot ตอน barcode ผูกหลาย Lot)
+        document.getElementById('csOutRecoField').style.display  = _csAuth.admin ? '' : 'none'
         document.getElementById('csOutSub').textContent = `${p.partNo} · ${csT('fromWo')} ${CS_WORK_ORDER}`
         document.getElementById('csOutScan').value = ''
         csOutError('')
         csMountAdv('csOutAdvSlot')
         csMountPrint('csOutPrintSlot')
-        csOutRenderOrders(order ? [order] : [], order?.materialRequestId)
+        csOutSetLoc('')
+        if (!move) csOutRenderOrders(order ? [order] : [], order?.materialRequestId)
         csOutRenderLot()
         csOutSyncUi()
         document.getElementById('csOutModal').classList.add('open')
         setTimeout(() => document.getElementById('csOutScan').focus(), 50)
-        csLoadOutOrders(order?.materialRequestId)
+        if (!move) csLoadOutOrders(order?.materialRequestId)
+        else if (typeof myLocations !== 'undefined' && !myLocations.length) loadPerLocation().catch(() => {})
         csLoadOutReco()
     }
+    function csOpenIssue() { csOpenOut(null, 'move') }
+
+    // ── Location ปลายทาง (โหมด move) — myLocations (สิทธิ์ของ user) ทุกประเภท / ค้นจากชื่อ, code, ประเภท ──
+    const csOutLocPool = () => (typeof myLocations !== 'undefined' ? myLocations : []).filter(l => l.isActive !== false && l.locationCode)
+    function csOutSetLoc(code) {
+        document.getElementById('csOutLoc').value = code || ''
+        document.getElementById('csOutLocView').innerHTML = code
+            ? csLocCell(code)
+            : `<span style="color:var(--t3)">${csT('pickLocation')}</span>`
+        if (_csOut) { csOutError(''); csOutSyncUi() }
+    }
+    function csOutRenderLocList() {
+        const q    = document.getElementById('csOutLocSearch').value.trim().toLowerCase()
+        const cur  = document.getElementById('csOutLoc').value
+        const pool = csOutLocPool()
+        const rows = pool.filter(l => !q || [l.displayName, l.locationCode, l.typeName ?? l.type, csLotType(l.locationCode, l.typeName)]
+            .some(v => String(v ?? '').toLowerCase().includes(q)))
+        const shown = rows.slice(0, 100)
+        document.getElementById('csOutLocList').innerHTML = shown.length
+            ? shown.map(l => `<div class="loc-item${l.locationCode === cur ? ' sel' : ''}" onmousedown="event.preventDefault()" onclick="csOutPickLoc('${csEsc(l.locationCode).replace(/'/g, '&#39;')}')">
+                    ${csLocCell(l.locationCode)}
+                    <span class="cs-mono" style="font-size:11px;color:var(--t3)">${csEsc(l.locationCode)}</span>
+                </div>`).join('') + (rows.length > shown.length ? `<div class="cs-hint" style="padding:8px 14px">${csT('show100', { n: rows.length })}</div>` : '')
+            : `<div class="cs-empty" style="padding:14px">${pool.length ? csT('noLocFound') : csT('noMyLoc')}</div>`
+    }
+    function csOutToggleLoc(force) {
+        const dd   = document.getElementById('csOutLocDd')
+        const lock = _csOutBusy || csOutLocked()
+        const open = (force ?? dd.style.display !== 'block') && !lock
+        dd.style.display = open ? 'block' : 'none'
+        if (open) {
+            document.getElementById('csOutLocSearch').value = ''
+            csOutRenderLocList()
+            csOutPlaceLocDd()
+            setTimeout(() => document.getElementById('csOutLocSearch').focus(), 0)
+            // ยังไม่ได้โหลดสิทธิ์ Location → โหลดแล้ววาดใหม่
+            if (typeof myLocations !== 'undefined' && !myLocations.length)
+                loadPerLocation().then(() => { if (dd.style.display === 'block') csOutRenderLocList() }).catch(() => {})
+        }
+    }
+    function csOutPlaceLocDd() {
+        const dd = document.getElementById('csOutLocDd')
+        if (dd.style.display !== 'block') return
+        const r     = document.getElementById('csOutLocBtn').getBoundingClientRect()
+        const below = window.innerHeight - r.bottom - 12
+        const above = r.top - 12
+        const up    = below < 220 && above > below
+        const maxH  = Math.max(160, Math.min(320, up ? above : below))
+        Object.assign(dd.style, {
+            position: 'fixed', left: r.left + 'px', width: r.width + 'px', right: 'auto',
+            top: up ? 'auto' : (r.bottom + 4) + 'px',
+            bottom: up ? (window.innerHeight - r.top + 4) + 'px' : 'auto',
+            maxHeight: maxH + 'px', zIndex: 1100,
+        })
+    }
+    window.addEventListener('resize', csOutPlaceLocDd)
+    document.querySelector('#csOutModal .cs-modal').addEventListener('scroll', csOutPlaceLocDd)
+    function csOutPickLoc(code) {
+        csOutSetLoc(code)
+        csOutToggleLoc(false)
+    }
+    document.getElementById('csOutLocSearch').addEventListener('input', csOutRenderLocList)
+    document.getElementById('csOutLocSearch').addEventListener('keydown', e => { if (e.key === 'Escape') csOutToggleLoc(false) })
+    document.addEventListener('mousedown', e => {
+        if (!document.getElementById('csOutLocWrap').contains(e.target)) csOutToggleLoc(false)
+    })
 
     function csCloseOut() {
         if (_csOutBusy) return
@@ -3353,7 +3630,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     function csOutTogglePick(i) {
         const l = _csOutReco[i]
-        if (!l || !_csOut || _csOutBusy) return
+        if (!l || !_csOut || _csOutBusy || !_csAuth.admin) return
         const idx = _csOut.picked.findIndex(p => p.lot.lotNo === l.lotNo)
         if (idx >= 0) return csOutRemoveLot(idx)
         csOutSetLot(l.lotNo, l.uniqueId)
@@ -3379,17 +3656,22 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         e.preventDefault()
         const v = e.target.value.trim()
         e.target.value = ''
-        if (v) csScan.submit(v)
+        if (v) csSubmitTyped(v, csScan, (lotNo, uniqueId) => {
+            if (!document.getElementById('csOutModal').classList.contains('open') || _csOutBusy) return
+            return csOutSetLot(lotNo, uniqueId)
+        })
     })
 
     async function csOutSetLot(lotNo, uniqueId) {
         if (csOutLocked()) return   // Split/Assign ไปแล้วบางส่วน — ห้ามเพิ่ม Lot
         csOutError('')
         if (!lotNo) { csOutError(csT('errBarcodeNotFound')); return }
-        if (!_csOut.mr) { csOutError(csT('errPickOrderFirst')); return }
+        if (!csOutIsMove() && !_csOut.mr) { csOutError(csT('errPickOrderFirst')); return }
         if (_csOut.picked.some(p => p.lot.lotNo === lotNo)) { csOutError(csT('errLotPicked', { lot: csLotB(lotNo) })); return }
-        const left = csRound(csMrRemain(_csOut.mr) - csOutPickedQty())
-        if (!(left > CS_EPS)) { csOutError(csT('errEnoughLots')); return }
+        if (!csOutIsMove()) {
+            const left = csRound(csMrRemain(_csOut.mr) - csOutPickedQty())
+            if (!(left > CS_EPS)) { csOutError(csT('errEnoughLots')); return }
+        }
         let lot = null
         try {
             const res = await api('/inventory/lots', 'POST', { lotNo, page: 1, pageSize: 1 })
@@ -3519,6 +3801,11 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const el = document.getElementById('csOutTotal')
         if (!el) return
         const total  = csRound(csOutPickedQty())
+        if (csOutIsMove()) {   // ไม่มี Order — แสดงแค่ผลรวมที่จ่าย
+            el.innerHTML = `<span>${csT('totalLots', { n: _csOut.picked.length })}</span>
+                <span style="color:var(--navy)">${csNum(total)} ${csEsc(csOutUnit())}</span>`
+            return
+        }
         const remain = csMrRemain(_csOut?.mr)
         const over   = total > remain + CS_EPS
         el.innerHTML = `<span>${csT('totalLots', { n: _csOut.picked.length })}</span>
@@ -3582,7 +3869,12 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     function csOutReady() {
         const s = _csOut
-        if (!s?.mr || !s.picked.length) return false
+        if (!s?.picked.length) return false
+        if (s.mode === 'move') {
+            if (!document.getElementById('csOutLoc').value) return false
+            return s.assignDone || s.picked.every(csOutQtyOk)
+        }
+        if (!s.mr) return false
         if (s.assignDone) return true   // เหลือแค่พิมพ์ (Re-Print) — Remaining ของ Order ลดไปแล้ว ไม่ต้องเช็คซ้ำ
         if (!s.picked.every(csOutQtyOk)) return false
         return csOutPickedQty() <= csMrRemain(s.mr) + CS_EPS
@@ -3590,15 +3882,19 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
 
     function csOutSyncUi() {
         const lock = _csOutBusy || csOutLocked()
+        const move = csOutIsMove()
         document.getElementById('csOutScan').disabled   = lock
         document.getElementById('csOutCamBtn').disabled = lock
         document.getElementById('csOutOrder').disabled  = lock || !_csOutOrders.length
+        const locBtn = document.getElementById('csOutLocBtn')
+        locBtn.classList.toggle('disabled', lock)
+        locBtn.tabIndex = lock ? -1 : 0
         csOutRenderPrint()
         const btn = document.getElementById('csOutBtn')
         btn.disabled = !csOutReady() || _csOutBusy
         if (!_csOutBusy) btn.innerHTML = _csOut?.assignDone ? '<i class="bi bi-arrow-repeat"></i>Re-Print'
-            : _csOut?.picked.some(p => p.splitDone) ? '<i class="bi bi-arrow-repeat"></i>Retry Assign'
-            : '<i class="bi bi-check2"></i>' + csT('confirmAssign')
+            : _csOut?.picked.some(p => p.splitDone) ? `<i class="bi bi-arrow-repeat"></i>${move ? 'Retry Move' : 'Retry Assign'}`
+            : '<i class="bi bi-check2"></i>' + csT(move ? 'confirmIssue' : 'confirmAssign')
     }
 
     // ── Step 3: ยืนยัน ──
@@ -3606,7 +3902,10 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         if (_csOutBusy) return
         csOutError('')
         const s = _csOut
-        if (!s?.mr)             return csOutError(csT('errPickOrder'))
+        const move = csOutIsMove()
+        const dest = document.getElementById('csOutLoc').value
+        if (move && !dest)      return csOutError(csT('errPickDestLoc'))
+        if (!move && !s?.mr)    return csOutError(csT('errPickOrder'))
         if (!s.picked.length)   return csOutError(csT('errPickLot'))
         // มี Split → ต้องพิมพ์ทั้ง 2 Lot → ต้องเลือก Layout + Printer ก่อนเริ่ม (กัน Split ไปแล้วพิมพ์ไม่ได้)
         if (csOutSplits().length) {
@@ -3616,8 +3915,14 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         if (s.assignDone) return csOutRun()   // เหลือแค่ Re-Print
         const bad = s.picked.find(p => !csOutQtyOk(p))
         if (bad) return csOutError(csT('errLotQty', { lot: csLotB(bad.lot.lotNo), oh: csNum(bad.lot.onHandQty) }))
-        if (csOutPickedQty() > csMrRemain(s.mr) + CS_EPS) return csOutError(csT('errTotalOver', { n: csNum(csOutPickedQty()), remain: csNum(csMrRemain(s.mr)) }))
-        if (!s.mr.workOrder?.moNumber) return csOutError(csT('errNoDestWo'))
+        if (move) {
+            // จ่ายทั้ง Lot แต่ Lot อยู่ที่ Location ปลายทางอยู่แล้ว → ย้ายไม่ได้
+            const same = s.picked.find(p => !csOutNeedSplit(p) && (p.lot.location ?? p.lot.locationCode) === dest)
+            if (same) return csOutError(csT('errLotAtDest', { lot: csLotB(same.lot.lotNo) }))
+        } else {
+            if (csOutPickedQty() > csMrRemain(s.mr) + CS_EPS) return csOutError(csT('errTotalOver', { n: csNum(csOutPickedQty()), remain: csNum(csMrRemain(s.mr)) }))
+            if (!s.mr.workOrder?.moNumber) return csOutError(csT('errNoDestWo'))
+        }
         if (document.getElementById('advSkipImg')?.checked) csOutRun()
         else { _csPhotoTarget = 'out'; csPhoto.open() }
     }
@@ -3650,7 +3955,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             const toSplit = s.picked.filter(p => csOutNeedSplit(p) && !p.splitDone)
             if (toSplit.length && !s.assignDone) {
                 csOutSetBusy(true, 'Getting GPS…')
-                const gps = await csGetGps()
+                const gps = s.gps ??= await csGetGps()   // เก็บไว้ใช้ต่อตอน Move (ไม่ขอ GPS ซ้ำ)
                 for (const p of toSplit) {
                     csOutSetBusy(true, `Splitting ${p.lot.lotNo}…`)
                     const prefix = String(p.lot.lotNo ?? '').includes('-') ? p.lot.lotNo.split('-')[0] : ''
@@ -3669,8 +3974,30 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 }
             }
 
-            // 2) Assign — Lot ที่ Split ใช้ Lot ใหม่ (จ่ายทั้ง Lot) / ที่เหลือใช้ Lot เดิม
-            if (!s.assignDone) {
+            // 2a) โหมด move — POST /inventory/move ย้าย Lot ใหม่ (ที่ Split) / Lot เดิม (จ่ายทั้ง Lot) ไป Location ปลายทาง · W/O เดิม
+            if (s.mode === 'move' && !s.assignDone) {
+                csOutSetBusy(true, 'Getting GPS…')
+                const gps  = s.gps ??= await csGetGps()
+                const dest = document.getElementById('csOutLoc').value
+                csOutSetBusy(true, 'Moving…')
+                const body = {
+                    command: s.picked.map(p => p.splitDone ? { lotNo: p.childLotNo, uniqueId: '' } : { lotNo: p.lot.lotNo, uniqueId: p.uniqueId || '' }),
+                    options: getAdvancedOptions(),
+                    toLocationCode: dest,
+                    remark: 'Consume Stock - Issue Out',
+                    latitude: gps.lat ?? 0, longitude: gps.lng ?? 0, zHeigth: gps.alt ?? 0,
+                }
+                const blobs = csPhoto.getBlobs()
+                console.log('[ConsumeStock Issue] move payload →', JSON.parse(JSON.stringify(body)), `Images: ${blobs.length}`)
+                const res = await apiForm('/inventory/move', body, blobs, 15000)
+                console.log('[ConsumeStock Issue] move response ←', res)
+                const err = csResultError(res)
+                if (err) throw new Error(csT('errMove') + err)
+                s.assignDone = true
+            }
+
+            // 2b) Assign — Lot ที่ Split ใช้ Lot ใหม่ (จ่ายทั้ง Lot) / ที่เหลือใช้ Lot เดิม
+            if (s.mode !== 'move' && !s.assignDone) {
                 csOutSetBusy(true, 'Assigning…')
                 const body = {
                     commands: [{
@@ -3714,13 +4041,15 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             _csOutBusy = false
             const splits = csOutSplits()
             csCloseOut()
-            csToast(csT('toastAssignOk', { n: s.picked.length, qty: csNum(csOutPickedQty()), id: mr.materialRequestId, wo: mr.workOrder?.moNumber || '-' })
+            csToast((s.mode === 'move'
+                ? csT('toastIssueOk', { n: s.picked.length, qty: csNum(csOutPickedQty()), loc: (c => (typeof _locNameMap !== 'undefined' && _locNameMap.get(c)?.displayName) || c)(document.getElementById('csOutLoc').value) })
+                : csT('toastAssignOk', { n: s.picked.length, qty: csNum(csOutPickedQty()), id: mr.materialRequestId, wo: mr.workOrder?.moNumber || '-' }))
                 + (splits.length ? ' · ' + csT('toastOutSplit', { n: splits.length }) : ''))
             await csReloadPart(_csSel)
         } catch (err) {
             console.error('[ConsumeStock Out]', err)
             csPhoto.close()
-            const done = s.assignDone ? csT('outAfterAssign')
+            const done = s.assignDone ? csT(s.mode === 'move' ? 'outAfterMove' : 'outAfterAssign')
                 : s.picked.some(p => p.splitDone) ? csT('outAfterSplit', { lots: s.picked.filter(p => p.splitDone).map(p => csLotB(p.childLotNo)).join(', ') })
                 : ''
             csOutError(csEsc(err.message || csT('errGeneric')) + (done ? '<br>' + done : ''))
@@ -4113,12 +4442,15 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         if (!CS_CAN_PAGE) return
         csMrRenderStatusOptions()
         csRenderAll()
-        if (document.getElementById('csUpModal').classList.contains('open') && _csUp?.lot) csUpRender()
+        csRenderMuteAllBtn()
+        if (_csOut) { document.getElementById('csOutTitle').textContent = csT(csOutIsMove() ? 'issueTitle' : 'outTitle'); csOutSyncUi() }        if (document.getElementById('csUpModal').classList.contains('open') && _csUp?.lot) csUpRender()
     }
 
     // ── init ── (ไม่มีสิทธิ์เข้าหน้า = ไม่โหลดข้อมูลเลย)
     window.onLangChange()
     if (CS_CAN_PAGE) {
+        csRenderWoToggle()
+        csRenderMuteAllBtn()
         csRenderAll()
         csReloadAll()
         csLoadUsers()

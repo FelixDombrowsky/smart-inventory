@@ -1,7 +1,76 @@
 @{
     ViewData["Title"] = "WIP";
 }
+<link rel="stylesheet" href="css/printerPicker.css"/>
 <style>
+
+/* ── DOC Detail — Stepper (1 Request Detail → 2 Print Pallet Barcode) ── */
+.wip-steps { display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+.wip-step {
+    display:flex; align-items:center; gap:8px; padding:6px 12px 6px 6px; border-radius:20px;
+    border:1px solid var(--border); background:var(--card); color:var(--t3);
+    font-size:12.5px; font-weight:700; font-family:inherit; cursor:pointer; transition:.15s; white-space:nowrap;
+}
+.wip-step-num {
+    width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:var(--border); color:var(--t2); font-size:11.5px;
+}
+.wip-step.active { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
+.wip-step.active .wip-step-num { background:var(--blue); color:#fff; }
+.wip-step.done .wip-step-num { background:var(--green); color:#fff; }
+.wip-step:disabled { opacity:.45; cursor:not-allowed; }
+.wip-step-line { flex:0 0 40px; height:2px; background:var(--border); border-radius:2px; }
+.wip-step-foot { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-top:16px; }
+
+/* ── Step 2: Print Pallet ── */
+.wip-pal-grid { display:grid; grid-template-columns:1fr 1.1fr; gap:16px; align-items:start; }
+@@media (max-width:760px) { .wip-pal-grid { grid-template-columns:1fr; } }
+.wip-pal-card { border:1px solid var(--border); border-radius:12px; padding:16px; }
+.wip-pal-label { font-size:11px; font-weight:700; color:var(--t3); text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px; }
+.wip-pal-no { font-family:ui-monospace,monospace; font-size:20px; font-weight:800; color:var(--navy); word-break:break-all; }
+.wip-pal-preview {
+    background:#f8f9fc; border:1px solid var(--border); border-radius:12px; min-height:240px;
+    display:flex; align-items:center; justify-content:center; padding:16px; color:var(--t3); font-size:12.5px; text-align:center;
+}
+/* ── Step 1: Assign Lot (แผน Lot ที่ Auto Pick ต่อ Request) ── */
+.wip-asg { border-top:1px dashed var(--border); padding:10px 14px; background:#fafbff; }
+.wip-asg-title { font-size:11px; font-weight:700; color:var(--t3); text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px; display:flex; align-items:center; gap:6px; }
+.wip-asg-table-wrap { border:1px solid var(--border); border-radius:10px; overflow:auto; background:var(--card); }
+.wip-asg-table { width:100%; border-collapse:collapse; font-size:12.5px; min-width:820px; }
+.wip-asg-table th { font-size:10.5px; font-weight:700; color:var(--t3); text-transform:uppercase; letter-spacing:.04em; padding:8px 10px; border-bottom:1px solid var(--border); background:#f8f9fc; white-space:nowrap; text-align:left; }
+.wip-asg-table td { padding:6px 10px; border-bottom:1px solid #f1f2f6; vertical-align:middle; }
+.wip-asg-table tbody tr:last-child td { border-bottom:none; }
+.wip-asg-table tr.on td { background:var(--blue-lt); }
+.wip-asg-table .num { text-align:right; white-space:nowrap; }
+.wip-asg-table input[type=checkbox] { width:16px; height:16px; accent-color:var(--blue); cursor:pointer; }
+.wip-asg-lotno { font-family:ui-monospace,monospace; font-weight:700; font-size:12px; color:var(--blue); background:var(--blue-lt); padding:2px 8px; border-radius:6px; white-space:nowrap; }
+.wip-asg-loc { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px; background:#f5f3ff; color:#7c3aed; white-space:nowrap; }
+.wip-asg-loc svg { width:12px; height:12px; }
+[data-theme="dark"] .wip-asg-table th { background:var(--surface-2); }
+[data-theme="dark"] .wip-asg-table td { border-bottom-color:var(--border); }
+.wip-asg-toggle { margin-left:auto; border:none; background:none; color:var(--blue); font-size:11.5px; font-weight:700; font-family:inherit; text-transform:none; letter-spacing:0; cursor:pointer; padding:2px 6px; border-radius:6px; }
+.wip-asg-toggle:hover { background:var(--blue-lt); }
+.wip-asg-row { display:flex; align-items:center; gap:10px; padding:5px 0; font-size:12.5px; }
+.wip-asg-row + .wip-asg-row { border-top:1px solid #f1f2f6; }
+.wip-asg-tag { font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:20px; white-space:nowrap; }
+.wip-asg-tag.full  { background:var(--green-lt); color:var(--green); }
+.wip-asg-tag.split { background:var(--amber-lt); color:var(--amber); }
+.wip-asg-tag.done  { background:var(--blue-lt);  color:var(--blue); }
+.wip-asg-msg { margin-top:12px; padding:10px 14px; border-radius:10px; font-size:12.5px; font-weight:600; }
+.wip-asg-msg.info  { background:var(--blue-lt);  color:var(--blue); }
+.wip-asg-msg.ok    { background:var(--green-lt); color:var(--green); }
+.wip-asg-msg.err   { background:var(--red-lt, #fee2e2); color:var(--red); }
+[data-theme="dark"] .wip-asg { background:var(--surface-2); }
+.wip-pal-lots { border:1px solid var(--border); border-radius:10px; max-height:300px; overflow:auto; }
+.wip-pal-lot { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid #f4f4f7; font-size:12.5px; }
+.wip-pal-lot:last-child { border-bottom:none; }
+.wip-pal-lot input[type=checkbox] { width:16px; height:16px; accent-color:var(--blue); cursor:pointer; }
+.wip-pal-lot.in { background:var(--green-lt); }
+.wip-pal-tag { font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:20px; white-space:nowrap; margin-left:auto; }
+.wip-pal-tag.in  { background:var(--green-lt); color:var(--green); border:1px solid var(--green); }
+.wip-pal-tag.out { background:var(--bg); color:var(--t3); }
+.wip-pal-preview img { max-width:100%; max-height:320px; border:1px solid var(--border); background:#fff; }
+[data-theme="dark"] .wip-pal-preview { background:var(--surface-2); }
 
 /* ── PAGE HEADER (สไตล์เดียวกับหน้า Order) ── */
 .wip-header {
@@ -91,6 +160,10 @@
 }
 .wip-tab-icon.in  { background:var(--green-lt); color:var(--green); }
 .wip-tab-icon.out { background:var(--blue-lt);  color:var(--blue); }
+/* badge WIP IN / WIP OUT ในหัว Modal — สีเดียวกับปุ่ม/แท็บ (IN = เขียว, OUT = ฟ้า) */
+.wip-kind-badge { font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:20px; white-space:nowrap; display:inline-flex; align-items:center; gap:5px; }
+.wip-kind-badge.in  { background:var(--green-lt); color:var(--green); }
+.wip-kind-badge.out { background:var(--blue-lt);  color:var(--blue); }
 .wip-tab-text { display:flex; flex-direction:column; min-width:0; }
 .wip-tab-title { font-size:14px; font-weight:700; color:var(--navy); letter-spacing:.02em; }
 .wip-tab-sub { font-size:12.5px; color:var(--t3); }
@@ -202,7 +275,7 @@
     display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:12px 14px;
     border-bottom:1px solid var(--border); box-shadow:inset 3px 0 0 var(--blue);
 }
-.wip-det-req-head > div:first-child { flex:1; }
+.wip-det-req-head > div:first-of-type { flex:1; }   /* first-of-type — ข้างหน้ามี <img> รูป Part */
 .wip-det-req > .inv-table, .wip-det-req > .empty-state { border-radius:0 !important; }
 [data-theme="dark"] .wip-det-info { background:var(--surface-2); }
 
@@ -358,6 +431,10 @@
             <div id="mrLocDd" class="loc-dd"></div>
         </div>
         <div class="ord-search-wrap" style="flex:0 0 200px;min-width:160px">
+            <i class="bi bi-file-earmark-text"></i>
+            <input id="mrSessionInput" type="text" placeholder="Search Session No..." oninput="mrOnPartNoInput()">
+        </div>
+        <div class="ord-search-wrap" style="flex:0 0 200px;min-width:160px">
             <i class="bi bi-search"></i>
             <input id="mrSearchInput" type="text" placeholder="Filter by Part No..." oninput="mrOnPartNoInput()">
         </div>
@@ -389,7 +466,7 @@
                     <th>Work Order</th>
                     <th>Item</th>
                     <th>Reserve Qty</th>
-                    <th>Reserve Location</th>
+                    <th>Deposit Location</th>
                     <th>Status</th>
                     <th>Requested By</th>
                     <th>Date</th>
@@ -422,16 +499,139 @@
 </div>
 </div><!-- end #wipPage -->
 
-<!-- ── DOC Detail modal (กดแถว DOC) — z-index ต่ำกว่า modal อื่น ให้ Re-assign / Release เด้งทับได้ ── -->
+<!-- ── WIP IN modal เดียวจบ: 1) Create Order → 2) Create Pallet & Print Barcode → 3) ส่งงาน (Assign) ──
+     เปิดจากปุ่ม New Request (เริ่ม Step 1 แบบฟอร์ม) หรือกดแถว DOC ในตาราง (Step 1 = รายละเอียด DOC ที่สร้างแล้ว)
+     z-index ต่ำกว่า modal อื่น ให้ Re-assign / Release เด้งทับได้ -->
 <div class="ord-modal-overlay" id="wipDetailModal" style="z-index:3050" onclick="if(event.target===this)wipCloseDetail()">
-    <div class="ord-modal-box add-ord-box" style="max-width:980px">
+    <div class="ord-modal-box add-ord-box" style="max-width:1020px">
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
-            <p class="ord-modal-title" style="margin:0"><i class="bi bi-file-earmark-text" style="color:var(--blue)"></i> <span class="ord-mono" id="wipDetailDocId" style="font-size:15px;font-weight:700;color:var(--navy)">—</span></p>
-            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wipDetailCloneBtn" style="margin-left:auto;padding:7px 14px;display:flex;align-items:center;gap:6px"><i class="bi bi-copy"></i> Clone DOC</button>
+            <p class="ord-modal-title" style="margin:0;flex:1" id="wipDetailNewTitle"><i class="bi bi-plus-circle" style="color:var(--green)"></i> New Request <span class="wip-kind-badge in"><i class="bi bi-box"></i> WIP IN</span></p>
+            <p class="ord-modal-title" style="margin:0;flex:1" id="wipDetailDocTitle"><i class="bi bi-file-earmark-text" style="color:var(--blue)"></i> <span class="ord-mono" id="wipDetailDocId" style="font-size:15px;font-weight:700;color:var(--navy)">—</span> <span class="wip-kind-badge in"><i class="bi bi-box"></i> WIP IN</span></p>
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wipDetailCloneBtn" style="padding:7px 14px;display:flex;align-items:center;gap:6px"><i class="bi bi-copy"></i> Clone DOC</button>
             <button type="button" class="btn-action-menu" title="Close" onclick="wipCloseDetail()"><i class="bi bi-x-lg"></i></button>
         </div>
-        <div class="wip-det-info" id="wipDetailInfo"></div>
-        <div id="wipDetailBody" style="display:grid;gap:12px"></div>
+        <div class="wip-steps">
+            <button type="button" class="wip-step" id="wipStepBtn1" onclick="wipDetailGoStep(1)"><span class="wip-step-num">1</span> Create Order</button>
+            <span class="wip-step-line"></span>
+            <button type="button" class="wip-step" id="wipStepBtn2" onclick="wipDetailGoStep(2)"><span class="wip-step-num">2</span> Create Box &amp; Print Barcode</button>
+            <span class="wip-step-line"></span>
+            <button type="button" class="wip-step" id="wipStepBtn3" onclick="wipDetailGoStep(3)"><span class="wip-step-num">3</span> ส่งงาน (Assign)</button>
+        </div>
+
+        <!-- Step 1: Create Order — แบบฟอร์ม (New Request, POST /material-requests) หรือ รายละเอียด DOC ที่สร้างแล้ว -->
+        <div id="wipDetailStep1">
+            <div id="wipStep1New">
+                <p class="ord-modal-sub">เลือก Work Order แล้วระบบจะดึง BOM (รายการวัตถุดิบ) ของ W/O นั้นมาให้ — ติ๊กรายการที่ต้องการขอเบิก แล้วแก้จำนวนได้</p>
+            <div class="add-ord-head">
+                <div>
+                    <label class="ord-modal-label">Work Order</label>
+                    <div class="loc-wrap">
+                        <i class="bi bi-search loc-icon" style="font-size:14px"></i>
+                        <input id="addOrdWoInput" class="loc-input" placeholder="Search Work Order…" autocomplete="off">
+                        <div id="addOrdWoDd" class="loc-dd" style="position:fixed;z-index:3300"></div>
+                    </div>
+                </div>
+                <div>
+                    <label class="ord-modal-label">Deposit Location</label>
+                    <div class="loc-wrap">
+                        <i class="bi bi-geo-alt loc-icon" style="font-size:14px"></i>
+                        <input id="addOrdLocInput" class="loc-input" placeholder="Search Location…" autocomplete="off">
+                        <span id="addOrdLocBadge" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none"></span>
+                        <div id="addOrdLocDd" class="loc-dd" style="position:fixed;z-index:3300"></div>
+                    </div>
+                </div>
+            </div>
+    
+            <div class="add-ord-bom-bar">
+                <span id="addOrdBomTitle" style="font-size:12.5px;font-weight:700;color:var(--navy)">BOM Items</span>
+                <!-- Target / Input / Output ของ W/O ที่เลือก (targetQty / inputQty / outputQty จาก /workorder/{wo}/detail) -->
+                <div id="addOrdWoQty" style="display:none;gap:6px;flex-wrap:wrap;margin-left:auto;margin-right:10px"></div>
+                <div class="ord-search-wrap" style="flex:0 0 200px;min-width:150px">
+                    <i class="bi bi-search"></i>
+                    <input id="addOrdPartFilter" type="text" placeholder="Filter Part No..." oninput="addOrdRenderBom()">
+                </div>
+            </div>
+            <div class="add-ord-bom-wrap">
+                <table class="add-ord-table">
+                    <thead>
+                        <tr>
+                            <th style="width:34px"><input type="checkbox" id="addOrdCheckAll" onchange="addOrdToggleAll(this.checked)" title="เลือกทั้งหมด"></th>
+                            <th style="width:52px"></th>
+                            <th>Part No</th>
+                            <th style="text-align:right">Plan</th>
+                            <th style="width:190px" title="On Hand ของ W/O นี้เทียบกับ Plan — แถบบน: เฉพาะ Location Type Production / แถบล่าง: รวมทุก Location">On Hand vs Plan</th>
+                            <th>Unit</th>
+                            <th style="width:120px">Request Qty</th>
+                        </tr>
+                    </thead>
+                    <tbody id="addOrdBomBody"></tbody>
+                </table>
+            </div>
+    
+            <div id="addOrdError" style="color:var(--red);font-size:12.5px;font-weight:600;min-height:18px;margin-bottom:8px"></div>
+                <div class="wip-step-foot">
+                    <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wipCloseDetail()" style="margin-right:auto">Cancel</button>
+                    <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="addOrdSubmitBtn" onclick="addOrdSubmit()"><i class="bi bi-check-lg"></i> Create Order</button>
+                </div>
+            </div>
+            <div id="wipStep1Doc">
+                <div class="wip-det-info" id="wipDetailInfo"></div>
+                <div id="wipDetailBody" style="display:grid;gap:12px"></div>
+                <div class="wip-step-foot">
+                    <button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="wipDetailGoStep(2)">Next: Create Box <i class="bi bi-arrow-right"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: Create Pallet (POST /mat-pallets) + พิมพ์ QR ของ Pallet No -->
+        <div id="wipDetailStep2" style="display:none">
+            <div class="wip-pal-grid">
+                <div class="wip-pal-card">
+                    <div class="wip-pal-label">Box No</div>
+                    <div id="wipPalInfo" style="margin-bottom:16px"></div>
+
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                        <span class="wip-pal-label" style="margin:0">Printer</span>
+                        <button type="button" class="rp-pd-refresh-btn" title="Refresh Printer" onclick="_wipPalPicker && printerPickerManualRefresh(_wipPalPicker, this)"><i class="bi bi-arrow-repeat"></i></button>
+                    </div>
+                    <div class="rp-pd-wrap">
+                        <div class="rp-pd-trigger" id="wipPalPrinterTrigger" tabindex="0">
+                            <div class="rp-pd-val">
+                                <span class="rp-pd-dot" id="wipPalPrinterDot" style="display:none"></span>
+                                <div>
+                                    <div class="rp-pd-sel-name" id="wipPalPrinterName" style="color:var(--t2);font-weight:400">-- Select Printer --</div>
+                                    <div class="rp-pd-sel-ip" id="wipPalPrinterIp" style="display:none"></div>
+                                </div>
+                            </div>
+                            <i class="bi bi-chevron-down rp-pd-chevron"></i>
+                        </div>
+                        <div class="rp-pd-menu" id="wipPalPrinterMenu" style="display:none"><div class="rp-pd-msg">Loading…</div></div>
+                        <input type="hidden" id="wipPalPrinterSelect">
+                    </div>
+                </div>
+                <div>
+                    <div class="wip-pal-label">Label Preview</div>
+                    <div class="wip-pal-preview" id="wipPalPreview"></div>
+                </div>
+            </div>
+            <div class="wip-step-foot">
+                <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wipDetailGoStep(1)" style="margin-right:auto"><i class="bi bi-arrow-left"></i> Back</button>
+                <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wipPalPrintBtn" onclick="wipPalPrint()" disabled><i class="bi bi-printer"></i> Print Barcode</button>
+                <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wipPalNextBtn" onclick="wipDetailGoStep(3)" disabled>Next: ส่งงาน <i class="bi bi-arrow-right"></i></button>
+            </div>
+        </div>
+
+        <!-- Step 3: ส่งงาน — เลือก Lot (FIFO) → Approve (Split Lot ที่จำนวนไม่ตรง) → Assign (ฝาก) + ใส่ Lot เข้า Pallet — ดู wipAsg* -->
+        <div id="wipDetailStep3" style="display:none">
+            <div id="wipAsgBody" style="display:grid;gap:12px"></div>
+            <div id="wipAsgMsg" class="wip-asg-msg" style="display:none"></div>
+            <div class="wip-step-foot">
+                <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wipDetailGoStep(2)"><i class="bi bi-arrow-left"></i> Back</button>
+                <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wipAsgPickBtn" onclick="wipAsgAutoPick()" style="margin-right:auto"><i class="bi bi-arrow-repeat"></i> Reload Lot</button>
+                <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wipAsgApproveBtn" onclick="wipAsgApprove()" disabled><i class="bi bi-check2-circle"></i> Approve</button>
+                <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wipAsgAssignBtn" onclick="wipAsgAssign()" disabled><i class="bi bi-box-arrow-in-right"></i> Assign (ฝาก)</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -493,7 +693,7 @@
 <!-- ── WIP OUT modal — สแกน/พิมพ์ Lot ที่จะส่งออกจาก WIP → เลือก Location ปลายทาง → POST /inventory/move ── -->
 <div class="ord-modal-overlay" id="wipOutModal" onclick="if(event.target===this)wipOutClose()">
     <div class="ord-modal-box add-ord-box" style="max-width:820px">
-        <p class="ord-modal-title"><i class="bi bi-box-arrow-right" style="color:var(--blue)"></i> New Request — WIP OUT</p>
+        <p class="ord-modal-title"><i class="bi bi-box-arrow-right" style="color:var(--blue)"></i> New Request <span class="wip-kind-badge out"><i class="bi bi-box"></i> WIP OUT</span></p>
         <p class="ord-modal-sub">สแกนหรือพิมพ์ Lot No ที่จะส่งออกจาก WIP แล้วเลือก Location ปลายทาง</p>
 
         <div class="add-ord-head">
@@ -546,63 +746,6 @@
     </div>
 </div>
 
-<!-- ── New Request modal (POST /material-requests) ── -->
-<div class="ord-modal-overlay" id="addOrderModal" onclick="if(event.target===this)addOrdClose()">
-    <div class="ord-modal-box add-ord-box" style="max-width:920px">
-        <p class="ord-modal-title"><i class="bi bi-plus-circle" style="color:var(--blue)"></i> New Request — Material Request</p>
-        <p class="ord-modal-sub">เลือก Work Order แล้วระบบจะดึง BOM (รายการวัตถุดิบ) ของ W/O นั้นมาให้ — ติ๊กรายการที่ต้องการขอเบิก แล้วแก้จำนวนได้</p>
-
-        <div class="add-ord-head">
-            <div>
-                <label class="ord-modal-label">Work Order</label>
-                <div class="loc-wrap">
-                    <i class="bi bi-search loc-icon" style="font-size:14px"></i>
-                    <input id="addOrdWoInput" class="loc-input" placeholder="Search Work Order…" autocomplete="off">
-                    <div id="addOrdWoDd" class="loc-dd" style="position:fixed;z-index:3300"></div>
-                </div>
-            </div>
-            <div>
-                <label class="ord-modal-label">Reserve Location</label>
-                <div class="loc-wrap">
-                    <i class="bi bi-geo-alt loc-icon" style="font-size:14px"></i>
-                    <input id="addOrdLocInput" class="loc-input" placeholder="Search Location…" autocomplete="off">
-                    <span id="addOrdLocBadge" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none"></span>
-                    <div id="addOrdLocDd" class="loc-dd" style="position:fixed;z-index:3300"></div>
-                </div>
-            </div>
-        </div>
-
-        <div class="add-ord-bom-bar">
-            <span id="addOrdBomTitle" style="font-size:12.5px;font-weight:700;color:var(--navy)">BOM Items</span>
-            <div class="ord-search-wrap" style="flex:0 0 200px;min-width:150px">
-                <i class="bi bi-search"></i>
-                <input id="addOrdPartFilter" type="text" placeholder="Filter Part No..." oninput="addOrdRenderBom()">
-            </div>
-        </div>
-        <div class="add-ord-bom-wrap">
-            <table class="add-ord-table">
-                <thead>
-                    <tr>
-                        <th style="width:34px"><input type="checkbox" id="addOrdCheckAll" onchange="addOrdToggleAll(this.checked)" title="เลือกทั้งหมด"></th>
-                        <th>Part No</th>
-                        <th style="text-align:right">Plan</th>
-                        <th style="text-align:right">Remaining</th>
-                        <th>Unit</th>
-                        <th style="width:120px">Request Qty</th>
-                    </tr>
-                </thead>
-                <tbody id="addOrdBomBody"></tbody>
-            </table>
-        </div>
-
-        <div id="addOrdError" style="color:var(--red);font-size:12.5px;font-weight:600;min-height:18px;margin-bottom:8px"></div>
-        <div class="ord-modal-actions">
-            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="addOrdClose()">Cancel</button>
-            <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="addOrdSubmitBtn" onclick="addOrdSubmit()"><i class="bi bi-check-lg"></i> Create</button>
-        </div>
-    </div>
-</div>
-
 <!-- ── Clone Order modal (สร้าง Material Request ใหม่จาก DOC / Request เดิม — กรอกแค่ Location ปลายทาง) ── -->
 <div class="ord-modal-overlay" id="cloneOrdModal" onclick="if(event.target===this)cloneOrdClose()">
     <div class="ord-modal-box add-ord-box" style="max-width:720px">
@@ -637,10 +780,16 @@
 
 @section Scripts {
 <script src="js/locationTypeMeta.js"></script>
+<script src="js/lotStatusTypeMeta.js"></script>
 <script src="js/workOrderAutocomplete.js"></script>
 <script src="js/loadLocation.js"></script>
 <script src="js/locationAutocomplete.js"></script>
 <script src="js/apiForm.js"></script>
+<script src="js/zplBuilder.js"></script>
+<script src="js/loadPrinter.js"></script>
+<script src="js/printerPicker.js"></script>
+<script src="js/bluetoothPrinter.js"></script>
+<script src="js/localLanPrinter.js"></script>
 <script>
     // ══════════════════════════════════════════════════════════════════════════
     // WIP.cshtml — Material Requests (ยกมาจากแท็บ Material Requests ในหน้า Order.cshtml)
@@ -758,6 +907,8 @@
         const parts = []
         if (_mrLocCode)   parts.push(`Location <b>${mrEsc(locName(_mrLocCode))}</b> <span style="font-family:ui-monospace,monospace">(${mrEsc(_mrLocCode)})</span>`)
         if (_mrCurrentWo) parts.push(`Work Order <b>${mrEsc(_mrCurrentWo)}</b>`)
+        const sessionNo = (document.getElementById('mrSessionInput')?.value || '').trim()
+        if (sessionNo) parts.push(`Session <b>${mrEsc(sessionNo)}</b>`)
         if (parts.length) {
             el.innerHTML = `<i class="bi bi-funnel"></i> Filtered by ${parts.join(' · ')}`
             el.style.display = 'flex'
@@ -768,18 +919,21 @@
     }
 
     function mrBuildQuery(page = mrPage, pageSize = mrPageSize) {
-        const parts = [`page=${page}`, `pageSize=${pageSize}`, `sortBy=createdAt`, `sortOrder=desc`]
+        // type = WIP_MR_TYPE (2) → แสดงเฉพาะ Order ของ WIP
+        const parts = [`type=${WIP_MR_TYPE}`, `page=${page}`, `pageSize=${pageSize}`, `sortBy=createdAt`, `sortOrder=desc`]
         if (_mrCurrentWo) parts.push(`workOrderNo=${encodeURIComponent(_mrCurrentWo)}`)
         const partNo = (document.getElementById('mrSearchInput')?.value || '').trim()
         if (partNo) parts.push(`partNo=${encodeURIComponent(partNo)}`)
+        const sessionNo = (document.getElementById('mrSessionInput')?.value || '').trim()
+        if (sessionNo) parts.push(`sessionNo=${encodeURIComponent(sessionNo)}`)
         if (_mrLocCode) parts.push(`search=${encodeURIComponent(_mrLocCode)}`)
         if (mrStatusFilter) parts.push(`status=${encodeURIComponent(mrStatusFilter)}`)
         return parts.join('&')
     }
 
-    // DOC (กลุ่ม createdAt เดียวกัน) ที่คร่อมรอยต่อหน้า — ให้ทั้ง DOC อยู่หน้าเดียว (หน้าที่ DOC นั้นเริ่ม):
-    //  1) ท้ายหน้า: ดึงหน้าถัดไปต่อเรื่อยๆ แล้วเอาเฉพาะแถวต้นหน้าที่ createdAt ตรงกับแถวสุดท้าย มาต่อท้าย (จนเจอแถวที่ไม่ตรง)
-    //  2) ต้นหน้า: ดูแถวสุดท้ายของหน้าก่อน (page=start, pageSize=1 = แถวลำดับที่ start) ถ้า createdAt ตรงกับแถวแรกของหน้านี้
+    // DOC (กลุ่ม sessionNo เดียวกัน — wipDocKey) ที่คร่อมรอยต่อหน้า — ให้ทั้ง DOC อยู่หน้าเดียว (หน้าที่ DOC นั้นเริ่ม):
+    //  1) ท้ายหน้า: ดึงหน้าถัดไปต่อเรื่อยๆ แล้วเอาเฉพาะแถวต้นหน้าที่ key ตรงกับแถวสุดท้าย มาต่อท้าย (จนเจอแถวที่ไม่ตรง)
+    //  2) ต้นหน้า: ดูแถวสุดท้ายของหน้าก่อน (page=start, pageSize=1 = แถวลำดับที่ start) ถ้า key ตรงกับแถวแรกของหน้านี้
     //     แปลว่า DOC นี้ถูกแสดงครบไปแล้วในหน้าก่อน → ตัดแถวนั้นออกจากหน้านี้
     const WIP_DOC_MAX_EXTRA_PAGES = 20   // กันวนไม่จบถ้า DOC ใหญ่ผิดปกติ
     let _mrFetchToken = 0
@@ -799,8 +953,8 @@
             mrTotalPages = res?.totalPages ?? Math.max(1, Math.ceil(mrTotal / mrPageSize))
 
             if (rows.length) {
-                const firstKey = rows[0].createdAt
-                const lastKey  = rows[rows.length - 1].createdAt
+                const firstKey = wipDocKey(rows[0])
+                const lastKey  = wipDocKey(rows[rows.length - 1])
 
                 // (1) ต่อ DOC สุดท้ายจากหน้าถัดไป
                 const nextTask = (async () => {
@@ -809,7 +963,7 @@
                         const nr   = await api(`/material-requests?${mrBuildQuery(p)}`, 'GET')
                         const data = nr?.data ?? []
                         const cont = []
-                        for (const m of data) { if (m.createdAt === lastKey) cont.push(m); else break }
+                        for (const m of data) { if (wipDocKey(m) === lastKey) cont.push(m); else break }
                         extra.push(...cont)
                         if (cont.length < data.length || !data.length) break   // เจอแถวของ DOC อื่นแล้ว = จบ
                     }
@@ -819,14 +973,14 @@
                 // (2) แถวสุดท้ายของหน้าก่อน
                 const prevTask = (mrPage > 1 && firstKey)
                     ? api(`/material-requests?${mrBuildQuery((mrPage - 1) * mrPageSize, 1)}`, 'GET')
-                        .then(r => (r?.data ?? [])[0]?.createdAt ?? null).catch(() => null)
+                        .then(r => { const m = (r?.data ?? [])[0]; return m ? wipDocKey(m) : null }).catch(() => null)
                     : Promise.resolve(null)
 
                 const [extra, prevKey] = await Promise.all([nextTask, prevTask])
                 if (token !== _mrFetchToken) return
 
                 if (prevKey && prevKey === firstKey) {
-                    while (rows.length && rows[0].createdAt === prevKey) { rows.shift(); hiddenPrev++ }
+                    while (rows.length && wipDocKey(rows[0]) === prevKey) { rows.shift(); hiddenPrev++ }
                 }
                 // ถ้าทั้งหน้าเป็น DOC เดียวกับหน้าก่อน (rows ว่างแล้ว) extra ก็อยู่ใน DOC นั้นด้วย — ไม่ต้องต่อ
                 if (rows.length) { rows.push(...extra); extraNext = extra.length }
@@ -877,7 +1031,7 @@
         const today = []
         try {
             for (let p = 1; p <= WIP_SUM_MAX_PAGES; p++) {
-                const parts = [`page=${p}`, `pageSize=${WIP_SUM_PAGE_SIZE}`, 'sortBy=createdAt', 'sortOrder=desc']
+                const parts = [`type=${WIP_MR_TYPE}`, `page=${p}`, `pageSize=${WIP_SUM_PAGE_SIZE}`, 'sortBy=createdAt', 'sortOrder=desc']
                 if (_mrLocCode) parts.push(`search=${encodeURIComponent(_mrLocCode)}`)
                 const res  = await api(`/material-requests?${parts.join('&')}`, 'GET')
                 if (token !== _wipSumToken) return
@@ -921,30 +1075,19 @@
     }
 
 
-    // ── Group ตาม createdAt ที่ตรงกันเป๊ะ (สร้างพร้อมกันใน POST เดียว) → 1 กลุ่ม = 1 DOC-ID ──
-    // DOC-ID สร้างจากเวลา createdAt (เวลาท้องถิ่น) รูปแบบ DOC-YYYYMMDD-HHmmss — ถ้าคนละกลุ่มแต่ได้วินาทีเดียวกันจะต่อท้าย -2, -3
+    // ── Group ตาม sessionNo (backend ให้ 1 เลขต่อ POST /material-requests 1 ครั้ง) → 1 กลุ่ม = 1 DOC, DOC ID = sessionNo ──
+    // ข้อมูลเก่าที่ไม่มี sessionNo → ยัง group ตาม createdAt (สร้างพร้อมกัน) แต่ไม่มีเลข DOC — แสดง '-'
     // DOC ที่คร่อมรอยต่อหน้า — mrFetch() ดึงส่วนที่เหลือจากหน้าถัดไปมาต่อ และตัดส่วนที่แสดงไปแล้วในหน้าก่อนออก (DOC อยู่ครบในหน้าเดียว)
-
-    function wipDocId(createdAt) {
-        const d = new Date(createdAt)
-        if (isNaN(d)) return 'DOC-UNKNOWN'
-        const p = (n, w = 2) => String(n).padStart(w, '0')
-        return `DOC-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
-    }
+    function wipDocKey(m) { return m?.sessionNo ? 'S:' + m.sessionNo : 'T:' + (m?.createdAt ?? '') }
 
     function wipGroupByDoc(rows) {
         const groups = new Map()
         rows.forEach(m => {
-            const key = m.createdAt ?? ''
-            if (!groups.has(key)) groups.set(key, { key, createdAt: m.createdAt, items: [] })
+            const key = wipDocKey(m)
+            if (!groups.has(key)) groups.set(key, { key, createdAt: m.createdAt, docId: m.sessionNo || '-', items: [] })
             groups.get(key).items.push(m)
         })
-        const seen = {}
-        return [...groups.values()].map(g => {
-            const base = g.createdAt ? wipDocId(g.createdAt) : 'DOC-UNKNOWN'
-            seen[base] = (seen[base] || 0) + 1
-            return { ...g, docId: seen[base] > 1 ? `${base}-${seen[base]}` : base }
-        })
+        return [...groups.values()]
     }
 
     const wipUniq = arr => [...new Set(arr.filter(v => v != null && v !== ''))]
@@ -990,24 +1133,587 @@
             </tr>`
     }
 
-    // ── DOC Detail modal — กดแถว DOC แล้วเปิดดู request ทั้งหมดใน DOC + lot ที่จองไว้ (แทนการกางแถวลงมาในตาราง) ──
+    // ── WIP IN modal (เดียวจบ) — 1) Create Order → 2) Create Pallet & Print Barcode → 3) ส่งงาน (Assign) ──
+    //    เปิดได้ 2 ทาง: ปุ่ม New Request (wipNewRequest — Step 1 เป็นแบบฟอร์ม) / กดแถว DOC ในตาราง (wipOpenDetail — Step 1 = รายละเอียด DOC)
+    //    _wipDoc = DOC ที่ทำงานอยู่ { key, docId, createdAt, items } — null = ยังไม่ได้ Create Order (Step 2/3 ยังเข้าไม่ได้)
     let _wipDetailKey = null
+    let _wipDoc       = null
 
     function wipOpenDetail(key) {
+        const g = wipGroupByDoc(MR_DATA).find(x => x.key === key)
+        if (!g) return
+        _wipDoc = g
         _wipDetailKey = key
+        if (_wipAsg && _wipAsg.key !== key && !_wipAsg.busy) _wipAsg = null   // เปิด DOC อื่น → ทิ้งแผนของ DOC เดิม
         wipRenderDetail()
+        wipDetailGoStep(1)
         document.getElementById('wipDetailModal').classList.add('show')
     }
+
+    let _wipDetailStep = 1
+    function wipDetailGoStep(n) {
+        if (n > 1 && !_wipDoc) return   // ยังไม่ได้ Create Order
+        _wipDetailStep = n
+        ;[1, 2, 3].forEach(i => {
+            document.getElementById('wipDetailStep' + i).style.display = n === i ? '' : 'none'
+            const b = document.getElementById('wipStepBtn' + i)
+            b.classList.toggle('active', n === i)
+            b.classList.toggle('done', n > i || (i === 1 && !!_wipDoc))
+            b.disabled = i > 1 && !_wipDoc
+        })
+        if (n === 2) wipPalRenderStep()
+        if (n === 3) {
+            wipRenderDetail()
+            // ยังมี Request ที่ขาด Lot และยังไม่มีแผน → โหลด Lot ให้ (default ติ๊ก Lot แรก รอ user กด Approve)
+            const g = wipCurDoc()
+            if (g && !wipAsgCur() && wipAsgOpenReqs(g).length) wipAsgAutoPick()
+        }
+    }
+    function wipCurDoc() { return _wipDoc }
+
+    // โหลด DOC ที่ทำงานอยู่ใหม่ (หลัง Assign ฯลฯ) — มี sessionNo → GET /material-requests?sessionNo= ตรงๆ (ไม่ขึ้นกับ filter/หน้าของตาราง)
+    // ตารางด้านหลังรีเฟรชตามไปด้วย
+    async function wipReloadDoc() {
+        const g = _wipDoc
+        if (!g) return
+        if (g.docId && g.docId !== '-') {
+            try {
+                const res  = await api(`/material-requests?type=${WIP_MR_TYPE}&sessionNo=${encodeURIComponent(g.docId)}&page=1&pageSize=200`, 'GET')
+                const rows = (res?.data ?? []).filter(m => m.sessionNo === g.docId)
+                if (rows.length && _wipDoc?.key === g.key) _wipDoc = wipGroupByDoc(rows)[0]
+            } catch {}
+        }
+        _wipSumKey = null
+        await mrFetch()   // → mrRender → wipRenderDetail
+        wipRenderDetail()
+    }
+
+    // ════════════════════════════════════════════════════════════════════
+    // ── Step 1: Assign Lot — เลือก Lot ใส่ Order (ยกขั้นตอนมาจาก "เบิกออก" ของ ConsumeStock: Split → Assign) ──
+    //    1) โหลด Lot: ต่อ Request ที่ยังเหลือ Remaining → POST /inventory/lots { partNo, workOrder } เรียง createdAt (FIFO)
+    //       เอาเฉพาะ Lot ที่อยู่ Location Type Production + available > 0 → แสดงเป็น checkbox ให้เลือก (default ติ๊ก Lot แรก)
+    //       Lot ที่ติ๊ก ตัดจำนวนตามลำดับ FIFO จนครบ Remaining (wipAsgCompute) — Request หลายตัว Part เดียวกันใช้ Lot ร่วมกันได้
+    //       จำนวนที่ใช้ < On Hand ของ Lot → ต้อง Split (เอาส่วนที่ใช้ออกเป็น Lot ใหม่)
+    //    2) Approve: Split ทุก Lot ที่ต้อง Split (GET /inventory/new-lotNo → POST /inventory/split) — Split ผ่านแล้วไม่ทำซ้ำตอน Retry
+    //       เริ่ม Split แล้ว → ล็อก checkbox (แผนต้องคงเดิม ไม่งั้น Lot ใหม่จะหลุด)
+    //    3) Assign (ฝาก): POST /material-requests/assign { commands:[{ materialRequestId, lots:[{lotNo, quantity}], linkOrderNo }] }
+    //       Lot ที่ Split ใช้ Lot ใหม่ / ที่ใช้ทั้ง Lot ใช้ Lot เดิม
+    // ════════════════════════════════════════════════════════════════════
+    const WIP_EPS  = 1e-9
+    const wipRound = n => Math.round(n * 1e6) / 1e6
+    // { key, loading, picked, approved, assigned, busy, msg, order:[mrId], plans: { [mrId]: { need, cands:[{lotNo,onHand,avail}], checked:Set } },
+    //   splits: Map(`${mrId}|${lotNo}` → childLotNo) }
+    let _wipAsg = null
+
+    function wipAsgReset(key) {
+        _wipAsg = { key, loading: false, picked: false, approved: false, assigned: false, busy: false, msg: null, order: [], plans: {}, splits: new Map(), expanded: new Set() }
+    }
+    function wipAsgToggleOpen(mrId) {
+        const s = wipAsgCur()
+        if (!s) return
+        if (s.expanded.has(mrId)) s.expanded.delete(mrId); else s.expanded.add(mrId)
+        wipRenderDetail()
+    }
+    const wipAsgCur    = () => (_wipAsg && _wipAsg.key === _wipDetailKey ? _wipAsg : null)
+    const wipAsgLocked = s => s.busy || s.approved || s.splits.size > 0
+
+    // ตัดจำนวนจาก Lot ที่ติ๊กไว้ ตามลำดับ Request → ลำดับ FIFO ของ Lot — คืน { [mrId]: { lots:[{lotNo,onHand,qty,split,splitDone,childLotNo}], short } }
+    function wipAsgCompute(s) {
+        const used = new Map(), left = new Map(), out = {}
+        for (const id of s.order) {
+            const p = s.plans[id]
+            let need = p.need
+            const lots = []
+            for (const c of p.cands) {
+                if (need <= WIP_EPS) break
+                if (!p.checked.has(c.lotNo)) continue
+                const avail = wipRound(c.avail - (used.get(c.lotNo) || 0))
+                if (avail <= WIP_EPS) continue
+                const qty   = wipRound(Math.min(avail, need))
+                const ohNow = left.has(c.lotNo) ? left.get(c.lotNo) : c.onHand
+                const split = qty < ohNow - WIP_EPS
+                used.set(c.lotNo, wipRound((used.get(c.lotNo) || 0) + qty))
+                left.set(c.lotNo, split ? wipRound(ohNow - qty) : 0)
+                const child = s.splits.get(`${id}|${c.lotNo}`) || null
+                lots.push({ mrId: id, lotNo: c.lotNo, onHand: ohNow, qty, split, splitDone: !!child, childLotNo: child })
+                need = wipRound(need - qty)
+            }
+            out[id] = { lots, short: need > WIP_EPS ? need : 0 }
+        }
+        return out
+    }
+    const wipAsgAll = s => Object.values(wipAsgCompute(s)).flatMap(p => p.lots)
+
+    function wipAsgToggle(mrId, lotNo, on) {
+        const s = wipAsgCur()
+        if (!s || wipAsgLocked(s)) return
+        const p = s.plans[mrId]
+        if (!p) return
+        if (on) p.checked.add(lotNo); else p.checked.delete(lotNo)
+        wipAsgSummaryMsg(s)
+        wipRenderDetail()
+    }
+    function wipAsgSummaryMsg(s) {
+        const plan   = wipAsgCompute(s)
+        const all    = Object.values(plan).flatMap(p => p.lots)
+        const nSplit = all.filter(p => p.split).length
+        const nShort = Object.values(plan).filter(p => p.short > 0).length
+        const hasCand = Object.values(s.plans).some(p => p.cands.length)
+        s.msg = !hasCand ? { type: 'err', html: 'ไม่พบ Lot ใน Location Type Production ที่ใช้ได้ สำหรับ Request เหล่านี้' }
+              : !all.length ? { type: 'info', html: 'ติ๊กเลือก Lot ที่จะใส่ใน Order' }
+              : { type: nShort ? 'err' : 'info', html: `เลือก ${all.length} Lot${nSplit ? ` (ต้อง Split ${nSplit} Lot)` : ''}${nShort ? ` · ${nShort} Request ได้ Lot ไม่ครบ` : ''} — ตรวจสอบแล้วกด <b>Approve</b>` }
+    }
+    function wipAsgOpenReqs(g) {
+        return g.items.filter(m => (Number(m.request?.remainingQty) || 0) > WIP_EPS && !/cancel|complete/i.test(m.status || ''))
+    }
+    function wipAsgMsg(type, html) {
+        const s = wipAsgCur()
+        if (!s) return
+        s.msg = html ? { type, html } : null
+        wipAsgSyncUi()
+    }
+    function wipResultError(res) {
+        if (res?.success === false || res?.sucess === false) return res.message || 'Failed'
+        const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : [])
+        const f = list.find(d => d && (d.success === false || d.sucess === false))
+        return f ? ([f.errorCode, f.message].filter(Boolean).join(': ') || 'Failed') : null
+    }
+    const wipAdvOptions = () => (typeof getAdvancedOptions === 'function' ? getAdvancedOptions() : {})
+    async function wipGetGps() {
+        if (!navigator.geolocation) throw new Error('Browser ไม่รองรับ GPS')
+        const get = high => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: high, timeout: 8000 }))
+        try {
+            let pos
+            try { pos = await get(true) } catch (e) { if (e.code !== e.TIMEOUT) throw e; pos = await get(false) }
+            return { lat: pos.coords.latitude, lng: pos.coords.longitude, alt: pos.coords.altitude }
+        } catch (e) {
+            throw new Error('GPS: ' + (e.code === 1 ? 'ไม่ได้รับอนุญาตให้เข้าถึงตำแหน่ง' : e.code === 2 ? 'ระบุตำแหน่งไม่ได้' : e.code === 3 ? 'หมดเวลา' : (e.message || 'Unknown error')))
+        }
+    }
+
+    async function wipAsgAutoPick() {
+        const g = wipCurDoc()
+        if (!g || wipAsgCur()?.busy) return
+        wipAsgReset(g.key)
+        const s    = _wipAsg
+        const reqs = wipAsgOpenReqs(g)
+        if (!reqs.length) { s.picked = true; wipAsgMsg('ok', '✓ ทุก Request ได้ Lot ครบแล้ว'); return }
+        s.loading = s.busy = true
+        s.msg = { type: 'info', html: '<span class="spinner-border spinner-border-sm me-1"></span>กำลังหา Lot …' }
+        wipRenderDetail()
+        try {
+            if (!_locNameMap.size) await loadLocation()
+            const cache = new Map()
+            const lotsOf = (wo, partNo) => {
+                const k = `${wo}|${partNo}`
+                if (!cache.has(k)) cache.set(k, api('/inventory/lots', 'POST', { partNo, workOrder: wo, page: 1, pageSize: 500, sortBy: 'createdAt', desc: false })
+                    .then(r => (Array.isArray(r) ? r : (r?.data ?? [])).filter(l => (l.partNo || '') === partNo)))
+                return cache.get(k)
+            }
+            for (const m of reqs) {
+                const lots = await lotsOf(m.workOrder?.moNumber, m.item?.partNo)
+                if (s !== _wipAsg) return
+                const cands = lots
+                    .filter(l => addOrdLotType({ locationType: l.locationType, locationCode: l.location ?? l.locationCode }).trim().toLowerCase() === ADD_ORD_OH_TYPE)
+                    .map(l => {
+                        const onHand = Number(l.onHandQty) || 0
+                        return {
+                            lotNo: l.lotNo, onHand, avail: wipRound(Number(l.available ?? (onHand - (Number(l.reservedQty) || 0))) || 0),
+                            reserved: Number(l.reservedQty) || 0, consumed: Number(l.consumedQty) || 0, status: l.status || '',
+                            loc: l.location ?? l.locationCode ?? '',
+                            enteredAt: l.locationEnteredAt || null,        // เวลาที่ Lot เข้ามาใน Location ปัจจุบัน (Production)
+                            inLocMin: l.inLocationDurationMinutes ?? null, // อยู่ใน Location มากี่นาทีแล้ว
+                        }
+                    })
+                    .filter(c => c.lotNo && c.avail > WIP_EPS)
+                const id = m.materialRequestId
+                s.order.push(id)
+                // default ติ๊ก Lot แรก (FIFO)
+                s.plans[id] = { need: wipRound(Number(m.request.remainingQty)), cands, checked: new Set(cands.length ? [cands[0].lotNo] : []) }
+            }
+            s.picked = true
+            wipAsgSummaryMsg(s)
+        } catch (err) {
+            if (s !== _wipAsg) return
+            s.msg = { type: 'err', html: `หา Lot ไม่สำเร็จ: ${mrEsc(err?.message || 'Unknown error')}` }
+        } finally {
+            if (s === _wipAsg) { s.loading = s.busy = false; wipRenderDetail() }
+        }
+    }
+
+    async function wipAsgApprove() {
+        const s = wipAsgCur()
+        if (!s || !s.picked || s.approved || s.busy) return
+        const all = wipAsgAll(s)
+        if (!all.length) return
+        const toSplit = all.filter(p => p.split && !p.splitDone)
+        s.busy = true
+        wipAsgSyncUi()
+        try {
+            if (toSplit.length) {
+                wipAsgMsg('info', '<span class="spinner-border spinner-border-sm me-1"></span>Getting GPS…')
+                const gps = s.gps ??= await wipGetGps()
+                for (let i = 0; i < toSplit.length; i++) {
+                    const p = toSplit[i]
+                    wipAsgMsg('info', `<span class="spinner-border spinner-border-sm me-1"></span>Splitting ${mrEsc(p.lotNo)} (${i + 1}/${toSplit.length})…`)
+                    const prefix = String(p.lotNo).includes('-') ? p.lotNo.split('-')[0] : ''
+                    const nr = await api(`/inventory/new-lotNo${prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''}`, 'GET')
+                    const childLotNo = nr?.lotNo ?? (typeof nr === 'string' ? nr : null)
+                    if (!childLotNo) throw new Error('ขอ Lot No ใหม่ไม่สำเร็จ')
+                    // backend สะกด longtitude / heigth แบบนี้ (เหมือนหน้า Split / ConsumeStock)
+                    const payload = { parentLotNo: p.lotNo, childLotNo, qty: p.qty, latitude: gps.lat ?? 0, longtitude: gps.lng ?? 0, heigth: gps.alt ?? 0, options: wipAdvOptions() }
+                    console.log('[WIP Assign] split payload →', payload)
+                    const sr = await apiForm('/inventory/split', payload, [], 10000, 'POST', 'files')
+                    console.log('[WIP Assign] split response ←', sr)
+                    const err = wipResultError(sr)
+                    if (err) throw new Error(`Split ${p.lotNo} ไม่สำเร็จ: ${err}`)
+                    s.splits.set(`${p.mrId}|${p.lotNo}`, childLotNo)
+                    wipRenderDetail()
+                }
+            }
+            s.approved = true
+            s.msg = { type: 'ok', html: `✓ Approve แล้ว${toSplit.length ? ` — Split ${toSplit.length} Lot เรียบร้อย` : ''} · กด <b>Assign (ฝาก)</b> เพื่อใส่ Lot เข้า Order` }
+        } catch (err) {
+            const done = [...s.splits.values()]
+            s.msg = { type: 'err', html: mrEsc(err?.message || 'Unknown error') + (done.length ? `<br>Split ผ่านแล้ว: ${done.map(mrEsc).join(', ')} — กด Approve อีกครั้งเพื่อทำต่อ` : '') }
+        } finally {
+            s.busy = false
+            wipRenderDetail()
+        }
+    }
+
+    async function wipAsgAssign() {
+        const s = wipAsgCur()
+        if (!s || !s.approved || s.assigned || s.busy) return
+        const commands = Object.entries(wipAsgCompute(s))
+            .filter(([, p]) => p.lots.length)
+            .map(([id, p]) => ({
+                materialRequestId: Number(id),
+                lots: p.lots.map(l => ({ lotNo: l.splitDone ? l.childLotNo : l.lotNo, quantity: l.qty })),
+                linkOrderNo: '',
+            }))
+        if (!commands.length) return
+        s.busy = true
+        wipAsgMsg('info', '<span class="spinner-border spinner-border-sm me-1"></span>Assigning…')
+        try {
+            const body = { commands, options: wipAdvOptions() }
+            console.log('[WIP Assign] assign payload →', body)
+            const res = await apiForm('/material-requests/assign', body, [], 15000, 'POST', 'Images')
+            console.log('[WIP Assign] assign response ←', res)
+            const err = wipResultError(res)
+            if (err) throw new Error('Assign ไม่สำเร็จ: ' + err)
+            const lotNos = commands.flatMap(c => c.lots.map(l => l.lotNo))
+            s.assigned = true
+            // ใส่ Lot ที่ Assign แล้วเข้า Pallet ของ DOC นี้ (Step 2) — POST /mat-pallets/{no}/lots / ไม่ผ่านก็ไม่ย้อน Assign แค่แจ้งเตือน
+            const g = wipCurDoc()
+            const palletNo = g ? wipPalGet(g) : ''
+            let palNote = ''
+            if (palletNo) {
+                wipAsgMsg('info', `<span class="spinner-border spinner-border-sm me-1"></span>ใส่ Lot เข้า Box ${mrEsc(palletNo)}…`)
+                try {
+                    await api(`/mat-pallets/${encodeURIComponent(palletNo)}/lots`, 'POST', { lotNos })
+                    palNote = ` · ใส่เข้า Box <b>${mrEsc(palletNo)}</b> แล้ว`
+                } catch (e) {
+                    palNote = `<br><span style="color:var(--red)">ใส่ Lot เข้า Box ${mrEsc(palletNo)} ไม่สำเร็จ: ${mrEsc(e?.message || 'Unknown error')} — เพิ่มเองได้ที่แท็บ Pallet ของหน้า Print QR</span>`
+                }
+            }
+            s.busy = false
+            // โหลด DOC ใหม่ → Lot ที่ Assign แล้วขึ้นเป็น reservations ของแต่ละ Request — แผนเดิมไม่ต้องโชว์แล้ว
+            const key = s.key
+            await wipReloadDoc()
+            wipAsgReset(key)
+            _wipAsg.picked = true
+            wipAsgMsg('ok', `✓ ส่งงานเรียบร้อย — Assign ${lotNos.length} Lot เข้า Order${palNote}`)
+            wipRenderDetail()
+        } catch (err) {
+            s.msg = { type: 'err', html: mrEsc(err?.message || 'Unknown error') + (s.splits.size ? '<br>Split Lot ไปแล้ว — กด Assign (ฝาก) อีกครั้งได้' : '') }
+            s.busy = false
+            wipRenderDetail()
+        }
+    }
+
+    // ระยะเวลาที่ Lot อยู่ใน Location (inLocationDurationMinutes) — < 1 วัน แสดงเป็น ชม./นาที, ตั้งแต่ 1 วัน แสดงเป็นวัน
+    function wipInLocText(min) {
+        if (min == null || isNaN(Number(min))) return ''
+        const n = Math.max(0, Number(min)), d = Math.floor(n / 1440), h = Math.floor((n % 1440) / 60), m = Math.floor(n % 60)
+        const text = d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
+        return `<div class="ord-item-sub" title="${Math.round(n).toLocaleString()} min">อยู่มา ${text}</div>`
+    }
+
+    // แผน Lot ใต้การ์ด Request แต่ละตัว
+    function wipAsgPlanHtml(m) {
+        const s = wipAsgCur()
+        if (!s) return ''
+        const id   = m.materialRequestId
+        const plan = s.plans[id]
+        if (!plan) {
+            return s.loading && (Number(m.request?.remainingQty) || 0) > WIP_EPS
+                ? `<div class="wip-asg"><span class="spinner-border spinner-border-sm me-1"></span><span class="ord-item-sub">กำลังหา Lot…</span></div>` : ''
+        }
+        const unit   = mrEsc(m.item?.baseUnit || '')
+        const calc   = wipAsgCompute(s)[id]
+        const byLot  = new Map(calc.lots.map(p => [p.lotNo, p]))
+        const locked = wipAsgLocked(s)
+        // default ซ่อน — โชว์เฉพาะ Lot ที่ติ๊กไว้ กด "แสดงทั้งหมด" ถึงจะเห็น Lot อื่นให้เลือก
+        const open   = s.expanded.has(id)
+        const hidden = plan.cands.filter(c => !plan.checked.has(c.lotNo)).length
+        const toggle = hidden || open
+            ? `<button type="button" class="wip-asg-toggle" onclick="wipAsgToggleOpen(${id})">${open ? 'ซ่อน' : `แสดงทั้งหมด (${plan.cands.length})`} <i class="bi bi-chevron-${open ? 'up' : 'down'}"></i></button>` : ''
+        const rows = plan.cands.filter(c => open || plan.checked.has(c.lotNo)).map(c => {
+            const on = plan.checked.has(c.lotNo)
+            const p  = byLot.get(c.lotNo)
+            const tag = !on ? ''
+                      : !p          ? `<span class="wip-asg-tag" style="background:var(--bg);color:var(--t3)">ไม่ต้องใช้</span>`
+                      : p.splitDone ? `<span class="wip-asg-tag done"><i class="bi bi-scissors"></i> → <span class="ord-mono">${mrEsc(p.childLotNo)}</span></span>`
+                      : p.split     ? `<span class="wip-asg-tag split"><i class="bi bi-scissors"></i> Split</span>`
+                      :               `<span class="wip-asg-tag full">ทั้ง Lot</span>`
+            const locTag = c.loc ? `<span class="wip-asg-loc" title="${mrEsc(c.loc)}">${typeof locHierTypeIcon === 'function' ? locHierTypeIcon(addOrdLotType({ locationCode: c.loc })) : ''}${mrEsc(locName(c.loc))}</span>` : '-'
+            return `<tr class="${on ? 'on' : ''}" ${locked ? '' : `onclick="if(event.target.type!=='checkbox')this.querySelector('input').click()"`} style="cursor:${locked ? 'default' : 'pointer'}">
+                <td><input type="checkbox" ${on ? 'checked' : ''} ${locked ? 'disabled' : ''} onchange="wipAsgToggle(${id}, '${mrEsc(mrEscJs(c.lotNo))}', this.checked)"></td>
+                <td><span class="wip-asg-lotno">${mrEsc(c.lotNo)}</span></td>
+                <td>${locTag}</td>
+                <td style="white-space:nowrap">${c.enteredAt ? `<div>${mrFmtDateTime(new Date(c.enteredAt))}</div>` : '-'}${wipInLocText(c.inLocMin)}</td>
+                <td class="num">${addOrdFmt(c.onHand)}</td>
+                <td class="num" style="color:var(--amber)">${addOrdFmt(c.reserved)}</td>
+                <td class="num" style="color:var(--t2)">${addOrdFmt(c.consumed)}</td>
+                <td class="num" style="color:var(--green);font-weight:700">${addOrdFmt(c.avail)}</td>
+                <td>${typeof lotStatusBadge === 'function' ? lotStatusBadge(c.status) : mrEsc(c.status || '-')}</td>
+                <td class="num" style="font-weight:700;color:var(--navy)">${p ? addOrdFmt(p.qty) : ''}</td>
+                <td>${tag}</td>
+            </tr>`
+        }).join('')
+        const short = calc.short > 0
+            ? `<div class="wip-asg-row" style="color:var(--red);font-weight:600"><i class="bi bi-exclamation-triangle"></i> ขาดอีก ${addOrdFmt(calc.short)} ${unit}${plan.checked.size < plan.cands.length ? ' — ติ๊ก Lot เพิ่ม' : ' — Lot ใน Production ไม่พอ'}</div>` : ''
+        const table = rows ? `<div class="wip-asg-table-wrap"><table class="wip-asg-table">
+                <thead><tr>
+                    <th style="width:28px"></th><th>Lot No.</th><th>Location</th><th>Loc Enter</th>
+                    <th class="num">On Hand</th><th class="num">Reserved</th><th class="num">Consumed</th><th class="num">Available</th>
+                    <th>Lot Status</th><th class="num">Use</th><th></th>
+                </tr></thead>
+                <tbody>${rows}</tbody>
+            </table></div>`
+            : `<div class="ord-item-sub">${plan.cands.length ? 'ยังไม่ได้เลือก Lot' : 'ไม่พบ Lot ใน Production ที่ใช้ได้'}</div>`
+        return `<div class="wip-asg">
+            <div class="wip-asg-title"><i class="bi bi-list-check"></i> Select Lot (FIFO)${toggle}</div>
+            ${table}${short}
+        </div>`
+    }
+
+    function wipAsgSyncUi() {
+        const s = wipAsgCur()
+        const pick = document.getElementById('wipAsgPickBtn')
+        if (!pick) return
+        const hasLots  = !!s && wipAsgAll(s).length > 0
+        const midway   = !!s && !s.assigned && (s.approved || s.splits.size > 0)   // Split ไปแล้ว → ห้ามโหลด Lot ใหม่ (Lot ใหม่จะหลุดจากแผน)
+        pick.disabled = !!s?.busy || midway
+        document.getElementById('wipAsgApproveBtn').disabled = !s || !s.picked || s.approved || !hasLots || s.busy
+        document.getElementById('wipAsgAssignBtn').disabled  = !s || !s.approved || s.assigned || s.busy
+        const msg = document.getElementById('wipAsgMsg')
+        if (s?.msg) { msg.className = 'wip-asg-msg ' + s.msg.type; msg.innerHTML = s.msg.html; msg.style.display = '' }
+        else msg.style.display = 'none'
+    }
+
+    // ── Step 2: Create Pallet & Print Barcode ──
+    //    สร้าง Mat Pallet ใหม่ที่ Line ของ W/O (POST /mat-pallets type 2, prefix WIP) แล้วพิมพ์ label QR ของ Pallet No ผ่าน printerSend()
+    //    (เหมือนหน้า Split) — QR = Pallet No ล้วนๆ / Lot เข้า Pallet อัตโนมัติตอน Step 3 Assign สำเร็จ (wipAsgAssign)
+    //    Pallet No ที่สร้างแล้วจำไว้ใน localStorage ต่อ DOC (sessionNo) — เปิด DOC เดิมซ้ำจะได้ Pallet เดิม ไม่สร้างซ้ำ
+    const WIP_PAL_STORE   = 'wip_pallet:'
+    const WIP_PALLET_TYPE   = 2
+    const WIP_PALLET_PREFIX = 'WIP'
+    let _wipPalPicker = null
+    let _wipPalBusy   = false
+    let _wipPalPreviewToken = 0
+
+    function wipPalStoreKey(g) { return WIP_PAL_STORE + (g.docId && g.docId !== '-' ? g.docId : g.key) }
+    function wipPalGet(g) { try { return localStorage.getItem(wipPalStoreKey(g)) || '' } catch { return '' } }
+    // Location ของ Pallet = Line ของ W/O (lineName จาก /workorder/{wo}/detail → map เป็น location ผ่าน cloneResolveLoc)
+    // cache ต่อ W/O — คืน { id, locationCode } หรือ null ถ้าหา Line ไม่เจอ
+    const _wipLineLocCache = {}
+    function wipPalLineLoc(g) {
+        const wo = g.items.find(m => m.workOrder?.moNumber)?.workOrder.moNumber
+        if (!wo) return Promise.resolve(null)
+        if (!_wipLineLocCache[wo]) _wipLineLocCache[wo] = (async () => {
+            if (!_locNameMap.size) await loadLocation()
+            const detail = await getWorkOrderDetail(wo)
+            const code   = cloneResolveLoc(detail?.lineName)
+            const loc    = code ? _locNameMap.get(code) : null
+            return loc ? { id: loc.id, locationCode: code } : null
+        })().catch(() => { delete _wipLineLocCache[wo]; return null })
+        return _wipLineLocCache[wo]
+    }
+
+    function wipPalIsAdmin() {
+        try { const u = JSON.parse(localStorage.getItem('user') || '{}'); return Array.isArray(u.roles) && u.roles.includes('Admin') } catch { return false }
+    }
+    async function wipPalEnsurePicker() {
+        if (_wipPalPicker) return
+        _wipPalPicker = createPrinterPicker({
+            triggerId: 'wipPalPrinterTrigger', menuId: 'wipPalPrinterMenu', hiddenId: 'wipPalPrinterSelect',
+            dotId: 'wipPalPrinterDot', nameId: 'wipPalPrinterName', ipId: 'wipPalPrinterIp',
+            isAdmin: wipPalIsAdmin(),
+            bluetooth: true,
+        })
+        await wipEnsurePermLocs()   // picker กรอง printer ตาม myLocations — ต้องโหลดก่อน
+        await _wipPalPicker.load()
+    }
+
+    function wipPalZpl(g, palletNo, line) {
+        const wos = wipUniq(g.items.map(m => m.workOrder?.moNumber))
+        const textFields = [
+            { label: 'BOX',    value: palletNo },
+            { label: 'DOC',    value: g.docId },
+            { label: 'W/O',    value: wos.join(', ') || '-' },
+            { label: 'LINE',   value: line ? locName(line.locationCode) : '-' },
+            { label: 'ITEMS',  value: String(g.items.length) },
+        ]
+        return buildZpl({ qrContent: palletNo, textFields, qrX: 30, qrY: 40, qrSize: 6, dataX: 330, dataY: 58, fontSize: 24, lineHeight: 40, valOffset: 130 })
+    }
+
+    // กล่อง Pallet No (ใช้ทั้ง Step 2 และ 3) — elId = กล่องที่จะวาด / withCreate = มีปุ่ม Create Pallet ถ้ายังไม่มี Pallet
+    function wipPalInfoHtml(g, elId, withCreate) {
+        const palletNo = wipPalGet(g)
+        const el = document.getElementById(elId)
+        const lineId = elId + 'Line'
+        el.innerHTML = palletNo
+            ? `<div class="wip-pal-no">${mrEsc(palletNo)}</div>
+               <div class="ord-item-sub" style="margin-top:4px"><i class="bi bi-check-circle-fill" style="color:var(--green)"></i> สร้างแล้วที่ Line <span id="${lineId}">…</span></div>`
+            : withCreate
+                ? `<div class="ord-item-sub" style="margin-bottom:10px">ยังไม่มี Box ของ DOC นี้ — สร้าง Box ใหม่ที่ Line <b id="${lineId}"><span class="spinner-border spinner-border-sm" style="width:11px;height:11px;border-width:2px"></span></b></div>
+                   <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wipPalCreateBtn" onclick="wipPalCreate()" disabled><i class="bi bi-plus-lg"></i> Create Box</button>`
+                : `<div class="ord-item-sub">ยังไม่มี Box — กลับไปสร้างที่ Step 2</div>`
+        const key = g.key
+        wipPalLineLoc(g).then(line => {
+            if (_wipDetailKey !== key) return
+            const l = document.getElementById(lineId)
+            if (l) l.innerHTML = line ? mrEsc(locName(line.locationCode)) : '<span style="color:var(--red)">หา Line ของ W/O ไม่เจอ</span>'
+            const btn = document.getElementById('wipPalCreateBtn')
+            if (btn && !_wipPalBusy) btn.disabled = !line
+        })
+        return palletNo
+    }
+
+    // ── Step 2: Create Pallet & Print Barcode ──
+    function wipPalRenderStep() {
+        const g = wipCurDoc()
+        if (!g) return
+        const palletNo = wipPalInfoHtml(g, 'wipPalInfo', true)
+        document.getElementById('wipPalPrintBtn').disabled = !palletNo || _wipPalBusy
+        document.getElementById('wipPalNextBtn').disabled  = !palletNo
+        wipPalEnsurePicker()
+        wipPalRenderPreview(g, palletNo)
+    }
+
+    async function wipPalRenderPreview(g, palletNo) {
+        const box   = document.getElementById('wipPalPreview')
+        const token = ++_wipPalPreviewToken
+        if (!palletNo) { box.innerHTML = 'สร้าง Box ก่อน เพื่อดูตัวอย่าง Label'; return }
+        box.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'
+        try {
+            const line = await wipPalLineLoc(g)
+            const src  = await renderZplClient(wipPalZpl(g, palletNo, line), '8dpmm', 4, 3)
+            if (token !== _wipPalPreviewToken) return
+            box.innerHTML = `<img src="${src}" alt="Box label preview">`
+        } catch {
+            if (token !== _wipPalPreviewToken) return
+            box.innerHTML = 'แสดงตัวอย่าง Label ไม่ได้'
+        }
+    }
+
+    async function wipPalCreate() {
+        const g = wipCurDoc()
+        if (!g || _wipPalBusy) return
+        const btn = document.getElementById('wipPalCreateBtn')
+        _wipPalBusy = true
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Creating…' }
+        try {
+            const line = await wipPalLineLoc(g)
+            if (!line) throw new Error('หา Line ของ W/O ไม่เจอ')
+            // type = WIP_PALLET_TYPE (2), prefix = WIP → Pallet ของ WIP / Location = Line ของ W/O
+            const res = await api('/mat-pallets', 'POST', { currentLocationId: line.id, currentLocationCode: line.locationCode, prefix: WIP_PALLET_PREFIX, type: WIP_PALLET_TYPE })
+            const newNo = res?.matPalletNo ?? res?.data?.matPalletNo ?? null
+            if (!newNo) throw new Error('ไม่ได้ Box No กลับมา')
+            try { localStorage.setItem(wipPalStoreKey(g), newNo) } catch {}
+            wipToast(`✓ สร้าง Box ${newNo} สำเร็จ`)
+        } catch (err) {
+            wipToast(`สร้าง Box ไม่สำเร็จ: ${err?.message || 'Unknown error'}`)
+        } finally {
+            _wipPalBusy = false
+            if (_wipDetailStep === 2) wipPalRenderStep()
+        }
+    }
+
+    async function wipPalPrint() {
+        const g = wipCurDoc()
+        const palletNo = g ? wipPalGet(g) : ''
+        if (!palletNo || _wipPalBusy) return
+        const sel  = document.getElementById('wipPalPrinterSelect')
+        const ip   = sel?.value
+        if (!ip) { wipToast('กรุณาเลือก Printer'); return }
+        const btn = document.getElementById('wipPalPrintBtn')
+        _wipPalBusy = true
+        btn.disabled = true
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Printing…'
+        try {
+            const line    = await wipPalLineLoc(g)
+            const payload = { printerIp: ip, printerPort: sel.dataset.port || 9100, lotNo: palletNo, uniqueId: '', zpl: applyPrintOffset(wipPalZpl(g, palletNo, line), {}) }
+            const res = await printerSend(payload, { onRetry: a => { if (a === 1) wipToast('เครื่องพิมพ์ Bluetooth ยังไม่พร้อม กำลังลองเชื่อมต่อใหม่…') } })
+            const pd  = res?.problemDetails
+            if (pd || (res?.statusCode && res.statusCode >= 400))
+                throw new Error([pd?.title, pd?.detail].filter(Boolean).join(': ') || res?.message || 'Print failed')
+            wipToast(`🖨️ พิมพ์ Box ${palletNo} สำเร็จ`)
+        } catch (err) {
+            wipToast(`พิมพ์ไม่สำเร็จ: ${err?.message || 'Unknown error'}`)
+        } finally {
+            _wipPalBusy = false
+            btn.innerHTML = '<i class="bi bi-printer"></i> Print Barcode'
+            btn.disabled = false
+        }
+    }
     function wipCloseDetail() {
+        if (_addOrdSubmitting) return
         _wipDetailKey = null
+        _wipDoc = null
         closeMrActionMenu()
+        document.getElementById('addOrdWoDd').style.display = 'none'
+        document.getElementById('addOrdLocDd').style.display = 'none'
         document.getElementById('wipDetailModal').classList.remove('show')
     }
 
+    // การ์ด Request 1 ใบ — withPlan = มีตารางเลือก Lot (Step 3) ต่อท้าย
+    function wipReqCardHtml(m, withPlan) {
+        return `
+            <div class="wip-det-req">
+                <div class="wip-det-req-head">
+                    ${m.item?.partNo ? `<img src="${addOrdImgSrc(m.item.partNo)}" data-part-no="${mrEsc(m.item.partNo)}" alt="" loading="lazy"
+                        onerror="this.onerror=null;this.src=ADD_ORD_NO_IMG" onclick="event.stopPropagation();addOrdOpenImg(this)"
+                        style="width:48px;height:48px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:#fff;cursor:zoom-in;flex-shrink:0">` : ''}
+                    <div style="min-width:0">
+                        <div class="ord-item-sub">Request ID <span class="ord-mono">${m.materialRequestId}</span> · W/O <span class="ord-mono">${mrEsc(m.workOrder?.moNumber ?? '-')}</span></div>
+                        <div class="ord-item-name" style="max-width:none">${mrEsc(m.item?.partNo ?? '-')}</div>
+                        <div class="ord-item-sub">${mrEsc(m.item?.itemName ?? '')}</div>
+                    </div>
+                    <div style="min-width:140px">${mrQtyBar(m.request?.assignedQty, m.request?.qty, m.request?.remainingQty, m.item?.baseUnit)}</div>
+                    <div>${mrStatusBadge(m.status)}</div>
+                    ${withPlan ? '' : `<button type="button" class="btn-action-menu" title="Clone Order — สร้าง Request ใหม่จากรายการนี้"
+                            onclick="wipCloseDetail();wipCloneRequest(${m.materialRequestId})"><i class="bi bi-copy"></i></button>`}
+                </div>
+                ${mrReservationRowsHtml(m)}
+                ${withPlan ? wipAsgPlanHtml(m) : ''}
+            </div>`
+    }
+
     function wipRenderDetail() {
-        if (_wipDetailKey == null) return
-        const g = wipGroupByDoc(MR_DATA).find(x => x.key === _wipDetailKey)
-        if (!g) { wipCloseDetail(); return }   // หลังรีเฟรชแล้ว DOC นี้ไม่อยู่ในหน้าปัจจุบันแล้ว
+        const isNew = !_wipDoc
+        document.getElementById('wipDetailNewTitle').style.display = isNew ? '' : 'none'
+        document.getElementById('wipDetailDocTitle').style.display = isNew ? 'none' : ''
+        document.getElementById('wipDetailCloneBtn').style.display = isNew ? 'none' : ''
+        document.getElementById('wipStep1New').style.display = isNew ? '' : 'none'
+        document.getElementById('wipStep1Doc').style.display = isNew ? 'none' : ''
+        if (isNew) return
+        // ตารางรีเฟรช → ใช้ข้อมูลใหม่ของ DOC นี้ถ้าอยู่ในหน้าปัจจุบัน (ไม่อยู่ก็ใช้ชุดเดิมต่อ — โหลดตรงด้วย wipReloadDoc)
+        const fresh = wipGroupByDoc(MR_DATA).find(x => x.key === _wipDoc.key)
+        if (fresh) _wipDoc = fresh
+        const g = _wipDoc
         const its = g.items
         const wos      = wipUniq(its.map(m => m.workOrder?.moNumber))
         const locs     = wipUniq(its.map(m => m.reserveLocation?.locationCode))
@@ -1019,28 +1725,17 @@
         document.getElementById('wipDetailCloneBtn').onclick = () => { const k = _wipDetailKey; wipCloseDetail(); wipCloneDoc(k) }
         document.getElementById('wipDetailInfo').innerHTML = `
             <div><div class="k">Work Order</div><div class="v ord-mono">${mrEsc(wos.join(', ') || '-')}</div></div>
-            <div><div class="k">Reserve Location</div><div class="v">${mrEsc(locs.map(locName).join(', ') || '-')}
+            <div><div class="k">Deposit Location</div><div class="v">${mrEsc(locs.map(locName).join(', ') || '-')}
                 ${locTypes.length === 1 && typeof locTypeBadge === 'function' ? `<div style="margin-top:3px">${locTypeBadge(locTypes[0])}</div>` : ''}</div></div>
             <div><div class="k">Status</div><div class="v" style="display:flex;gap:4px;flex-wrap:wrap">${statuses.map(mrStatusBadge).join('') || '-'}</div></div>
             <div><div class="k">Requested By</div><div class="v">${mrEsc(users.join(', ') || '-')}</div></div>
             <div><div class="k">Date</div><div class="v">${g.createdAt ? mrFmtDateTime(new Date(g.createdAt)) : '-'}</div></div>
             <div><div class="k">Requests</div><div class="v">${its.length}</div></div>`
 
-        document.getElementById('wipDetailBody').innerHTML = its.map(m => `
-            <div class="wip-det-req">
-                <div class="wip-det-req-head">
-                    <div style="min-width:0">
-                        <div class="ord-item-sub">Request ID <span class="ord-mono">${m.materialRequestId}</span> · W/O <span class="ord-mono">${mrEsc(m.workOrder?.moNumber ?? '-')}</span></div>
-                        <div class="ord-item-name" style="max-width:none">${mrEsc(m.item?.partNo ?? '-')}</div>
-                        <div class="ord-item-sub">${mrEsc(m.item?.itemName ?? '')}</div>
-                    </div>
-                    <div style="min-width:140px">${mrQtyBar(m.request?.assignedQty, m.request?.qty, m.request?.remainingQty, m.item?.baseUnit)}</div>
-                    <div>${mrStatusBadge(m.status)}</div>
-                    <button type="button" class="btn-action-menu" title="Clone Order — สร้าง Request ใหม่จากรายการนี้"
-                            onclick="wipCloseDetail();wipCloneRequest(${m.materialRequestId})"><i class="bi bi-copy"></i></button>
-                </div>
-                ${mrReservationRowsHtml(m)}
-            </div>`).join('')
+        document.getElementById('wipDetailBody').innerHTML = its.map(m => wipReqCardHtml(m, false)).join('')
+        document.getElementById('wipAsgBody').innerHTML    = its.map(m => wipReqCardHtml(m, true)).join('')
+        addOrdLoadImages(its.map(m => m.item?.partNo))   // ไม่ await — โหลดเสร็จตัวไหน patch รูปตัวนั้น (cache ต่อหน้า)
+        wipAsgSyncUi()
     }
 
     function mrRender() {
@@ -1242,7 +1937,7 @@
     // ══════════════════════════════════════════════════════════════════════════
     // NEW REQUEST — POST /material-requests  body: { items: [{ workOrderNo, partNo, quantity, reserveLocation }] }
     // (ยกมาจาก Add Order ในหน้า Order.cshtml) เลือก W/O → ดึง BOM จาก getWorkOrderDetail(wo).items → ติ๊ก part + แก้จำนวน → ส่ง
-    // Reserve Location ตั้งต้น = location ที่กรองอยู่ในหน้านี้ (_mrLocCode)
+    // Deposit Location ตั้งต้น = location ที่กรองอยู่ในหน้านี้ (_mrLocCode)
     // ══════════════════════════════════════════════════════════════════════════
     let _addOrdSubmitting = false
     let _addOrdAcReady    = false
@@ -1276,9 +1971,10 @@
         _addOrdBom = []
         _addOrdBomToken++
         document.getElementById('addOrdBomTitle').textContent = 'BOM Items'
+        addOrdSetWoQty(null)
         document.getElementById('addOrdCheckAll').checked = false
         document.getElementById('addOrdBomBody').innerHTML =
-            `<tr><td colspan="6"><div class="empty-state" style="padding:28px">${msg || 'เลือก Work Order เพื่อโหลดรายการ BOM'}</div></td></tr>`
+            `<tr><td colspan="7"><div class="empty-state" style="padding:28px">${msg || 'เลือก Work Order เพื่อโหลดรายการ BOM'}</div></td></tr>`
     }
 
     async function addOrdLoadBom(mo) {
@@ -1286,13 +1982,19 @@
         const token = _addOrdBomToken
         try {
             const detail = await getWorkOrderDetail(mo)
+            if (!_locNameMap.size) await loadLocation()   // ใช้หา type ของ Lot ที่ไม่มี locationType มากับ detail
             if (token !== _addOrdBomToken) return
             _addOrdWo  = mo
             // On Hand ต่อ Part No ที่ผูกกับ W/O นี้แล้ว (รวม onHandQty ของทุก lot ใน detail.inventoryLots[]) — Remaining = Plan − On Hand
+            // prodByPart = เฉพาะ Lot ที่อยู่ Location Type "Production" (locationType จาก detail ก่อน ไม่มีค่อย join จาก _locNameMap)
             const onHandByPart = new Map()
+            const prodByPart   = new Map()
             ;(detail?.inventoryLots || []).forEach(l => {
                 const p = (l.partNo || '').toUpperCase()
-                if (p) onHandByPart.set(p, (onHandByPart.get(p) || 0) + Number(l.onHandQty || 0))
+                if (!p) return
+                const qty = Number(l.onHandQty || 0)
+                onHandByPart.set(p, (onHandByPart.get(p) || 0) + qty)
+                if (addOrdLotType(l).trim().toLowerCase() === ADD_ORD_OH_TYPE) prodByPart.set(p, (prodByPart.get(p) || 0) + qty)
             })
             _addOrdBom = (detail?.items || [])
                 .filter(x => x.partNo && Number(x.planQty || 0) !== 0)
@@ -1301,18 +2003,79 @@
                     const rem  = +(plan - (onHandByPart.get(x.partNo.toUpperCase()) || 0)).toFixed(6)
                     return {
                         partNo: x.partNo, itemName: x.itemName || '', planQty: plan, remainingQty: rem,
+                        prodOnHand:  +(prodByPart.get(x.partNo.toUpperCase()) || 0).toFixed(6),
+                        totalOnHand: +(onHandByPart.get(x.partNo.toUpperCase()) || 0).toFixed(6),
                         unit: x.unit || x.baseUnit || '', picked: false,
                         qty: rem > 0 ? rem : plan,
                     }
                 })
-            // ยังไม่ได้เลือก Reserve Location → ใช้ Line ของ W/O เป็นค่าเริ่มต้น
+                // Request Qty ต้องไม่เกิน On Hand ใน Location Type Production — ค่าเริ่มต้นตัดให้ไม่เกินด้วย
+                .map(x => ({ ...x, qty: Math.min(x.qty, x.prodOnHand) }))
+            // ยังไม่ได้เลือก Deposit Location → ใช้ Line ของ W/O เป็นค่าเริ่มต้น
             if (!_addOrdLocCode) { const line = wipAllowed(cloneResolveLoc(detail?.lineName), wipWipLocs()); if (line) addOrdSetLoc(line) }
             if (!_addOrdBom.length) { addOrdResetBom(`W/O ${mrEsc(mo)} ไม่มีรายการ BOM`); return }
+            addOrdSetWoQty(detail)
             addOrdRenderBom()
+            addOrdLoadImages(_addOrdBom.map(x => x.partNo))   // ไม่ await — โหลดรูปเสร็จตัวไหนค่อย patch ตัวนั้น
         } catch (err) {
             if (token !== _addOrdBomToken) return
             addOrdResetBom(`<span style="color:var(--red)">โหลด BOM ไม่สำเร็จ: ${mrEsc(err?.message || 'Unknown error')}</span>`)
         }
+    }
+
+    // ชิป Target / Input / Output ของ W/O — detail = null → ซ่อน
+    function addOrdSetWoQty(detail) {
+        const el = document.getElementById('addOrdWoQty')
+        if (!el) return
+        if (!detail) { el.style.display = 'none'; el.innerHTML = ''; return }
+        const chip = (label, val, color) =>
+            `<span style="font-size:11.5px;font-weight:600;padding:3px 10px;border-radius:20px;background:${color}1a;color:${color};white-space:nowrap">${label} <strong>${addOrdFmt(val)}</strong></span>`
+        el.innerHTML = chip('Target', detail.targetQty, '#64748b')
+            + chip('Input', detail.inputQty, '#1a6fff')
+            + chip('Output', detail.outputQty, '#059669')
+        el.style.display = 'flex'
+    }
+
+    // Progress bar เล็ก 1 แถว: label | แถบ (qty / plan, เต็มที่ 100%) | ตัวเลข — ครบ Plan แล้วเปลี่ยนเป็นสีเขียว
+    function addOrdOhBar(label, qty, plan, color) {
+        const pct = plan > 0 ? Math.min(100, Math.max(0, qty / plan * 100)) : 0
+        const c   = plan > 0 && qty >= plan ? 'var(--green)' : color
+        return `<div title="${label}: ${addOrdFmt(qty)} / ${addOrdFmt(plan)} (${pct.toFixed(0)}%)" style="display:flex;align-items:center;gap:6px;margin:2px 0">
+            <span style="flex:0 0 34px;font-size:10.5px;font-weight:600;color:var(--t3)">${label}</span>
+            <div style="flex:1;height:6px;border-radius:4px;background:var(--border);overflow:hidden"><div style="width:${pct}%;height:100%;border-radius:4px;background:${c}"></div></div>
+            <span style="flex:0 0 52px;text-align:right;font-size:11.5px;font-weight:700;color:${qty > 0 ? c : 'var(--t3)'}">${addOrdFmt(qty)}</span>
+        </div>`
+    }
+
+    // ── รูปของแต่ละ Part — W/O detail ไม่มีรูปมาให้ ต้องดึง /master/items/{partNo} ทีละตัว (cache ต่อหน้า เหมือนหน้า Assembly) ──
+    const ADD_ORD_NO_IMG = `data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2740%27 height=%2740%27 viewBox=%270 0 40 40%27%3E%3Crect width=%2740%27 height=%2740%27 rx=%276%27 fill=%27%23f0f2f5%27/%3E%3Cpath d=%27M14 26l5-6 4 5 3-3 4 4H10z%27 fill=%27%23d1d5db%27/%3E%3Ccircle cx=%2726%27 cy=%2716%27 r=%273%27 fill=%27%23d1d5db%27/%3E%3C/svg%3E`
+    const _addOrdImgCache = {}   // partNo → imagePath ('' = ไม่มีรูป)
+    function addOrdImgSrc(partNo) {
+        const p = _addOrdImgCache[partNo]
+        return p ? CONFIG.INVENTORY_API + p : ADD_ORD_NO_IMG
+    }
+    async function addOrdLoadImages(partNos) {
+        const todo = [...new Set(partNos)].filter(p => p && !(p in _addOrdImgCache))
+        await Promise.all(todo.map(async partNo => {
+            try {
+                const item = await api(`/master/items/${encodeURIComponent(partNo)}`, 'GET')
+                _addOrdImgCache[partNo] = item?.imagePath || ''
+            } catch { _addOrdImgCache[partNo] = '' }
+            if (!_addOrdImgCache[partNo]) return
+            // patch ทุกรูปของ Part นี้ในหน้า (ตาราง BOM ของ New Request + การ์ด Request ใน DOC Detail)
+            document.querySelectorAll(`img[data-part-no="${CSS.escape(partNo)}"]`).forEach(img => { img.src = addOrdImgSrc(partNo) })
+        }))
+    }
+    // คลิกรูป → เปิดรูปเต็มในแท็บใหม่ (ไม่มีรูป = ไม่ทำอะไร)
+    function addOrdOpenImg(img) {
+        if (img.src && !img.src.startsWith('data:')) window.open(img.src, '_blank')
+    }
+
+    const ADD_ORD_OH_TYPE = 'production'
+    function addOrdLotType(l) {
+        if (l?.locationType) return String(l.locationType)
+        const loc = _locNameMap.get(l?.locationCode)
+        return String(loc?.typeName ?? loc?.type ?? '')
     }
 
     function addOrdVisibleIdx() {
@@ -1328,29 +2091,37 @@
         const pickedCount = _addOrdBom.filter(x => x.picked).length
         document.getElementById('addOrdBomTitle').textContent =
             `BOM Items — ${_addOrdWo} (${_addOrdBom.length} parts${pickedCount ? `, เลือก ${pickedCount}` : ''})`
-        document.getElementById('addOrdCheckAll').checked = idx.length > 0 && idx.every(i => _addOrdBom[i].picked)
+        const selectable = idx.filter(i => _addOrdBom[i].prodOnHand > 0)
+        document.getElementById('addOrdCheckAll').checked = selectable.length > 0 && selectable.every(i => _addOrdBom[i].picked)
         document.getElementById('addOrdBomBody').innerHTML = idx.length ? idx.map(i => {
             const x = _addOrdBom[i]
-            const remColor = x.remainingQty <= 0 ? 'var(--green)' : 'var(--amber)'
             return `<tr class="${x.picked ? 'picked' : ''}">
-                <td><input type="checkbox" ${x.picked ? 'checked' : ''} onchange="addOrdPick(${i}, this.checked)"></td>
+                <td><input type="checkbox" ${x.picked ? 'checked' : ''} ${x.prodOnHand > 0 ? '' : 'disabled title="ไม่มี On Hand ใน Production"'} onchange="addOrdPick(${i}, this.checked)"></td>
+                <td><img src="${addOrdImgSrc(x.partNo)}" data-part-no="${mrEsc(x.partNo)}" alt="" loading="lazy"
+                    onerror="this.onerror=null;this.src=ADD_ORD_NO_IMG" onclick="addOrdOpenImg(this)"
+                    style="width:40px;height:40px;object-fit:contain;border-radius:6px;border:1px solid var(--border);background:#fff;cursor:zoom-in;display:block"></td>
                 <td>
                     <div class="ord-mono" style="font-weight:600">${mrEsc(x.partNo)}</div>
                     ${x.itemName ? `<div class="ord-item-sub">${mrEsc(x.itemName)}</div>` : ''}
                 </td>
                 <td style="text-align:right;font-weight:600">${addOrdFmt(x.planQty)}</td>
-                <td style="text-align:right;font-weight:700;color:${remColor}">${addOrdFmt(x.remainingQty)}</td>
+                <td>${addOrdOhBar('Prod.', x.prodOnHand, x.planQty, '#7c3aed')}${addOrdOhBar('Total', x.totalOnHand, x.planQty, '#1a6fff')}</td>
                 <td style="color:var(--t2);font-size:12px">${mrEsc(x.unit || '-')}</td>
-                <td><input class="ord-modal-input" type="number" min="0" step="any" value="${mrEsc(x.qty)}" oninput="addOrdSetQty(${i}, this.value)"></td>
+                <td><input class="ord-modal-input" type="number" min="0" max="${x.prodOnHand}" step="any" value="${mrEsc(x.qty)}" oninput="addOrdSetQty(${i}, this)"
+                    ${x.prodOnHand > 0 ? `title="ไม่เกิน ${addOrdFmt(x.prodOnHand)} (On Hand Production)"` : 'disabled title="ไม่มี On Hand ใน Production"'}></td>
             </tr>`
         }).join('')
-            : `<tr><td colspan="6"><div class="empty-state" style="padding:28px">ไม่พบ Part No ที่ตรงกับคำค้น</div></td></tr>`
+            : `<tr><td colspan="7"><div class="empty-state" style="padding:28px">ไม่พบ Part No ที่ตรงกับคำค้น</div></td></tr>`
     }
 
     function addOrdPick(i, on) { _addOrdBom[i].picked = on; addOrdRenderBom() }
-    function addOrdToggleAll(on) { addOrdVisibleIdx().forEach(i => { _addOrdBom[i].picked = on }); addOrdRenderBom() }
+    function addOrdToggleAll(on) { addOrdVisibleIdx().forEach(i => { _addOrdBom[i].picked = on && _addOrdBom[i].prodOnHand > 0 }); addOrdRenderBom() }
     // แก้จำนวน = ติ๊กเลือกแถวนั้นให้อัตโนมัติ (ไม่ re-render ทั้งตาราง ไม่งั้น cursor ในช่องที่กำลังพิมพ์จะหลุด)
-    function addOrdSetQty(i, v) {
+    //    พิมพ์เกิน On Hand Production → ตัดกลับเป็นค่าสูงสุดทันที
+    function addOrdSetQty(i, inp) {
+        const max = _addOrdBom[i].prodOnHand
+        let v = inp.value
+        if (v !== '' && Number(v) > max) { v = String(max); inp.value = v }
         _addOrdBom[i].qty = v
         if (!_addOrdBom[i].picked && Number(v) > 0) {
             _addOrdBom[i].picked = true
@@ -1530,7 +2301,7 @@
         }
     }
 
-    // Reserve Location ที่เลือกแล้ว (locationCode) — ช่อง input โชว์ชื่อ + badge Location Type ด้านขวา
+    // Deposit Location ที่เลือกแล้ว (locationCode) — ช่อง input โชว์ชื่อ + badge Location Type ด้านขวา
     let _addOrdLocCode  = null
     let _addOrdLocReady = false
     function addOrdSetLoc(code) {
@@ -1567,14 +2338,19 @@
     // ค่าเริ่มต้นใช้ได้เฉพาะถ้าอยู่ในรายการที่อนุญาต — ไม่งั้นคืน null (ปล่อยช่องว่างให้เลือกเอง)
     function wipAllowed(code, list) { return code && list.some(l => l.locationCode === code) ? code : null }
 
+    // New Request → เปิด WIP IN modal ที่ Step 1 (แบบฟอร์ม Create Order)
     async function wipNewRequest() {
+        _wipDoc = null
+        _wipDetailKey = null
         addOrdSetupAutocomplete()
         document.getElementById('addOrdWoInput').value = ''
         document.getElementById('addOrdLocInput').value = ''
         document.getElementById('addOrdPartFilter').value = ''
         document.getElementById('addOrdError').textContent = ''
         addOrdResetBom()
-        document.getElementById('addOrderModal').classList.add('show')
+        wipRenderDetail()
+        wipDetailGoStep(1)
+        document.getElementById('wipDetailModal').classList.add('show')
         setTimeout(() => document.getElementById('addOrdWoInput')?.focus(), 50)
         addOrdSetLoc(null)
         await wipEnsurePermLocs()
@@ -1595,11 +2371,22 @@
         if (!_addOrdLocCode) addOrdSetLoc(wipAllowed(_mrLocCode, wipLocs) || (wipLocs.length === 1 ? wipLocs[0].locationCode : null))
     }
 
-    function addOrdClose() {
-        if (_addOrdSubmitting) return
-        document.getElementById('addOrdWoDd').style.display = 'none'
-        document.getElementById('addOrdLocDd').style.display = 'none'
-        document.getElementById('addOrderModal').classList.remove('show')
+    function addOrdClose() { wipCloseDetail() }
+
+    // หา DOC ที่เพิ่งสร้าง — sessionNo จาก response ของ POST /material-requests ก่อน
+    // ไม่มี → ดึง Request ล่าสุดของ W/O นี้ (type 2, เรียง createdAt desc) แล้วใช้ sessionNo ของแถวแรก
+    async function wipFindCreatedDoc(res, wo) {
+        const pick = x => x?.sessionNo || null
+        let sessionNo = pick(res) || pick(res?.data) || (Array.isArray(res) ? pick(res[0]) : null)
+            || (Array.isArray(res?.data) ? pick(res.data[0]) : null) || (Array.isArray(res?.items) ? pick(res.items[0]) : null)
+        if (!sessionNo) {
+            const r = await api(`/material-requests?type=${WIP_MR_TYPE}&workOrderNo=${encodeURIComponent(wo)}&page=1&pageSize=1&sortBy=createdAt&sortOrder=desc`, 'GET')
+            sessionNo = r?.data?.[0]?.sessionNo || null
+        }
+        if (!sessionNo) return null
+        const r = await api(`/material-requests?type=${WIP_MR_TYPE}&sessionNo=${encodeURIComponent(sessionNo)}&page=1&pageSize=200`, 'GET')
+        const rows = (r?.data ?? []).filter(m => m.sessionNo === sessionNo)
+        return rows.length ? wipGroupByDoc(rows)[0] : null
     }
 
     async function addOrdSubmit() {
@@ -1607,11 +2394,13 @@
         errEl.textContent = ''
         if (!_addOrdWo) { errEl.textContent = 'กรุณาเลือก Work Order จากรายการ'; return }
         const reserveLocation = _addOrdLocCode
-        if (!reserveLocation) { errEl.textContent = 'กรุณาเลือก Reserve Location จากรายการ'; document.getElementById('addOrdLocInput').focus(); return }
+        if (!reserveLocation) { errEl.textContent = 'กรุณาเลือก Deposit Location จากรายการ'; document.getElementById('addOrdLocInput').focus(); return }
         const picked = _addOrdBom.filter(x => x.picked)
         if (!picked.length) { errEl.textContent = 'กรุณาเลือกอย่างน้อย 1 รายการจาก BOM'; return }
         const bad = picked.find(x => !(Number(x.qty) > 0))
         if (bad) { errEl.textContent = `${bad.partNo}: Request Qty ต้องมากกว่า 0`; return }
+        const over = picked.find(x => Number(x.qty) > x.prodOnHand)
+        if (over) { errEl.textContent = `${over.partNo}: Request Qty ต้องไม่เกิน On Hand Production (${addOrdFmt(over.prodOnHand)})`; return }
         const items = picked.map(x => ({ workOrderNo: _addOrdWo, partNo: x.partNo, quantity: Number(x.qty), reserveLocation }))
 
         const btn = document.getElementById('addOrdSubmitBtn')
@@ -1619,25 +2408,34 @@
         btn.disabled = true
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…'
         try {
-            await api('/material-requests', 'POST', { items, type: WIP_MR_TYPE })
-            _addOrdSubmitting = false
-            addOrdClose()
+            const res = await api('/material-requests', 'POST', { items, type: WIP_MR_TYPE })
+            console.log('[WIP Create Order] response ←', res)
             wipToast(`✓ สร้าง Material Request ${items.length} รายการแล้ว`)
+            // ไปต่อใน modal เดิม → Step 2 (Create Box & Print Barcode)
+            const doc = await wipFindCreatedDoc(res, _addOrdWo).catch(() => null)
+            _addOrdSubmitting = false
             mrPage = 1
             mrRefresh()
+            if (!doc) { wipCloseDetail(); wipToast('สร้าง Order แล้ว แต่หา DOC ไม่เจอ — เปิดจากตารางเพื่อทำต่อ'); return }
+            _wipDoc = doc
+            _wipDetailKey = doc.key
+            document.getElementById('addOrdWoDd').style.display = 'none'
+            document.getElementById('addOrdLocDd').style.display = 'none'
+            wipRenderDetail()
+            wipDetailGoStep(2)
         } catch (err) {
             errEl.textContent = 'สร้างไม่สำเร็จ: ' + (err?.message || 'Unknown error')
         } finally {
             _addOrdSubmitting = false
             btn.disabled = false
-            btn.innerHTML = '<i class="bi bi-check-lg"></i> Create'
+            btn.innerHTML = '<i class="bi bi-check-lg"></i> Create Order'
         }
     }
 
     // ══════════════════════════════════════════════════════════════════════════
     // CLONE ORDER — สร้าง Material Request ใหม่จาก DOC (ทั้งชุด) หรือ Request เดียว → POST /material-requests
     // ใช้ W/O + Part No + Request Qty เดิม — user กรอกแค่ Location ปลายทาง (1 ช่องต่อ W/O)
-    // ค่าเริ่มต้นของ Location = Line ของ W/O (getWorkOrderDetail(wo).lineName) ถ้าหาไม่เจอใช้ Reserve Location เดิมของ request
+    // ค่าเริ่มต้นของ Location = Line ของ W/O (getWorkOrderDetail(wo).lineName) ถ้าหาไม่เจอใช้ Deposit Location เดิมของ request
     // ══════════════════════════════════════════════════════════════════════════
     let _cloneItems      = []   // [{ workOrderNo, partNo, itemName, qty, unit, oldLoc }]
     let _cloneWos        = []   // W/O ที่ไม่ซ้ำ (ลำดับตามรายการ)
@@ -1750,7 +2548,7 @@
                 loc  = cloneResolveLoc(line)
             } catch { /* ใช้ค่าสำรองด้านล่าง */ }
             if (token !== _cloneToken) return
-            // ค่าเริ่มต้นต้องอยู่ใน Location ที่มีสิทธิ์ — Line ของ W/O ก่อน ไม่งั้น Reserve Location เดิม ไม่งั้นปล่อยว่าง
+            // ค่าเริ่มต้นต้องอยู่ใน Location ที่มีสิทธิ์ — Line ของ W/O ก่อน ไม่งั้น Deposit Location เดิม ไม่งั้นปล่อยว่าง
             const lineOk   = wipAllowed(loc, permLocs)
             const fallback = wipAllowed(_cloneItems.find(x => x.workOrderNo === wo)?.oldLoc, permLocs)
             const inp  = document.getElementById('cloneOrdLoc' + i)
@@ -1764,7 +2562,7 @@
                 : `คุณไม่มีสิทธิ์ใน Line ของ W/O (${mrEsc(locName(loc))})`
             hint.innerHTML  = lineOk
                 ? `<i class="bi bi-diagram-3"></i> ตั้งต้นจาก Line ของ W/O`
-                : `<span style="color:var(--amber)"><i class="bi bi-exclamation-triangle"></i> ${why}${fallback ? ' — ใช้ Reserve Location เดิมแทน' : ' — กรุณาเลือก Location ปลายทาง'}</span>`
+                : `<span style="color:var(--amber)"><i class="bi bi-exclamation-triangle"></i> ${why}${fallback ? ' — ใช้ Deposit Location เดิมแทน' : ' — กรุณาเลือก Location ปลายทาง'}</span>`
         }))
     }
 

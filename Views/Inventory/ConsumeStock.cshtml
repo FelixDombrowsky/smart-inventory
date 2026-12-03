@@ -713,7 +713,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     </div>
 </div>
 
-<!-- ── Modal: Create Order (POST /material-requests  body: { items: [{ workOrderNo, partNo, quantity, reserveLocation }] }) ── -->
+<!-- ── Modal: Create Order (POST /material-requests  body: { items: [{ workOrderNo, partNo, quantity, reserveLocation }], type: 2 }) ── -->
 <div class="cs-modal-bg" id="csCoModal" onclick="if (event.target === this) csCloseOrder()">
     <div class="cs-modal" style="max-width:520px" role="dialog" aria-modal="true" aria-labelledby="csCoTitle">
         <div class="cs-modal-head order">
@@ -1421,9 +1421,11 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     //    1) สแกน Lot (Lot ที่เบิกออกไปอยู่ W/O ของ Line แล้ว)
     //    ชั่งครั้งที่ 1 = OH ปัจจุบันของ Lot / ชั่งครั้งที่ 2 = user กรอก (ที่เหลือจริง) → ผลต่าง = จำนวนที่ใช้ไป
     //    2) W/O ถัดไป (บังคับ — คนละ Line กับ Lot เดิมได้ แค่เตือน)
-    //    มี Split → เลือก Layout + Printer + Preview label ของ Lot ใหม่
-    //    ยืนยัน → (รูป/GPS ตาม Skip) → POST /inventory/split ส่วนที่ใช้ไปออกเป็น Lot ลูก (ค้างอยู่ W/O เดิม)
-    //           → POST /inventory/lot/change-lot-work-order ของที่เหลือ (Lot เดิม) ไป W/O ถัดไป → พิมพ์ Barcode ของ Lot ลูก
+    //    มี Split → เลือก Layout + Printer + Preview label ของ Lot ใหม่ (QTY = ที่เหลือ / W/O = W/O ถัดไป)
+    //    ยืนยัน → (รูป/GPS ตาม Skip) → POST /inventory/split ส่วนที่เหลือ (ชั่งครั้งที่ 2) ออกเป็น Lot ลูก
+    //             (Lot เดิมเหลือยอด = ส่วนที่ใช้ไป ค้างอยู่ W/O เดิม)
+    //           → POST /inventory/lot/change-lot-work-order ของ Lot ลูก ไป W/O ถัดไป → พิมพ์ Barcode ของ Lot ลูก
+    //    ไม่ได้ใช้เลย (ชั่ง 2 = ชั่ง 1) → ไม่ Split, Change W/O ทั้ง Lot เดิม
     //    Split ผ่านแล้วแต่ Change W/O พัง → Retry Change W/O (ไม่ Split ซ้ำ) / พิมพ์พัง → Re-Print
     // ════════════════════════════════════════════════════════════════════
     let _csUp = null       // { lot, line, wo, woLine, splitDone, childLotNo, woDone, printDone, printTried }
@@ -1664,7 +1666,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                     <span>${csT('usedCalc')} = <b>${csNum(csUpW1())} − ${csNum(w2)}</b></span>
                     <span class="big">${csNum(diff)} <small style="font-size:12px">${unit}</small></span>
                 </div>
-                <div style="margin-top:4px">${diff > 1e-9 ? csT('willSplit') : csT('noSplit')}</div>`
+                <div style="margin-top:4px">${diff > 1e-9 ? csT('willSplit', { qty: `${csNum(w2)} ${unit}` }) : csT('noSplit')}</div>`
             } else d.style.display = 'none'
         }
 
@@ -1687,16 +1689,17 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     // เลือก Layout / Printer ใหม่ → ปุ่มยืนยันอาจกดได้แล้ว + Preview ตาม Layout ใหม่
     document.getElementById('csRcLayout').addEventListener('change', () => { if (document.getElementById('csUpModal').classList.contains('open')) csUpRender() })
 
-    // ข้อมูล label ของ Lot ใหม่ (ส่วนที่ Split ออก) — ใช้ทั้ง Preview และพิมพ์จริง
+    // ข้อมูล label ของ Lot ใหม่ (ส่วนที่เหลือที่ Split ออกไป W/O ถัดไป) — ใช้ทั้ง Preview และพิมพ์จริง
+    //   W/O = W/O ถัดไป → LINE / AREA บน label ตาม W/O ใหม่ด้วย (csLabelZpl ดึงจาก W/O)
     function csUpLabelItem() {
         const s = _csUp, lot = s?.lot
         if (!lot) return null
         const pn = lot.partNo || _csSel
         return {
-            partNo: pn, quantity: csUpDiff(), unit: lot.unit || _csParts[pn]?.unit || '',
+            partNo: pn, quantity: csUpW2(), unit: lot.unit || _csParts[pn]?.unit || '',
             itemType: _csMaster[pn]?.itemType || 1,
             description: _csParts[pn]?.description || lot.itemName || '',
-            lotNo: s.childLotNo || '(Auto-Gen)', workOrder: lot.workOrder,
+            lotNo: s.childLotNo || '(Auto-Gen)', workOrder: s.wo,
         }
     }
     // Preview เล็กๆ ของ label ก่อนพิมพ์ — debounce + render ใหม่เฉพาะตอนข้อมูลเปลี่ยน
@@ -1710,6 +1713,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const item = csUpLabelItem()
         const layoutId = document.getElementById('csRcLayout').value
         if (!item || !(item.quantity > 0)) { box.textContent = csT('pvNeedW2'); _csUpPvKey = ''; return }
+        if (!item.workOrder) { box.textContent = csT('pvNeedWo'); _csUpPvKey = ''; return }
         if (!layoutId) { box.textContent = csT('pvNeedLayout'); _csUpPvKey = ''; return }
         const key = JSON.stringify([layoutId, item])
         if (key === _csUpPvKey) return
@@ -1749,10 +1753,11 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         const s    = _csUp
         const lot  = s.lot
         const diff = csUpDiff()
+        const w2   = csUpW2()
         const sendBtn = document.getElementById('csPcSendBtn')
         if (sendBtn) sendBtn.disabled = true
         try {
-            // 1) Split ส่วนที่ใช้ไปออก (ครั้งเดียว — Retry ข้ามไป Change W/O)
+            // 1) Split ส่วนที่เหลือ (ชั่งครั้งที่ 2) ออกเป็น Lot ลูก — Lot เดิมเหลือ = ส่วนที่ใช้ไป (ครั้งเดียว — Retry ข้ามไป Change W/O)
             if (!s.splitDone && diff > 1e-9) {
                 csUpSetBusy(true, 'Getting GPS…')
                 const gps = await csGetGps()
@@ -1762,7 +1767,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 const childLotNo = nr?.lotNo ?? nr?.traceId ?? nr?.id ?? null
                 if (!childLotNo) throw new Error(csT('errNewLotNo'))
                 // backend สะกด longtitude / heigth แบบนี้ (เหมือนหน้า Split)
-                const payload = { parentLotNo: lot.lotNo, childLotNo, qty: diff, latitude: gps.lat ?? 0, longtitude: gps.lng ?? 0, heigth: gps.alt ?? 0, options: getAdvancedOptions() }
+                const payload = { parentLotNo: lot.lotNo, childLotNo, qty: w2, latitude: gps.lat ?? 0, longtitude: gps.lng ?? 0, heigth: gps.alt ?? 0, options: getAdvancedOptions() }
                 console.log('[ConsumeStock Update] split payload →', payload)
                 const res = await apiForm('/inventory/split', payload, csPhoto.getBlobs(), 10000, 'POST', 'files')
                 console.log('[ConsumeStock Update] split response ←', res)
@@ -1772,13 +1777,14 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
                 s.childLotNo = childLotNo
             }
 
-            // 2) Change W/O ของที่เหลือ (Lot เดิม) ไป W/O ถัดไป (ครั้งเดียว — Re-Print ข้ามไปพิมพ์เลย)
+            // 2) Change W/O ของที่เหลือ ไป W/O ถัดไป — Split แล้ว = Lot ลูก / ไม่ได้ Split = Lot เดิมทั้ง Lot (ครั้งเดียว — Re-Print ข้ามไปพิมพ์เลย)
             if (s.wo && !s.woDone) {
                 csUpSetBusy(true, 'Change W/O…')
+                const moveLotNo = s.childLotNo || lot.lotNo
                 const body = {
                     workOrderNo: s.wo,
-                    remark: `Consume Stock · Update ชั่ง ${csNum(csUpW1())} → ${csNum(csUpW2())} (ใช้ไป ${csNum(diff)})${s.childLotNo ? ' Split ' + s.childLotNo : ''} · ${lot.workOrder || '-'} → ${s.wo}`,
-                    lotNos: [lot.lotNo],
+                    remark: `Consume Stock · Update ชั่ง ${csNum(csUpW1())} → ${csNum(w2)} (ใช้ไป ${csNum(diff)})${s.childLotNo ? ` Split ที่เหลือ ${lot.lotNo} → ${s.childLotNo}` : ''} · ${lot.workOrder || '-'} → ${s.wo}`,
+                    lotNos: [moveLotNo],
                 }
                 console.log('[ConsumeStock Update] change W/O payload →', body)
                 const res = await api('/inventory/lot/change-lot-work-order', 'POST', body)
@@ -1803,7 +1809,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
             csPhoto.reset()
             _csUpBusy = false
             csCloseUpdate()
-            csToast(`${csT('toastUpdateOk', { lot: lot.lotNo })}${s.childLotNo ? ` · Split ${csNum(diff)} → ${s.childLotNo} ${csT('printed')}` : ''}${s.wo ? ` · W/O → ${s.wo}` : ''}`)
+            csToast(`${csT('toastUpdateOk', { lot: lot.lotNo })}${s.childLotNo ? ` · Split ${csNum(w2)} → ${s.childLotNo} ${csT('printed')}` : ''}${s.wo ? ` · W/O → ${s.wo}` : ''}`)
             await csReloadPart(lot.partNo && CS_PART_NOS.includes(lot.partNo) ? lot.partNo : _csSel)
         } catch (err) {
             console.error('[ConsumeStock Update]', err)
@@ -2567,7 +2573,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         // ปุ่ม Issue Out — มีสิทธิ์ถึงเห็น / ปิดไว้ถ้าไม่มีสต็อกให้เบิก หรือ Order ไม่เหลือจำนวนค้าง
         const btn   = document.getElementById('csMrOutBtn')
         const avail = csTotals(_csParts[_csSel]).avail
-        btn.style.display = csCan(CS_PERM.out) && csMrCancelable(x) ? '' : 'none'   // Order ที่จบแล้ว / ยกเลิกแล้ว ไม่ต้องเตรียมของ
+        btn.style.display = csCan(CS_PERM.out) && csMrAssignable(x) ? '' : 'none'   // Completed / Cancelled ไม่ต้องเตรียมของ — Delivered ที่ยังเหลือ Remaining Assign เพิ่มได้
         btn.disabled = !(avail > 0) || !(Number(r.remainingQty) > 0)
         btn.title = !(avail > 0) ? csT('noStock') : !(Number(r.remainingQty) > 0) ? csT('noRemain') : ''
         // ปุ่มรับงาน — สิทธิ์ WMS.UI.Consume.Get / ต้องมีของที่เตรียมไว้แล้ว (Assigned > 0 หรือมี Reservation) + Order ต้องมี Reserve Location
@@ -2618,6 +2624,9 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
     }
     const CS_MR_NO_CANCEL = ['delivered', 'completed', 'cancelled', 'canceled']
     const csMrCancelable = x => !CS_MR_NO_CANCEL.includes(String(x?.status ?? '').trim().toLowerCase())
+    // คนเตรียมยัง Assign เพิ่มได้ตราบใดที่ Order ยังไม่ Completed / Cancelled (เช่น Delivered ไปบางส่วนแต่ยังเหลือ Remaining)
+    const CS_MR_NO_ASSIGN = ['completed', 'cancelled', 'canceled']
+    const csMrAssignable = x => !CS_MR_NO_ASSIGN.includes(String(x?.status ?? '').trim().toLowerCase())
     async function csMrCancel() {
         const x = _csMrOpen
         if (!x || !csCan(CS_PERM.out) || !csMrCancelable(x)) return
@@ -3317,7 +3326,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         btn.disabled = true
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving…'
         try {
-            await api('/material-requests', 'POST', { items: [{ workOrderNo: _csCo.wo, partNo, quantity, reserveLocation }] })
+            await api('/material-requests', 'POST', { items: [{ workOrderNo: _csCo.wo, partNo, quantity, reserveLocation }], type: 2 })
             _csCo.busy = false
             csCloseOrder()
             csToast(csT('toastOrderOk', { pn: partNo, qty: csNum(quantity) }))
@@ -3539,7 +3548,7 @@ body.cs-no-access .cs-card:not(#csNoAccess), body.cs-no-access .cs-actions, body
         try {
             const q   = new URLSearchParams({ partNo: _csSel, page: 1, pageSize: 100, sortBy: 'createdAt', sortOrder: 'asc' })
             const res = await api(`/material-requests?${q}`, 'GET')
-            rows = csRows(res).filter(x => (!x.item?.partNo || x.item.partNo === _csSel) && csMrRemain(x) > CS_EPS)
+            rows = csRows(res).filter(x => (!x.item?.partNo || x.item.partNo === _csSel) && csMrAssignable(x) && csMrRemain(x) > CS_EPS)
         } catch (err) {
             if (seq !== _csOutSeq) return
             if (!_csOutOrders.length) csOutError(csT('loadOrderFail') + csEsc(err.message))

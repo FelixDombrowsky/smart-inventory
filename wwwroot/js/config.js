@@ -26,9 +26,9 @@ const DASHBOARD = {
 
 
 // V1.1.0 - Update Ui
-const APP_FOOTER = "© 2026 WMS V1.1.2";
+const APP_FOOTER = "© 2026 WMS V1.1.4";
 
-//For Deploy 1/12/26
+//For Deploy 2/12/26
 // const CONFIG = {
 //     AUTH_API : "/api/auth",
 //     USERS_API : "/api/users",

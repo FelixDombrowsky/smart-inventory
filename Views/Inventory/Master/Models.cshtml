@@ -128,8 +128,8 @@
     </div>
 </div>
 
-<!-- ── ADD/EDIT PART MODAL — Add: POST /models/{modelId}/parts body:{itemId,quantityPerFg}
-     Edit: PUT /models/{modelId}/parts body:{parts:[{itemId,quantityPerFg}]} (ระบุ part ที่จะแก้ด้วย itemId ไม่ใช่ row id
+<!-- ── ADD/EDIT PART MODAL — Add: PUT /models/{modelId}/parts body:{parts:[part เดิมทั้งหมด + part ใหม่]}
+     Edit: PUT /models/{modelId}/parts/{itemId} body:{quantityPerFg} (ระบุ part ที่จะแก้ด้วย itemId ไม่ใช่ row id
      เลย Edit ล็อกไม่ให้เปลี่ยน Part No. แก้ได้แค่ Quantity/FG) ── -->
 <div class="modal-overlay" id="addPartModal">
     <div class="modal-box" style="max-width:460px">
@@ -336,11 +336,11 @@
     // (pattern เดียวกับ Add Component ใน BomProfiles.cshtml — ค้นหาแล้วเลือกจาก dropdown เก็บ itemId ไว้ใน hidden input) ──
     let _mdlAddItemPartNo = ''
     let _mdlSearchTimer2  = null
-    let _mdlEditMode      = false
+    let _mdlMode          = 'add'   // 'add' = POST /models/{id}/parts | 'edit' = PUT /models/{id}/parts/{itemId}
 
     function mdlOpenAddPart() {
         if (!selectedModelId) return
-        _mdlEditMode = false
+        _mdlMode = 'add'
         const m = _mdlItems.find(x => x.id === selectedModelId)
         document.getElementById('mdlAddPartModalTitle').textContent = 'Add Part'
         document.getElementById('mdlAddPartModelName').textContent = m ? `— ${m.modelName}` : ''
@@ -357,7 +357,7 @@
     // Edit ล็อก Part No. ไว้ (แก้ไม่ได้) เพราะ PUT ระบุ part ที่จะอัปเดตด้วย itemId เดิมเท่านั้น — แก้ได้แค่ Quantity/FG
     function mdlEditPart(itemId, partNo, itemName, qty) {
         if (!selectedModelId) return
-        _mdlEditMode = true
+        _mdlMode = 'edit'
         const m = _mdlItems.find(x => x.id === selectedModelId)
         document.getElementById('mdlAddPartModalTitle').textContent = 'Edit Part'
         document.getElementById('mdlAddPartModelName').textContent = m ? `— ${m.modelName}` : ''
@@ -473,19 +473,42 @@
         document.getElementById('mdlAddQty').focus()
     }
 
+    // GET /models/{id}/parts ทุกหน้า (response มี pagination.hasNextPage) — ใช้ประกอบ list เต็มสำหรับ PUT
+    // ถ้าหน้าไหนโหลดไม่สำเร็จจะ throw ออกไปเลย ไม่ยิง PUT ด้วย list ไม่ครบ (ไม่งั้น part ที่ขาดจะถูกลบทิ้ง)
+    async function mdlFetchAllParts(modelId) {
+        const all = []
+        for (let page = 1; page <= 100; page++) {
+            const res  = await api(`/models/${modelId}/parts?page=${page}&pageSize=200&sortBy=partNo&sortDirection=asc`)
+            const rows = Array.isArray(res) ? res : (res?.data ?? [])
+            all.push(...rows)
+            if (Array.isArray(res) || !res?.pagination?.hasNextPage || rows.length === 0) break
+        }
+        return all
+    }
+
     async function mdlSaveAddPart() {
         const itemId = parseInt(document.getElementById('mdlAddItemId').value)
         const qty    = parseFloat(document.getElementById('mdlAddQty').value)
         if (!itemId)        { showModalError('mdlAddPartError', 'กรุณาเลือก Part No. จาก dropdown'); return }
         if (!qty || qty < 0) { showModalError('mdlAddPartError', 'กรุณากรอก Quantity / FG'); return }
         try {
-            if (_mdlEditMode) {
-                await api(`/models/${selectedModelId}/parts`, 'PUT', { parts: [{ itemId, quantityPerFg: qty }] })
+            if (_mdlMode === 'add') {
+                // PUT /models/{modelId}/parts body:{parts:[...]} — แทนที่ list ทั้งหมด เลยต้อง GET part เดิมทุกหน้ามาก่อน
+                // (ดึงสดตอนกด Save ไม่ใช้ของที่ render ไว้ กันข้อมูลค้าง/ไม่ครบหน้า) แล้วต่อท้ายด้วย part ใหม่
+                const existing = await mdlFetchAllParts(selectedModelId)
+                if (existing.some(p => p.itemId === itemId)) {
+                    showModalError('mdlAddPartError', `Part ${_mdlAddItemPartNo} มีอยู่ใน Model นี้แล้ว — ใช้เมนู Edit เพื่อแก้ Quantity`)
+                    return
+                }
+                const parts = existing.map(p => ({ itemId: p.itemId, quantityPerFg: p.quantityPerFg }))
+                parts.push({ itemId, quantityPerFg: qty })
+                await api(`/models/${selectedModelId}/parts`, 'PUT', { parts })
             } else {
-                await api(`/models/${selectedModelId}/parts`, 'POST', { itemId, quantityPerFg: qty })
+                // แก้ qty ของ part เดียว — PUT /models/{modelId}/parts/{itemId} body:{quantityPerFg}
+                await api(`/models/${selectedModelId}/parts/${itemId}`, 'PUT', { quantityPerFg: qty })
             }
             closeModal('addPartModal')
-            showToast(`${_mdlEditMode ? 'แก้ไข' : 'เพิ่ม'} Part ${_mdlAddItemPartNo} เรียบร้อย`)
+            showToast(`${_mdlMode === 'add' ? 'เพิ่ม' : 'แก้ไข'} Part ${_mdlAddItemPartNo} เรียบร้อย`)
             mdlLoadParts(selectedModelId)
             loadModels(_mdlCurrentPage)   // รีเฟรช partCount ของ Model แถวนั้นในตารางซ้ายด้วย
         } catch (err) {

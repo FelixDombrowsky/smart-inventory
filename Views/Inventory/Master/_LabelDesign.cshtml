@@ -321,6 +321,10 @@
         po:'T3FY261023', inventoryNo:'QQT20260251',
         traceId:'20260309000059', workOrder:'W3622502555', subWorkOrder:'W3622502555-01', line:'F05',
         lotNo:'LOT_01KRWD7FAG', uniqueId:'UQ-01KRWD7FAG', productionArea:'fan_1',
+        matPalletNo:'PL-260309-0001',
+        materialRequestSessionNo:'MR-260309-0001',
+        materialRequestCreatedAt: new Date().toISOString(),
+        createdBy:'admin',
         createdAt: new Date().toISOString(),
         printedAt: new Date().toISOString(),
     }
@@ -785,29 +789,38 @@
     function populateDsQrFieldList(savedQrFields, allChecked) {
         const container = document.getElementById('dsQrFieldList')
         if (!container) return
+        // required (lotNo/uniqueId): template ใหม่/ไม่เคยเซฟ qrFields → ติ๊กให้เป็น default
+        //  Admin เอาออกได้ (มี confirm เตือน) — คนอื่นแก้ไม่ได้ (disabled) ใช้ค่าตามที่เซฟไว้
+        const admin = isAdminUser()
         container.innerHTML = ALL_FIELD_KEYS.map(k => {
             const isReq   = QR_REQUIRED_KEYS.has(k)
             const sf      = savedQrFields ? savedQrFields.find(f => f.key === k) : null
-            const checked = isReq || (allChecked ? true : (sf ? Boolean(sf.inQr) : false))
+            const checked = sf ? Boolean(sf.inQr) : (isReq || Boolean(allChecked))
             return `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)">
                 <input type="checkbox" id="qrcb_${cid(k)}" class="ds-qr-cb"
-                    ${checked ? 'checked' : ''} ${isReq ? 'disabled' : ''}
-                    onchange="dsPreviewDebounce()" style="width:16px;height:16px;flex-shrink:0;accent-color:var(--blue)">
+                    ${checked ? 'checked' : ''} ${isReq && !admin ? 'disabled' : ''}
+                    onchange="${isReq ? 'dsQrRequiredChange(this)' : 'dsPreviewDebounce()'}" style="width:16px;height:16px;flex-shrink:0;accent-color:var(--blue)">
                 <span style="font-size:13px;font-weight:600;flex:1">${escHtml(FIELD_LABELS[k])}</span>
                 ${isReq ? '<span style="font-size:10px;background:#fee2e2;color:#dc2626;border-radius:4px;padding:1px 6px;font-weight:600;white-space:nowrap">required</span>' : ''}
                 <span style="font-size:11px;color:var(--blue);font-weight:600;font-family:monospace;white-space:nowrap;background:var(--blue-lt);padding:1px 6px;border-radius:4px">{${k}}</span>
             </div>`
         }).join('')
-        QR_REQUIRED_KEYS.forEach(k => {
-            const el = document.getElementById(`qrcb_${cid(k)}`)
-            if (el) el.checked = true
-        })
+    }
+
+    // Admin เอา required field (lotNo/uniqueId) ออกจาก QR — เตือนก่อน กด Cancel = ติ๊กกลับเหมือนเดิม
+    function dsQrRequiredChange(cb) {
+        if (!cb.checked) {
+            const key = cb.id.replace(/^qrcb_/, '')
+            const ok = confirm(`Are you sure you want to remove required field "${FIELD_LABELS[key] ?? key}" from the QR?\nLabels printed with this template will not have it in the QR code.`)
+            if (!ok) { cb.checked = true; return }
+        }
+        dsPreviewDebounce()
     }
 
     function getDsQrFields() {
         return ALL_FIELD_KEYS.map(k => ({
             key:  k,
-            inQr: QR_REQUIRED_KEYS.has(k) || Boolean(document.getElementById(`qrcb_${cid(k)}`)?.checked),
+            inQr: Boolean(document.getElementById(`qrcb_${cid(k)}`)?.checked),
         }))
     }
 

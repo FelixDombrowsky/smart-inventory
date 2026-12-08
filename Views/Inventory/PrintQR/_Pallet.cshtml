@@ -89,6 +89,8 @@
     <div class="pal-create-inner">
         <button class="rp-preview-close" onclick="palCloseCreateModal()">✕</button>
         <div class="pal-create-title">Create Pallet</div>
+        <label class="form-label" style="margin-bottom:5px">Type <span class="req">*</span></label>
+        <div class="pal-type-pick" id="palCreateTypePick"></div>
         <label class="form-label" style="margin-bottom:5px">Location <span class="req">*</span></label>
         <div class="wo-autocomplete">
             <div style="position:relative">
@@ -304,6 +306,75 @@
         }
     })
 
+    // ── Pallet Type — GET /mat-pallets/type → [{ value, name }] (1=Pallet, 2=ESDBox, 3=Bag) ──
+    // โหลดครั้งเดียวแล้ว cache ไว้ (ใช้ทั้ง filter ใน list, picker ใน Create modal, และ badge บนการ์ด) — ถ้ายิงไม่ผ่านใช้ค่า fallback ด้านล่าง
+    const PAL_TYPE_FALLBACK = [{ value: 1, name: 'Pallet' }, { value: 2, name: 'ESDBox' }, { value: 3, name: 'Bag' }]
+    const PAL_TYPE_ICONS    = { pallet: 'bi-pallet', esdbox: 'bi-shield-shaded', bag: 'bi-bag' }
+    let _palTypes          = null   // [{ value, name }]
+    let _palTypesPromise   = null
+    let _palTypeFilter     = null   // value ที่เลือกใน filter (null = All)
+    let _palCreateType     = 1      // value ที่เลือกใน Create modal
+
+    function palLoadTypes() {
+        if (_palTypesPromise) return _palTypesPromise
+        _palTypesPromise = (async () => {
+            try {
+                const res  = await api('/mat-pallets/type', 'GET')
+                const list = Array.isArray(res) ? res : (res?.data ?? [])
+                _palTypes = list.length ? list : PAL_TYPE_FALLBACK
+            } catch (_) {
+                _palTypes = PAL_TYPE_FALLBACK
+            }
+            return _palTypes
+        })()
+        return _palTypesPromise
+    }
+
+    function palTypeIcon(name)  { return PAL_TYPE_ICONS[String(name || '').toLowerCase()] || 'bi-box' }
+    function palTypeLabel(name) { return String(name || '').toLowerCase() === 'esdbox' ? 'ESD Box' : (name || '—') }
+    function palTypeByValue(v)  { return (_palTypes || PAL_TYPE_FALLBACK).find(t => Number(t.value) === Number(v)) || null }
+
+    function palRenderTypeFilter() {
+        const wrap = document.getElementById('palTypeFilter')
+        if (!wrap) return
+        wrap.innerHTML =
+            `<button type="button" class="pal-type-btn${_palTypeFilter == null ? ' active' : ''}" onclick="palSelectTypeFilter(null)"><i class="bi bi-grid-3x3-gap"></i> All</button>` +
+            (_palTypes || []).map(t => `<button type="button" class="pal-type-btn${Number(_palTypeFilter) === Number(t.value) ? ' active' : ''}" onclick="palSelectTypeFilter(${Number(t.value)})" title="${escHtml(palTypeLabel(t.name))}">
+                <i class="bi ${palTypeIcon(t.name)}"></i> ${escHtml(palTypeLabel(t.name))}</button>`).join('')
+    }
+
+    function palSelectTypeFilter(value) {
+        _palTypeFilter = value == null ? null : Number(value)
+        palRenderTypeFilter()
+        loadPallets(1)
+    }
+
+    function palRenderCreateTypePick() {
+        const wrap = document.getElementById('palCreateTypePick')
+        if (!wrap) return
+        wrap.innerHTML = (_palTypes || PAL_TYPE_FALLBACK).map(t => `<button type="button" class="pal-type-card${Number(_palCreateType) === Number(t.value) ? ' active' : ''}" onclick="palSelectCreateType(${Number(t.value)})">
+                <i class="bi ${palTypeIcon(t.name)}"></i>${escHtml(palTypeLabel(t.name))}</button>`).join('')
+    }
+
+    function palSelectCreateType(value) {
+        _palCreateType = Number(value)
+        palRenderCreateTypePick()
+    }
+
+    // badge type บนการ์ด — backend อาจส่งเป็นเลข (type) หรือชื่อ (typeName) แล้วแต่ endpoint เลยรองรับทั้งคู่ ไม่มีก็ไม่โชว์
+    function palResolveType(x) {
+        const raw = x.type ?? x.palletType ?? x.typeName ?? null
+        if (raw == null || raw === '') return null
+        return (typeof raw === 'number' || /^\d+$/.test(String(raw))) ? palTypeByValue(raw) : { name: raw }
+    }
+    function palIsEsdBox(x) { return String(palResolveType(x)?.name || '').toLowerCase() === 'esdbox' }
+
+    function palCardTypeBadge(x) {
+        const t = palResolveType(x)
+        if (!t) return ''
+        return `<div class="pal-card-type"><i class="bi ${palTypeIcon(t.name)}"></i>${escHtml(palTypeLabel(t.name))}</div>`
+    }
+
     function palClearLocationCodeFilter() {
         if (!_palLocationCodeFilter) return
         _palLocationCodeFilter = null
@@ -315,6 +386,7 @@
     async function loadPallets(page = 1) {
         if (!document.getElementById('palGrid')) return   // หน้านี้ไม่มี list (_PalletList.cshtml) — เช่น PrintQR ที่ใช้แค่โมดัล
         if (window._printQrLocationsReady) await window._printQrLocationsReady   // ต้องมี _locNameMap ก่อน ไม่งั้น badge location type ในการ์ดหา type ไม่เจอ
+        if (!_palTypes) { await palLoadTypes(); palRenderTypeFilter() }
         _palInitExtraFilters()   // ต้องมี locations พร้อมก่อน ถึงจะ populate dropdown/autocomplete ได้ถูก (เรียกครั้งเดียวพอ กัน re-bind ซ้ำด้วย _palFiltersInited)
         await palEnsureDefaultDate()   // ตั้งค่า default = Today ครั้งแรกที่เปิดแท็บ Pallet เท่านั้น (ครั้งต่อไปข้ามเลย ไม่ทับค่าที่ user เปลี่ยนเอง)
         _palPage = page
@@ -337,6 +409,7 @@
             else if (dateVal)    params.set('MatPalletNo', dateVal.replace(/-/g, ''))
             if (typeFilter)      params.set('locationType', typeFilter)
             if (codeFilter)      params.set('locationCode', codeFilter)
+            if (_palTypeFilter != null) params.set('type', _palTypeFilter)
 
             const res = await api(`/mat-pallets?${params}`, 'GET')
             if (myGen !== _palRenderGen) return   // มี loadPallets() รอบใหม่เริ่มไปแล้วระหว่างรอ response นี้ — ทิ้งผลรอบนี้ ไม่ต้อง render ทับ
@@ -358,9 +431,11 @@
             document.getElementById('palGrid').innerHTML = rows.length === 0
                 ? `<div class="pal-grid-empty">No records found</div>`
                 : rows.map((x, i) => `<div class="pal-card" data-no="${escHtml(x.matPalletNo ?? '')}" data-loc="${escHtml(x.locationName ?? '')}" data-loccode="${escHtml(x.locationCode ?? '')}" onclick="palOpenDetail(this.dataset.no, this.dataset.loc, this.dataset.loccode)">
-                    <div class="pal-illust">
+                    <div class="pal-illust${palIsEsdBox(x) ? ' pal-illust-esd' : ''}">
+                        ${palCardTypeBadge(x)}
+                        ${palIsEsdBox(x) ? '<div class="pal-illust-bin"></div>' : ''}
                         <div class="pal-illust-stack" id="palIllustBoxes-${i}"></div>
-                        <div class="pal-illust-base"></div>
+                        ${palIsEsdBox(x) ? '' : '<div class="pal-illust-base"></div>'}
                         <div class="pal-illust-loading" id="palIllustLoading-${i}"><span class="spinner-border spinner-border-sm" style="width:14px;height:14px;border-width:2px"></span></div>
                         <div class="pal-illust-more" id="palIllustMore-${i}" style="display:none"></div>
                     </div>
@@ -1246,6 +1321,9 @@
         _palCreateLoc       = null
         _palCreateOnSuccess = typeof onCreated === 'function' ? onCreated : null
         palShowCreateResult('', null)
+        _palCreateType = 1   // default = Pallet ทุกครั้งที่เปิด
+        palRenderCreateTypePick()
+        palLoadTypes().then(palRenderCreateTypePick)
 
         await window._printQrLocationsReady   // รอ myLocations + locationTypeMeta พร้อมก่อน (เหมือน rcInitLocation ใน _Receive.cshtml)
         if (!_palCreateLocAuto) {
@@ -1291,7 +1369,8 @@
         try {
             const res = await api('/mat-pallets', 'POST', {
                 currentLocationId:   _palCreateLoc.id,
-                currentLocationCode: _palCreateLoc.locationCode
+                currentLocationCode: _palCreateLoc.locationCode,
+                type:                _palCreateType
             })
             const newNo = res?.matPalletNo ?? res?.data?.matPalletNo ?? null
             if (typeof loadPallets === 'function') loadPallets(1)   // รีเฟรช list ให้เห็น pallet ใหม่ทันที (ขึ้นหน้าแรกเสมอ) — ไม่ต้อง clear cache แล้วเพราะ loadPallets() ยิง server ตรงๆ ทุกครั้งอยู่แล้ว

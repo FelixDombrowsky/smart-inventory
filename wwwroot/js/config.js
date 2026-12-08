@@ -38,7 +38,7 @@ const APP_FOOTER = "© 2026 WMS V1.1.4";
 //     TRANSACTION_HUB: "/wms/hubs/transaction",
 //     WORKORDER_HUB : "/wms/hubs/workorders",
 //     NOTIFICATION_HUB: "/wms/hubs/notification",
-//     ORDERS_API: "http://10.204.32.96:8091/api/oms",
+//     ORDERS_API: "http://10.204.33.199:8091/api/oms",
 //     EWIP_API: "http://10.204.33.17:5219/api"
 // }
 

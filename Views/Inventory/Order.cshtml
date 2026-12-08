@@ -616,6 +616,13 @@
                 <i class="bi bi-chevron-down" style="font-size:10px;color:var(--t3);margin-left:2px"></i>
                 <div id="mrStatusFilterDd" style="display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:160px;background:#fff;border:1.5px solid var(--border);border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.1);z-index:20;overflow:hidden"></div>
             </div>
+            <!-- Type filter — ตัวเลือกจาก GET /material-requests/type ([{value, name}]) ส่งเป็น ?type=<value> -->
+            <div class="ord-select" id="mrTypeFilterTrigger" tabindex="0" onclick="mrToggleTypeDd()" style="position:relative">
+                <i class="bi bi-tags"></i>
+                <span id="mrTypeFilterLabel">All Type</span>
+                <i class="bi bi-chevron-down" style="font-size:10px;color:var(--t3);margin-left:2px"></i>
+                <div id="mrTypeFilterDd" style="display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:160px;background:#fff;border:1.5px solid var(--border);border-radius:9px;box-shadow:0 6px 20px rgba(0,0,0,.1);z-index:20;overflow:hidden"></div>
+            </div>
             <div class="ord-select" id="mrPageSizeTrigger" tabindex="0" onclick="mrTogglePageSizeDd()" style="position:relative">
                 <i class="bi bi-list-ol"></i>
                 <span id="mrPageSizeLabel">10 / page</span>
@@ -635,6 +642,7 @@
                     <tr>
                         <th style="width:30px"></th>
                         <th>Request ID</th>
+                        <th>Type</th>
                         <th>Work Order</th>
                         <th>Item</th>
                         <th>Reserve Qty</th>
@@ -949,8 +957,49 @@
     // ══════════════════════════════════════════════════════════════════════════
     let MR_DATA = []            // แถวของหน้าปัจจุบันเท่านั้น (server-side pagination)
     let _mrCurrentWo = null     // filter Work Order ปัจจุบัน — ไม่ required แล้ว ว่างได้ (แปลว่าดูทุก W/O)
-    let MR_STATUSES = []        // สะสม status ที่เคยเจอจริงจากทุก fetch (ไม่ hardcode เพราะยังไม่รู้ enum เต็ม เช่น "Assigned")
+    let MR_STATUSES = []        // ตัวเลือก Status filter — จาก GET /material-requests/status-type (เรียงตาม value) / API ไม่ได้ = status ที่เคยเจอจริง
     let _mrKnownStatuses = new Set()
+    let _mrStatusFromApi = false
+    // ชื่อ type ที่โชว์ — กำหนดเองฝั่งหน้าเว็บ: 1 = Normal (Add Order), 2 = WIP (IN + OUT), 3 = Consume (Consume Stock)
+    // type 2 แยก WIP IN / WIP OUT ด้วย Location Type ของ reserveLocation: WIP = WIP IN / Production = WIP OUT (เหมือน wipKindOf ในหน้า WIP)
+    const MR_TYPE_LABELS = { 1: 'Normal', 2: 'WIP', 3: 'Consume' }
+    const MR_TYPE_STYLE  = {   // [bg, fg, icon]
+        1:     ['var(--blue-lt)', 'var(--blue)', 'bi-tag-fill'],
+        2:     ['#ede9fe', '#7c3aed', 'bi-boxes'],
+        3:     ['#dcfce7', '#15803d', 'bi-basket-fill'],
+        wipIn: ['#ede9fe', '#7c3aed', 'bi-box-arrow-in-down'],
+        wipOut:['#ffedd5', '#c2410c', 'bi-box-arrow-up'],
+    }
+    function mrWipKind(m) {
+        const code = m?.reserveLocation?.locationCode
+        const t = String(m?.reserveLocation?.type || m?.reserveLocation?.typeName
+            || (code ? (_locNameMap.get(code)?.typeName || _locNameMap.get(code)?.type) : '') || '').trim().toLowerCase()
+        return t === 'wip' ? 'in' : t === 'production' ? 'out' : null
+    }
+    const MR_TYPE_FIXED  = Object.entries(MR_TYPE_LABELS).map(([v, name]) => ({ value: Number(v), name }))
+    let MR_TYPES = [...MR_TYPE_FIXED]   // [{ value, name }] — fixed + value อื่นที่ GET /material-requests/type ส่งมาเพิ่ม
+    let mrTypeFilter = null     // value ของ type ที่เลือก (null = ทุก type)
+
+    // [{name, value}] → เรียงตาม value — ใช้ร่วมกันทั้ง status-type และ type
+    function mrNormEnumList(r) {
+        return (Array.isArray(r) ? r : (r?.data ?? [])).filter(x => x?.name != null)
+            .sort((a, b) => (Number(a.value) || 0) - (Number(b.value) || 0))
+    }
+    function mrLoadFilterEnums() {
+        api('/material-requests/status-type', 'GET').then(r => {
+            const list = mrNormEnumList(r).map(x => x.name)
+            if (!list.length) return
+            MR_STATUSES = list
+            _mrStatusFromApi = true
+        }).catch(err => console.warn('[Order] status-type', err?.message))
+        api('/material-requests/type', 'GET').then(r => {
+            // รวม value จาก API กับ MR_TYPE_LABELS (API ยังไม่มี 3 และชื่อ 2 เป็น "WIPPRING") — ชื่อที่โชว์ใช้ MR_TYPE_LABELS ก่อนเสมอ
+            const byVal = new Map(MR_TYPE_FIXED.map(t => [t.value, t]))
+            mrNormEnumList(r).forEach(t => { const v = Number(t.value); if (!byVal.has(v)) byVal.set(v, { value: v, name: t.name }) })
+            MR_TYPES = [...byVal.values()].sort((a, b) => a.value - b.value)
+            if (MR_DATA.length) mrRender()
+        }).catch(err => console.warn('[Order] type', err?.message))
+    }
     let _mrExpanded = new Set() // materialRequestId ที่กำลังขยายดู reservations อยู่
 
     let mrPage      = 1
@@ -966,6 +1015,23 @@
     function mrStatusBadge(status) {
         const key = (status || '').toLowerCase()
         return `<span class="ord-badge ${key}"><span class="dot"></span>${status}</span>`
+    }
+
+    // คอลัมน์ Type — m.type เป็นเลข (เช่น 2) แปลงเป็นชื่อจาก MR_TYPES (GET /material-requests/type) / ยังไม่มีชื่อ = โชว์เลขไปก่อน
+    function mrTypeBadge(m) {
+        const type = m?.type
+        if (type == null || type === '') return '<span style="color:var(--t3)">-</span>'
+        const t    = MR_TYPES.find(x => Number(x.value) === Number(type))
+        let name   = t?.name ?? `Type ${type}`
+        let styleKey = Number(type)
+        if (Number(type) === 2) {   // WIP → บอกฝั่ง IN / OUT จาก reserveLocation
+            const k = mrWipKind(m)
+            if (k === 'in')  { name = 'WIP IN';  styleKey = 'wipIn' }
+            if (k === 'out') { name = 'WIP OUT'; styleKey = 'wipOut' }
+        }
+        const [bg, fg, icon] = MR_TYPE_STYLE[styleKey] ?? ['var(--blue-lt)', 'var(--blue)', 'bi-tag-fill']
+        return `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;background:${bg};color:${fg}">
+            <i class="bi ${icon}" style="font-size:11px"></i>${mrEsc(name)}</span>`
     }
 
     function mrFmtDateTime(d) {
@@ -988,6 +1054,7 @@
     }
 
     async function mrInit() {
+        mrLoadFilterEnums()   // ตัวเลือก Status / Type filter — ไม่ต้องรอ ยิงคู่ขนานกับโหลดตาราง
         if (!_locNameMap.size) await loadLocation()   // ต้องมี location ทั้งหมดไว้ให้ locName() แปล code -> ชื่อ location ในตาราง reservations
         createWorkOrderAutocomplete({
             inputId: 'mrWoInput', dropdownId: 'mrWoDd',
@@ -1026,13 +1093,14 @@
         const keyword = (document.getElementById('mrKeywordInput')?.value || '').trim()
         if (keyword) parts.push(`search=${encodeURIComponent(keyword)}`)
         if (mrStatusFilter) parts.push(`status=${encodeURIComponent(mrStatusFilter)}`)
+        if (mrTypeFilter != null) parts.push(`type=${encodeURIComponent(mrTypeFilter)}`)
         return parts.join('&')
     }
 
     // จุดเดียวที่ยิง GET /material-requests — ทุกการเปลี่ยนหน้า/page size/filter เรียกจุดนี้ซ้ำเสมอ (server-side pagination จริง)
     async function mrFetch() {
         const body = document.getElementById('mrTableBody')
-        body.innerHTML = `<tr><td colspan="9"><div class="empty-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div></td></tr>`
+        body.innerHTML = `<tr><td colspan="10"><div class="empty-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div></td></tr>`
         try {
             const res  = await api(`/material-requests?${mrBuildQuery()}`, 'GET')
             MR_DATA      = res?.data ?? []
@@ -1045,7 +1113,7 @@
             ordToast('โหลด Material Request ไม่สำเร็จ')
         }
         MR_DATA.forEach(m => { if (m.status) _mrKnownStatuses.add(m.status) })
-        MR_STATUSES = [..._mrKnownStatuses]
+        if (!_mrStatusFromApi) MR_STATUSES = [..._mrKnownStatuses]   // fallback ตอน status-type ยังไม่มา/ยิงไม่ผ่าน
         mrUpdateContextLabel()
         mrRender()
     }
@@ -1263,6 +1331,7 @@
             <tr class="mr-main-row" style="cursor:pointer" onclick="mrToggleExpand(${m.materialRequestId})">
                 <td style="text-align:center"><i class="bi bi-chevron-${expanded ? 'down' : 'right'}" style="color:var(--t3);font-size:12px"></i></td>
                 <td><span class="ord-mono">${m.materialRequestId}</span></td>
+                <td>${mrTypeBadge(m)}</td>
                 <td><span class="ord-mono">${mrEsc(m.workOrder?.moNumber ?? '-')}</span></td>
                 <td>
                     <div class="ord-item-text">
@@ -1284,12 +1353,12 @@
             ${expanded ? `
             <tr class="mr-detail-row">
                 <td></td>
-                <td colspan="8" style="background:var(--panel-bg,#f8fafc);padding:10px 14px 14px">
+                <td colspan="9" style="background:var(--panel-bg,#f8fafc);padding:10px 14px 14px">
                     ${mrReservationRowsHtml(m)}
                 </td>
             </tr>` : ''}`
         }).join('')
-            : `<tr><td colspan="9"><div class="empty-state">No material requests found</div></td></tr>`
+            : `<tr><td colspan="10"><div class="empty-state">No material requests found</div></td></tr>`
 
         const start = (mrPage - 1) * mrPageSize
         document.getElementById('mrPagInfo').textContent = mrTotal ? `Showing ${start + 1}–${Math.min(start + rows.length, mrTotal)} of ${mrTotal}` : 'No records'
@@ -1364,7 +1433,32 @@
     document.addEventListener('click', e => {
         const wrap = document.getElementById('mrStatusFilterTrigger')
         if (wrap && !wrap.contains(e.target)) document.getElementById('mrStatusFilterDd').style.display = 'none'
+        const tWrap = document.getElementById('mrTypeFilterTrigger')
+        if (tWrap && !tWrap.contains(e.target)) document.getElementById('mrTypeFilterDd').style.display = 'none'
     })
+
+    function mrToggleTypeDd() {
+        const dd = document.getElementById('mrTypeFilterDd')
+        if (dd.style.display !== 'none') { dd.style.display = 'none'; return }
+        const items = [{ value: null, name: 'All Type' }, ...MR_TYPES]
+        dd.innerHTML = items.map(t => {
+            const active = (t.value == null && mrTypeFilter == null) || (t.value != null && Number(t.value) === mrTypeFilter)
+            return `<div onclick="event.stopPropagation();mrPickType(${t.value == null ? 'null' : Number(t.value)})"
+                 style="padding:9px 14px;font-size:13px;cursor:pointer;${active ? 'background:var(--blue-lt);color:var(--blue);font-weight:700' : 'color:var(--text)'}"
+                 onmouseover="this.style.background='#f5f7ff'" onmouseout="this.style.background='${active ? 'var(--blue-lt)' : 'transparent'}'">
+                ${mrEsc(t.name)}
+            </div>`
+        }).join('') + (MR_TYPES.length ? '' : `<div style="padding:9px 14px;font-size:12px;color:var(--t3)">กำลังโหลด…</div>`)
+        dd.style.display = 'block'
+    }
+    function mrPickType(value) {
+        mrTypeFilter = value == null ? null : Number(value)
+        const t = MR_TYPES.find(x => Number(x.value) === mrTypeFilter)
+        document.getElementById('mrTypeFilterLabel').textContent = t ? t.name : 'All Type'
+        document.getElementById('mrTypeFilterDd').style.display = 'none'
+        mrPage = 1
+        mrFetch()
+    }
 
     function mrTogglePageSizeDd() {
         const dd = document.getElementById('mrPageSizeDd')

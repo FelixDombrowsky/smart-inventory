@@ -22,7 +22,11 @@ const FIELD_LABELS = {
     lotNo:           'LOT NO',
     uniqueId:        'UNIQUE ID',
     productionArea:  'AREA',
+    matPalletNo:     'PALLET NO',
+    materialRequestSessionNo: 'MR SESSION NO',
+    materialRequestCreatedAt: 'MR CREATED AT',
     createdAt:       'CREATED AT',
+    createdBy:       'CREATED BY',
     printedAt:       'PRINTED AT',
 }
 const ALL_FIELD_KEYS    = Object.keys(FIELD_LABELS)
@@ -73,6 +77,7 @@ function fmtQty(v) {
 function resolveFieldValue(k, data) {
     if (k === 'productionArea') return data._productionAreaName || data[k] || ''
     if (k === 'createdAt')      return fmtCreatedAt(data[k])
+    if (k === 'materialRequestCreatedAt') return fmtCreatedAt(data[k])
     if (k === 'printedAt')      return fmtCreatedAt(data[k])   // ตั้งค่าจริงตอนกำลังจะส่งพิมพ์เท่านั้น (ดู rebuild ZPL ก่อน print ในแต่ละหน้า) preview ก่อนหน้านั้นจะว่างไว้ก่อน
     if (k === 'quantity')       return fmtQty(data[k])
     return data[k] ?? ''

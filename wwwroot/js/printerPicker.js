@@ -79,7 +79,9 @@ function printerRowHtml(p, opts = {}) {
 // ต้องมี DOM ตาม convention เดียวกับ PrintQR: .rp-pd-wrap > .rp-pd-trigger (มี dot/name/ip ข้างใน) + .rp-pd-menu, input hidden เก็บ ip ที่เลือก
 // bluetooth:true = ต่อท้ายรายการด้วยเครื่องพิมพ์โหมด Bluetooth (Web Serial) ที่ user เพิ่มไว้ + แถว "Add Printer" — หน้าที่เปิดต้องโหลด
 // js/bluetoothPrinter.js ด้วย และจุดสั่งพิมพ์ต้องเรียก printerSend() แทน api('/printer/send') (ค่าใน hidden จะเป็น id "bt:…" ไม่ใช่ ip)
-function createPrinterPicker({ triggerId, menuId, hiddenId, dotId, nameId, ipId, isAdmin = false, filterByPermission = true, bluetooth = false, onSelect }) {
+// pickDefault = (printers) => printer | null — ยังไม่ได้เลือก printer: ให้หน้านั้นเลือกตัว default เอง (เช่น WIP เลือก printer ที่อยู่ Location Type WIP)
+//   คืน null = ใช้กฎเดิม (มีเครื่องเดียว + ไม่ใช่ Admin → auto-select) / ไม่ส่งมา = พฤติกรรมเดิมทุกอย่าง
+function createPrinterPicker({ triggerId, menuId, hiddenId, dotId, nameId, ipId, isAdmin = false, filterByPermission = true, bluetooth = false, onSelect, pickDefault = null }) {
     let printers  = []
     let statusMap = {}
     let loaded    = false   // _apply() รอบแรกผ่านแล้ว — กัน render จากฝั่ง Bluetooth ทับข้อความ "Loading…" ก่อน printer ปกติโหลดเสร็จ
@@ -202,6 +204,8 @@ function createPrinterPicker({ triggerId, menuId, hiddenId, dotId, nameId, ipId,
             // เลือก printer ไว้อยู่แล้ว — render() แก้แค่รายการใน dropdown เฉยๆ ต้อง sync จุดสถานะบน trigger เองด้วย
             // ไม่งั้น status ใหม่ที่ fetch มา (เช่น จาก offline → online) จะไม่ขึ้นที่ trigger จนกว่าจะเลือกใหม่
             _syncSelectedDot()
+        } else if (pickDefault && pickDefault(printers)?.printerIp) {
+            selectByIp(pickDefault(printers).printerIp)
         } else if (!isAdmin && printers.length === 1) {
             // ยังไม่เคยเลือก printer ไว้ในหน้านี้ + มี printer ให้เห็นแค่เครื่องเดียว (myPrinter = 1) — auto-select ให้เลย
             // แต่ถ้ามีมากกว่า 1 เครื่อง (รวมถึง Admin ที่เห็นทุกเครื่อง) ไม่ auto-select ให้ บังคับให้เลือกเองกัน human error (มือลั่นกด print เครื่องแรกที่ auto มาให้)

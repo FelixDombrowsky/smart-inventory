@@ -119,7 +119,18 @@
             <div class="sf-nav-group" id="navGroupConsume">
                 <!-- icon ขวดเคมี (Erlenmeyer) — Bootstrap Icons 1.11.3 ยังไม่มี flask เลยใช้ SVG แทน ขนาด/สีตาม <i> เหมือน icon อื่น (1em + currentColor) -->
                 <a class="sf-link" id="consumeStockNav" href="Inventory/ConsumeStock"><i class="bi"><svg viewBox="0 0 16 16" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="display:block"><rect x="5" y="1" width="6" height="2.4" rx=".6"/><path d="M6.2 3.4v3.3L2.3 13.2a1.2 1.2 0 0 0 1 1.8h9.4a1.2 1.2 0 0 0 1-1.8L9.8 6.7V3.4"/><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4.2 10h7.6l1.7 3a.6.6 0 0 1-.5.9H3a.6.6 0 0 1-.5-.9zM6 11.7a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0zM8.6 12.9a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0z"/></svg></i><span class="sf-nav-label nav-label">Consume Stock</span></a>
-                <a class="sf-link" id="wipNav" href="Inventory/WIP"><i class="bi bi-boxes"></i><span class="sf-nav-label nav-label">WIP</span></a>
+            </div>
+            <!-- WIP — ปุ่มเดียว กดแล้วเปิดแผงด้านข้าง 2 หน้าย่อย: Order (หน้าสั่ง/รับงาน WIP) / Dashboard (แบบเดียวกับ Dashboards) -->
+            <div class="sf-nav-group sf-tools" id="navGroupWip">
+                <button type="button" class="sf-link sf-tools-btn" id="wipBtn" onclick="toggleNavFly(this)"
+                        aria-haspopup="true" aria-expanded="false" aria-controls="wipFlyout">
+                    <i class="bi bi-boxes"></i><span class="sf-nav-label pill-group-title">WIP</span><i class="bi bi-chevron-right sf-tools-caret" aria-hidden="true"></i>
+                </button>
+                <div class="sf-tools-fly" id="wipFlyout" role="menu" aria-labelledby="wipBtn">
+                    <div class="sf-tools-head">WIP</div>
+                    <a class="sf-link" id="wipNav" href="Inventory/WipOrder" role="menuitem"><i class="bi bi-cart3"></i><span class="sf-nav-label nav-label">Order</span></a>
+                    <a class="sf-link" id="wipDashboardNav" href="Inventory/WipDashboard" role="menuitem"><i class="bi bi-speedometer2"></i><span class="sf-nav-label nav-label">Dashboard</span></a>
+                </div>
             </div>
             <div class="sf-nav-group" id="navGroupInventory">
                 <div class="sf-nav-head pill-group-title">Inventory</div>
@@ -271,6 +282,7 @@
     <script src="js/config.js"></script>
     <script src="js/api.js"></script>
     <script src="js/consumeStock.config.js"></script>
+    <script src="js/wipNotice.js"></script>
     <script src="js/printerCache.js"></script>
     <script src="js/i18n.js"></script>
     <script src="js/notifications.js" asp-append-version="true"></script>
@@ -515,6 +527,7 @@
             ["printQrNav",           "printQrNavMobile"],
             ["orderNav",             "orderNavMobile"],
             ["wipNav",               "wipNavMobile"],
+            ["wipDashboardNav",      "wipDashboardNavMobile"],
             ["consumeStockNav",      "consumeStockNavMobile"],
             ["searchNav",            "searchNavMobile"],
         ];
@@ -534,7 +547,8 @@
             masterManagementNav: 'Inventory/MasterManagement',
             printQrNav:          'Inventory/PrintQR',
             orderNav:            'Inventory/Order',
-            wipNav:              'Inventory/WIP',
+            wipNav:              'Inventory/WipOrder',
+            wipDashboardNav:     'Inventory/WipDashboard',
             consumeStockNav:     'Inventory/ConsumeStock',
             searchNav:           'Inventory/Search',
         };
@@ -554,7 +568,8 @@
             { perm: "WMS.UI.Page.Master",       nav: "masterManagementNav" },
             { perm: "WMS.UI.Page.Print",        nav: "printQrNav"          },
             { perm: "WMS.UI.Page.Order",        nav: "orderNav"            },
-            { perm: "WMS.UI.Page.WIP",          nav: "wipNav"              },
+            { perm: "WMS.UI.Page.WIP",          nav: "wipNav"              },   // WIP → Order
+            { perm: "WMS.UI.Page.WIP",          nav: "wipDashboardNav"     },   // WIP → Dashboard (สิทธิ์เดียวกัน)
             { perm: "WMS.UI.Page.Consume_Stock", nav: "consumeStockNav"    },   // เบิกเข้า/เบิกออก Part ที่สนใจ
             { perm: "WMS.UI.Page.Search",       nav: "searchNav"           },   // ค้นหา W/O ที่ Part รับเข้าได้
         ];
@@ -604,7 +619,8 @@
         // ชื่อหัวกลุ่มแปลตาม NAV_LABELS / ตอน sidebar ย่อเหลือไอคอน ใช้ title ของลิงก์เป็น tooltip ชื่อหน้า
         const NAV_GROUPS = {
             navGroupDashboards: ["dashboardNav", "OpDashboardNav", "lineDashboardNav"],
-            navGroupConsume:    ["consumeStockNav", "wipNav"],
+            navGroupConsume:    ["consumeStockNav"],
+            navGroupWip:        ["wipNav", "wipDashboardNav"],
             navGroupInventory:  ["lotsNav", "workOrdersNav", "transactionsNav"],
             navGroupOperations: ["receiveNav", "moveNav", "splitNav", "mergeNav", "assemblyNav", "printQrNav"],
             navGroupOther:      ["orderNav", "searchNav", "masterManagementNav"],
@@ -750,6 +766,7 @@
 
             applyNavVisibility(user.roles, user.permissions)
             sfInitConsumeNotice(user)
+            if (typeof wipNoticeInit === 'function') wipNoticeInit(user)   // แจ้งเตือน WIP (Provider / Customer) — js/wipNotice.js
 
         }
 
@@ -855,6 +872,7 @@
                 if (typeof window.onLangChange === 'function') {
                     try { window.onLangChange(lang) } catch (err) { console.warn('onLangChange:', err) }
                 }
+                if (typeof wipNoticeRerender === 'function') wipNoticeRerender()   // Modal แจ้งเตือน WIP (js/wipNotice.js) ถ้าเปิดอยู่
             }
             window.toggleLang = function() {
                 const current = localStorage.getItem(LANG_KEY) || 'en'

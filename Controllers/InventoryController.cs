@@ -46,7 +46,19 @@ public class InventoryController : Controller
         return View();
     }
 
+    // WIP — เมนูมี 2 หน้าย่อย: Order (หน้าสั่ง/รับงาน WIP เดิม) / Dashboard
+    // path เดิม /Inventory/WIP → ส่งต่อไป /Inventory/WipOrder (กัน bookmark / ลิงก์เก่าพัง)
     public IActionResult WIP()
+    {
+        return RedirectToAction(nameof(WipOrder));
+    }
+
+    public IActionResult WipOrder()
+    {
+        return View("WIP");
+    }
+
+    public IActionResult WipDashboard()
     {
         return View();
     }

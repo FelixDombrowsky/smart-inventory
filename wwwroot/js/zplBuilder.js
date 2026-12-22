@@ -99,7 +99,9 @@ function applyWorkOrderByLayout(data, cfg) {
     const cur  = data._curWo || ''
     const init = data._initWo || cur
     if (layoutUsesSubWorkOrder(cfg)) {
-        data.workOrder    = cur && cur !== init ? cur : '-'
+        // _mainWo = Main MO ที่คำนวณแล้ว (หน้า Lots — lotsSmtMo) ใช้แทน current ถ้ามี
+        // cur = "UNASSIGN" (Single W/O ที่ยังไม่ Change W/O) = ไม่มี Main → "-"
+        data.workOrder    = data._mainWo !== undefined ? (data._mainWo || '-') : cur && cur !== init && cur.toUpperCase() !== 'UNASSIGN' ? cur : '-'
         data.subWorkOrder = init || '-'
     } else {
         data.workOrder    = cur

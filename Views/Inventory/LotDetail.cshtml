@@ -87,6 +87,8 @@
                 <div class="info-row"><span class="info-label" data-i18n="rawBarcode">Raw Barcode</span>
                     <span class="info-val mono small flex">
                         <span id="infoRawBarcode">—</span>
+                        <!-- Lot SMT- : default แสดง raw ที่แก้ quantity ตาม on-hand แล้ว / กดสลับดู raw เดิมจาก API (ซ่อนถ้า raw ไม่ต่างกัน) -->
+                        <button type="button" class="ld-raw-toggle" id="btnRawOriginal" hidden onclick="toggleRawOriginal()">View Original</button>
                         <!-- แปล Raw Barcode ผ่าน /label/parse แล้วโชว์ใน modal (ซ่อนจนกว่าจะมี raw barcode) -->
                         <button type="button" class="ld-parse-btn" id="btnParseRaw" hidden onclick="openRawParseModal()" title="Parse Raw Barcode" aria-label="Parse Raw Barcode">
                             <i class="bi bi-upc-scan"></i>
@@ -160,8 +162,10 @@
 <script src="js/itemTypeMeta.js"></script>
 <script src="js/transactionTypeMeta.js"></script>
 <script src="js/zplBuilder.js"></script>
+<script src="js/rawBarcodeTemplate.js"></script>
+<script src="js/smtWorkOrder.js"></script>
 <script>
-    const LOT = new URL(location.href).searchParams.get('lot') || ''
+    const LOT =new URL(location.href).searchParams.get('lot') || ''
 
     // คำแปลของหน้านี้ (LOTDETAIL_LABELS มาจาก js/i18n.js) — เรียก ldDict() สดทุกจุดที่สร้างข้อความแทน hardcode
     function ldDict() { return LOTDETAIL_LABELS[getCurrentLang()] || LOTDETAIL_LABELS.en }
@@ -308,6 +312,42 @@
         if (e.key === 'ArrowRight') lightboxStep(1)
     })
 
+    // ── Raw Barcode: Lot SMT- แสดง raw (format SMT) แบบเดียวกับคอลัมน์ Raw Barcode หน้า Lots (smtWorkOrder.js)
+    //    quantity = on-hand / barcodeSerial = เลข Lot นี้ / subWorkder = MO ที่แสดง (รู้หลังโหลด Family Tree เสร็จ — วาดซ้ำ)
+    //    กด View Original = raw ที่ได้จาก API จริง / raw ใน DB ไม่เปลี่ยน
+    let _rawView = { original: '', updated: '', showOriginal: false }
+
+    function setRawBarcode(lot) {
+        const original = String(lot.rawBarcode ?? lot.rawBarCode ?? '').trim()
+        const smtLot   = { ...lot, lotNo: String(lot.lotNo ?? LOT).trim() }
+        const isSmtLot = smtIsLot(smtLot) && !!original
+        const build    = () => isSmtLot ? smtLabelFields(smtLot, { qty: lot.onHandQty ?? undefined }).rawBarCode : original
+        const apply    = () => {
+            _rawView.updated = build()
+            document.getElementById('btnRawOriginal').hidden = !original || _rawView.updated === original
+            renderRawBarcode()
+        }
+        _rawView = { original, updated: original, showOriginal: false }
+        apply()
+        // lot SMT- เท่านั้นที่เรียก Family Tree — โหลดเสร็จแล้วยังเป็น lot เดิม = วาด MO ที่แสดงลง raw
+        if (isSmtLot) smtLoadFamily([smtLot], { onlySmtLots: true }).catch(() => {})
+            .then(() => { if (_rawView.original === original) apply() })
+    }
+
+    function renderRawBarcode() {
+        const { original, updated, showOriginal } = _rawView
+        document.getElementById('infoRawBarcode').textContent = (showOriginal ? original : updated) || '—'
+        const btn = document.getElementById('btnRawOriginal')
+        btn.textContent = showOriginal ? 'View Updated' : 'View Original'
+        btn.classList.toggle('active', showOriginal)
+        btn.title = showOriginal ? 'แสดง Raw Barcode ที่แก้ Qty ตาม lot แล้ว' : 'แสดง Raw Barcode เดิมจาก API'
+    }
+
+    function toggleRawOriginal() {
+        _rawView.showOriginal = !_rawView.showOriginal
+        renderRawBarcode()
+    }
+
     // ── Raw Barcode → /label/parse → modal: โชว์ response body ดิบๆ ทั้งก้อน (JSON จัดย่อหน้า) ตามที่ backend ส่งมา ──
     let _rawParseCache = null   // { raw, res } — กดเปิดซ้ำไม่ต้องยิงใหม่ (raw barcode ของ lot ไม่เปลี่ยนระหว่างอยู่หน้านี้)
 
@@ -448,7 +488,7 @@
             document.getElementById('infoPO').textContent           = lot.po           || '—'
             document.getElementById('infoInventoryNo').textContent  = lot.inventoryNo  || '—'
             document.getElementById('infoTraceId').textContent      = lot.traceId      || '—'
-            document.getElementById('infoRawBarcode').textContent   = lot.rawBarcode   || '—'
+            setRawBarcode(lot)
             document.getElementById('btnParseRaw').hidden          = !lot.rawBarcode
             document.getElementById('infoCreatedAt').textContent    = lot.createdAt ? fmtDate(lot.createdAt).full : '—'
             document.getElementById('infoLocationEnteredAt').textContent  = lot.locationEnteredAt   ? fmtDate(lot.locationEnteredAt).full   : '—'
@@ -562,6 +602,19 @@
                </div>`
             : `<span class="no-photo">—</span>`
 
+        // Session No. — ปุ่มกดเพื่อ drop-down รายการ transaction ทั้ง session ใต้ tl-detail (toggleTxSession)
+        let sessionRow = ''
+        if (x.sessionNo) {
+            _txSessionMap[x.id] = x.sessionNo
+            sessionRow = `
+                        <div class="tl-detail-row">
+                            <i class="bi bi-clock-history" style="font-size:12px"></i>
+                            <button type="button" class="tl-link tl-session" id="sessBtn_${x.id}" onclick="toggleTxSession(${x.id})" title="${ldDict().sessionTooltip}">
+                                ${escHtml(x.sessionNo)}<i class="bi bi-chevron-down"></i>
+                            </button>
+                        </div>`
+        }
+
         return `
         <div class="tl-item ${isCurrent ? 'current' : ''}">
             <div class="tl-dot">${txTypeIcon(x.transactionType, 18)}</div>
@@ -585,12 +638,79 @@
                             @* <span>BY :</span> *@
                             <strong>${x.performedBy ?? '—'}</strong>
                         </div>
+                        ${x.remark ? `<div class="tl-detail-row">
+                            <i class="bi bi-chat-left-text" style="font-size:12px"></i>
+                            <span>${escHtml(x.remark)}</span>
+                        </div>` : ''}
                         ${_ldSkipRowHtml(x.skipOptions)}
+                        ${sessionRow}
                     </div>
                     ${imgCell}
                 </div>
+                ${x.sessionNo ? `<div class="tl-sess-panel" id="sessPanel_${x.id}" hidden></div>` : ''}
             </div>
         </div>`
+    }
+
+    // ── Session drop-down — ดึง transaction ทั้งหมดที่ sessionNo เดียวกัน (POST /transaction/get { sessionNo }) มาโชว์ใต้ tl-detail
+    // cache ต่อ sessionNo (ล้างทุกครั้งที่ loadTimeline) — กรอง sessionNo ซ้ำฝั่ง client อีกชั้นเหมือน Dashboard.cshtml (ไม่เชื่อว่า backend กรองให้เสมอ)
+    let _txSessionMap  = {}
+    let _sessTxCache   = {}
+    async function toggleTxSession(txId) {
+        const sessionNo = _txSessionMap[txId]
+        const panel = document.getElementById('sessPanel_' + txId)
+        const btn   = document.getElementById('sessBtn_' + txId)
+        if (!sessionNo || !panel) return
+
+        if (!panel.hidden) { panel.hidden = true; btn?.classList.remove('open'); return }
+        panel.hidden = false
+        btn?.classList.add('open')
+
+        const d = ldDict()
+        if (!_sessTxCache[sessionNo]) {
+            panel.innerHTML = `<div class="tl-sess-msg"><span class="spinner-border spinner-border-sm me-2"></span>${d.sessionLoading}</div>`
+            try {
+                const res = await api('/transaction/get', 'POST', { sessionNo, page: 1, pageSize: 200, sortBy: 'createdAt', desc: false })
+                _sessTxCache[sessionNo] = (res?.data || []).filter(t => t.sessionNo === sessionNo)
+            } catch (err) {
+                console.error('toggleTxSession:', err)
+                panel.innerHTML = `<div class="tl-sess-msg" style="color:var(--red)">${d.loadFailed}: ${escHtml(err.message)}</div>`
+                return
+            }
+        }
+        panel.innerHTML = renderSessionPanel(sessionNo, _sessTxCache[sessionNo])
+    }
+
+    function renderSessionPanel(sessionNo, txns) {
+        const d = ldDict()
+        const head = `<div class="tl-sess-head">
+                <i class="bi bi-clock-history"></i><b>${escHtml(sessionNo)}</b>
+                <span class="tl-sess-count">${txns.length} ${d.sessionTxCount}</span>
+            </div>`
+        if (!txns.length) return head + `<div class="tl-sess-msg">${d.sessionEmpty}</div>`
+
+        const rows = [...txns]
+            .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+            .map(t => {
+                const isSelf  = t.lotNo === LOT
+                const fromB   = locBadgeForCode(t.fromLocation)
+                const toB     = locBadgeForCode(t.toLocation)
+                const locHtml = (fromB || toB)
+                    ? `${fromB}${fromB && toB ? `<i class="bi bi-arrow-right tl-arrow"></i>` : ''}${toB}` : ''
+                const lotHtml = isSelf
+                    ? `<span class="tl-sess-lot" style="color:var(--navy)">${escHtml(t.lotNo ?? '—')}</span><span class="tl-sess-self">${d.thisLot}</span>`
+                    : `<a class="tl-sess-lot" href="Inventory/LotDetail?lot=${encodeURIComponent(t.lotNo ?? '')}">${escHtml(t.lotNo ?? '—')}</a>`
+                const dt = fmtDate(t.createdAt)
+                return `<div class="tl-sess-row${isSelf ? ' self' : ''}">
+                    <span class="tl-badge" style="${txTypeBadgeStyle(t.transactionType)}">${escHtml(t.transactionType ?? '—')}</span>
+                    ${lotHtml}
+                    ${t.itemPartNo ? `<span class="tl-sess-part">${escHtml(t.itemPartNo)}</span>` : ''}
+                    ${qtyDisplay(fmt(t.quantity), t.transactionType)}
+                    ${locHtml}
+                    <span class="tl-sess-time">${dt.time}</span>
+                </div>`
+            }).join('')
+        return head + rows
     }
 
     // ── Render: print history event (Print / Re-Print) ──
@@ -706,8 +826,10 @@
             // Sort ใหม่ → เก่า (รวม transaction กับ print history เข้าด้วยกันตามเวลาจริง)
             rows.sort((a, b) => new Date(b.at) - new Date(a.at))
 
-            txImagesMap  = {}
-            _printZplMap = {}
+            txImagesMap   = {}
+            _printZplMap  = {}
+            _txSessionMap = {}
+            _sessTxCache  = {}
             const html = rows.map((row, idx) =>
                 row.kind === 'print' ? renderPrintItem(row.raw, idx) : renderTxItem(row.raw, idx)
             ).join('')

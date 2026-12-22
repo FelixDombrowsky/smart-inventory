@@ -1005,6 +1005,7 @@
                         <th style="text-align:center" data-i18n="colConsumed">Consumed</th>
                         <th style="text-align:center" data-i18n="colAvailable">Available</th>
                         <th data-i18n="colPrintStatus">Print Status</th>
+                        <th id="lotThCreatedAt" style="cursor:pointer;user-select:none;white-space:nowrap" onclick="toggleCreatedAtSort()" title="Sort" data-i18n="colCreatedAt">Created At</th>
                         <th id="lotThLastPrinted" style="cursor:pointer;user-select:none;white-space:nowrap" onclick="toggleLastPrintedSort()" title="Sort" data-i18n="colLastPrinted">Last Printed</th>
                         <th class="no-sort" style="text-align:center;width:60px" data-i18n="colAction">Action</th>
                     </tr>
@@ -2364,6 +2365,22 @@
             badge.textContent = `${total} W/O`
             badge.style.display = ''
 
+            // outputQty/targetQty จาก /workorder/tree ไม่ตรงกับค่าจริง — ดึงจาก GET /workorder (exact match moNumber) มาทับทุก node
+            // ถ้าดึงไม่ได้/ไม่เจอ → ใช้ค่าจาก tree เดิม
+            const allNodes = []
+            const walk = n => { allNodes.push(n); (n.children || []).forEach(walk) }
+            roots.forEach(walk)
+            await Promise.all(allNodes.map(async n => {
+                try {
+                    const r  = await api(`/workorder?Page=1&PageSize=5&WorkOrder=${encodeURIComponent(n.moNumber)}`, 'GET')
+                    const wo = (r?.data?.data || []).find(w => w.moNumber === n.moNumber)
+                    if (wo) {
+                        if (wo.outputQty != null) n.outputQty = wo.outputQty
+                        if (wo.targetQty != null) n.targetQty = wo.targetQty
+                    }
+                } catch (_) {}
+            }))
+
             // root ตัวแรก = tree หลัก, ที่เหลือ (ถ้า parentMoNumber ไม่ใช่ null) = กำพร้า หา parent ใน tree ไม่เจอ
             const [main, ...rest] = roots
             const orphans = rest.filter(r => r.parentMoNumber)
@@ -2818,6 +2835,29 @@
     // ตัวเดียว (paginate ตาม item น้อยกว่ามาก) แล้ว flatten lotDetails[] เก็บไว้ที่ _allFlatLots
     // ส่วน Location Type filter กรองฝั่ง frontend ล้วนๆ (ข้อมูลครบอยู่แล้ว) ไม่ต้องยิง API ใหม่ทุกครั้งที่เปลี่ยน filter
     let _allFlatLots = []
+
+    // createdAt ของแต่ละ lot ใน W/O นี้ — get-stock-summary ไม่ได้ส่งมา ต้องดึงจาก POST /inventory/lots (filter workOrder)
+    // ยิงหน้าแรกเพื่อรู้ totalPages แล้วยิงหน้าที่เหลือพร้อมกัน คืนเป็น map { lotNo: createdAt }
+    // ถ้าพังคืน {} เฉยๆ ให้คอลัมน์ Created At ขึ้น "—" แทนที่จะทำให้ทั้งหน้าโหลดไม่ขึ้น
+    async function _fetchLotCreatedAtMap(workOrder) {
+        const map = {}
+        if (!workOrder) return map
+        try {
+            const body     = { workOrder, page: 1, pageSize: 200 }
+            const first    = await api("/inventory/lots", "POST", body)
+            let rows       = first?.data || []
+            const pages    = first?.totalPages || 1
+            if (pages > 1) {
+                const rest = await Promise.all(
+                    Array.from({ length: pages - 1 }, (_, i) => api("/inventory/lots", "POST", { ...body, page: i + 2 }))
+                )
+                rest.forEach(r => { rows = rows.concat(r?.data || []) })
+            }
+            rows.forEach(r => { if (r.lotNo && r.createdAt) map[r.lotNo] = r.createdAt })
+        } catch (_) {}
+        return map
+    }
+
     async function loadLots() {
         const mo   = getMo()
         const body = { workOrder: mo, page: 1, pageSize: 50, desc: true }
@@ -2855,12 +2895,18 @@
                     locationId:     ld.locationId,
                     locationTypeId: ld.locationTypeId,
                     status:         ld.status,
-                    packageNo:      ld.packageNo
+                    packageNo:      ld.packageNo,
+                    createdAt:      null   // เติมทีหลังจาก /inventory/lots (get-stock-summary ไม่มี createdAt)
                 })
             })
         })
 
-        await loadWolImages(Object.keys(allPartInfo))   // โหลดรูปจริงจาก /master/items ก่อน แล้วค่อย render กัน src ว่างตอนแรก
+        // โหลดรูป + createdAt ของ lot พร้อมกัน ไม่ต้องรอต่อคิวกัน
+        const [, createdAtByLot] = await Promise.all([
+            loadWolImages(Object.keys(allPartInfo)),   // โหลดรูปจริงจาก /master/items ก่อน แล้วค่อย render กัน src ว่างตอนแรก
+            _fetchLotCreatedAtMap(mo)
+        ])
+        _allFlatLots.forEach(l => { l.createdAt = createdAtByLot[l.lotNo] || null })
         _refreshLotItemTypeOptions()
         _refreshLocationTypeOptions()
         applySummaryFilters()
@@ -3276,25 +3322,38 @@
         return `<span style="color:var(--t2);font-size:12px;white-space:nowrap">${fmtDateTime(d.printedAt)}</span>`
     }
 
-    // ── Sort ตามคอลัมน์ Last Printed — ใช้ตัวแปร global ตัวเดียวกันทั้งตาราง Lot Detail (lotTable) และ sub-table ของ Total
-    // Summary tab ที่ expand ดูอยู่ (ไม่แยก state ต่อตาราง เพราะเห็นได้ทีละแท็บอยู่แล้ว) — null = ไม่ sort (ลำดับเดิมจาก backend),
-    // 'desc' = ใหม่สุดก่อน, 'asc' = เก่าสุดก่อน — lot ที่ยังไม่เคยพิมพ์ (printedAt ว่าง) ตกไปอยู่ท้ายสุดเสมอไม่ว่า sort ทิศไหน
-    let _wolLastPrintedSortDir = null
-    function _wolSortLotsByPrintedAt(lots) {
-        if (!_wolLastPrintedSortDir) return lots
-        const dir = _wolLastPrintedSortDir === 'asc' ? 1 : -1
+    // วันที่สร้าง lot — มาจาก lotDetails[].createdAt ของ get-stock-summary (map ไว้ใน loadLots) โชว์คั่นระหว่าง Print Status กับ Last Printed
+    function _wolCreatedAtHtml(createdAt) {
+        if (!createdAt) return '<span style="color:var(--t3)">—</span>'
+        return `<span style="color:var(--t2);font-size:12px;white-space:nowrap">${fmtDateTime(createdAt)}</span>`
+    }
+
+    // ── Sort ตามคอลัมน์วันที่ (Created At / Last Printed) — ใช้ state global ตัวเดียวกันทั้งตาราง Lot Detail (lotTable) และ sub-table
+    // ของ Total Summary tab ที่ expand ดูอยู่ (ไม่แยก state ต่อตาราง เพราะเห็นได้ทีละแท็บอยู่แล้ว) — sort ได้ทีละคอลัมน์เดียว
+    // key: null = ไม่ sort (ลำดับเดิมจาก backend, ค่าเริ่มต้นจนกว่าจะกดหัวคอลัมน์), 'createdAt' | 'printedAt'
+    // dir: 'desc' = ใหม่สุดก่อน, 'asc' = เก่าสุดก่อน — lot ที่ไม่มีค่าวันที่ ตกไปอยู่ท้ายสุดเสมอไม่ว่า sort ทิศไหน
+    // sort ทำหลัง filter search ใน renderLotsPage เสมอ — กด sort ไว้ก่อนแล้วค่อยพิมพ์ search ผลที่กรองแล้วก็ยังเรียงตามเดิม
+    let _wolSortKey = null
+    let _wolSortDir = null
+    function _wolSortValue(l, key) {
+        return key === 'createdAt' ? l.createdAt : _printStatusCache[l.lotNo]?.printedAt
+    }
+    function _wolSortLots(lots) {
+        if (!_wolSortKey || !_wolSortDir) return lots
+        const dir = _wolSortDir === 'asc' ? 1 : -1
         return [...lots].sort((a, b) => {
-            const pa = _printStatusCache[a.lotNo]?.printedAt
-            const pb = _printStatusCache[b.lotNo]?.printedAt
+            const pa = _wolSortValue(a, _wolSortKey)
+            const pb = _wolSortValue(b, _wolSortKey)
             if (!pa && !pb) return 0
             if (!pa) return 1
             if (!pb) return -1
             return (new Date(pa) - new Date(pb)) * dir
         })
     }
-    function _wolLastPrintedSortArrow() {
-        if (_wolLastPrintedSortDir === 'asc')  return ' <i class="bi bi-arrow-up" style="font-size:10px"></i>'
-        if (_wolLastPrintedSortDir === 'desc') return ' <i class="bi bi-arrow-down" style="font-size:10px"></i>'
+    function _wolSortArrow(key) {
+        if (_wolSortKey !== key) return ''
+        if (_wolSortDir === 'asc')  return ' <i class="bi bi-arrow-up" style="font-size:10px"></i>'
+        if (_wolSortDir === 'desc') return ' <i class="bi bi-arrow-down" style="font-size:10px"></i>'
         return ''
     }
 
@@ -3319,7 +3378,7 @@
         const sortedLocEntries = typeOrder.flatMap(type => byType[type])
         return sortedLocEntries.map(([loc, locLots]) => {
             const subOnHand  = locLots.reduce((sum, l) => sum + Number(l.onHandQty || 0), 0)
-            const sortedLots = _wolSortLotsByPrintedAt(locLots)
+            const sortedLots = _wolSortLots(locLots)
             return `
             <div class="loc-group">
                 <div class="loc-group-head">
@@ -3329,7 +3388,7 @@
                 <div class="loc-group-scroll">
                 <table class="sub-table">
                     <thead><tr>
-                        <th>${wolDict().colLotNo}</th><th style="text-align:center">${wolDict().colOnHand}</th><th style="text-align:center">${wolDict().colReserved}</th><th style="text-align:center">${wolDict().colConsumed}</th><th style="text-align:center">${wolDict().colAvailable}</th><th>${wolDict().colLotStatus}</th><th>${wolDict().colPrintStatus}</th><th style="cursor:pointer;user-select:none;white-space:nowrap" onclick="toggleLastPrintedSort()" title="Sort">${wolDict().colLastPrinted}${_wolLastPrintedSortArrow()}</th>
+                        <th>${wolDict().colLotNo}</th><th style="text-align:center">${wolDict().colOnHand}</th><th style="text-align:center">${wolDict().colReserved}</th><th style="text-align:center">${wolDict().colConsumed}</th><th style="text-align:center">${wolDict().colAvailable}</th><th>${wolDict().colLotStatus}</th><th>${wolDict().colPrintStatus}</th><th style="cursor:pointer;user-select:none;white-space:nowrap" onclick="toggleCreatedAtSort()" title="Sort">${wolDict().colCreatedAt}${_wolSortArrow('createdAt')}</th><th style="cursor:pointer;user-select:none;white-space:nowrap" onclick="toggleLastPrintedSort()" title="Sort">${wolDict().colLastPrinted}${_wolSortArrow('printedAt')}</th>
                     </tr></thead>
                     <tbody>
                         ${sortedLots.map(l => {
@@ -3345,6 +3404,7 @@
                                 <td style="${avStyle};text-align:center">${fmt(l.available)}</td>
                                 <td>${_wolLotStatusHtml(l.status)}</td>
                                 <td id="${psId}">${cached ? _psBadgeHtml(cached) : '<span style="color:var(--t3);font-size:11px">⏳</span>'}</td>
+                                <td>${_wolCreatedAtHtml(l.createdAt)}</td>
                                 <td id="${psId}_pat">${_psPrintedAtHtml(cached)}</td>
                             </tr>`
                         }).join('')}
@@ -3355,12 +3415,16 @@
         }).join('')
     }
 
-    // กดหัวคอลัมน์ Last Printed — สลับทิศ sort แล้ว re-render เฉพาะจุดที่กำลังเห็นอยู่ตอนนี้:
+    // กดหัวคอลัมน์ Created At / Last Printed — กดคอลัมน์เดิมซ้ำ = สลับทิศ, กดคอลัมน์ใหม่ = เริ่มที่ desc (ใหม่สุดก่อน)
+    // แล้ว re-render เฉพาะจุดที่กำลังเห็นอยู่ตอนนี้:
     // 1) sub-table ของ location group ที่ expand ค้างอยู่ใน Total Summary tab (ถ้ามี — accordion เปิดได้ทีละอันเดียว ไม่ re-render
     //    ทั้ง summaryTable เพราะจะทำให้ expand หุบ/เสีย state ของแถวอื่นไปเปล่าๆ)
     // 2) ตาราง Lot Detail tab (lotTable) — เรียก renderLotsPage() ซ้ำได้เลย ไม่มี expand state ต้องรักษา
-    function toggleLastPrintedSort() {
-        _wolLastPrintedSortDir = _wolLastPrintedSortDir === 'desc' ? 'asc' : 'desc'
+    function toggleLastPrintedSort() { toggleLotDateSort('printedAt') }
+    function toggleCreatedAtSort()   { toggleLotDateSort('createdAt') }
+    function toggleLotDateSort(key) {
+        if (_wolSortKey === key) _wolSortDir = _wolSortDir === 'desc' ? 'asc' : 'desc'
+        else { _wolSortKey = key; _wolSortDir = 'desc' }
         const openEl = document.querySelector('#summaryTable .sub-content.expanded')
         if (openEl) {
             const inner = openEl.querySelector('.sub-inner')
@@ -3478,7 +3542,7 @@
             (!_lotLocTypeFilter  || l.locationType === _lotLocTypeFilter) &&
             (!_lotItemTypeFilter || allPartInfo[l.partNo]?.itemType === _lotItemTypeFilter)
         )
-        const sorted   = _wolSortLotsByPrintedAt(filtered)   // sort ก่อน paginate ถึงจะครอบคลุมทุกหน้า ไม่ใช่แค่ sort ในหน้าเดียว
+        const sorted   = _wolSortLots(filtered)   // sort ก่อน paginate ถึงจะครอบคลุมทุกหน้า ไม่ใช่แค่ sort ในหน้าเดียว
         const total    = sorted.length
         const tp       = Math.max(1, Math.ceil(total / lotPS))
         lotPage        = Math.min(lotPage, tp)
@@ -3486,7 +3550,9 @@
         const slice    = sorted.slice(start, start + lotPS)
 
         const lastPrintedTh = document.getElementById('lotThLastPrinted')
-        if (lastPrintedTh) lastPrintedTh.innerHTML = wolDict().colLastPrinted + _wolLastPrintedSortArrow()
+        if (lastPrintedTh) lastPrintedTh.innerHTML = wolDict().colLastPrinted + _wolSortArrow('printedAt')
+        const createdAtTh = document.getElementById('lotThCreatedAt')
+        if (createdAtTh) createdAtTh.innerHTML = wolDict().colCreatedAt + _wolSortArrow('createdAt')
 
         document.getElementById('lotCount').textContent = total + ' ' + wolDict().lotsWord
 
@@ -3505,6 +3571,7 @@
                 <td style="color:var(--t2);text-align:center">${fmt(l.consumedQty)}</td>
                 <td style="${avStyle};text-align:center">${fmt(l.available)}</td>
                 <td id="${psId}">${cached ? _psBadgeHtml(cached) : '<span style="color:var(--t3);font-size:11px">—</span>'}</td>
+                <td>${_wolCreatedAtHtml(l.createdAt)}</td>
                 <td id="${psId}_pat">${_psPrintedAtHtml(cached)}</td>
                 <td style="text-align:center;position:relative">
                     <button type="button" class="btn-action-menu" onclick="toggleLotActionMenu(event, '${l.lotNo}', ${l.onHandQty ?? 0}, ${isVoided})" title="${wolDict().colAction}">
@@ -3515,7 +3582,7 @@
         }).join('')
 
         document.getElementById('lotTable').innerHTML = html ||
-            `<tr><td colspan="10" style="text-align:center;color:var(--t3);padding:32px">${wolDict().noLotsFound}</td></tr>`
+            `<tr><td colspan="11" style="text-align:center;color:var(--t3);padding:32px">${wolDict().noLotsFound}</td></tr>`
 
         document.getElementById('lotPrev').disabled       = lotPage <= 1
         document.getElementById('lotNext').disabled       = lotPage >= tp

@@ -76,7 +76,11 @@
 
         <!-- Footer ปุ่ม + — อยู่นอก .pal-detail-scroll เป็น bar ปกติ (ไม่ใช่ position:absolute ลอยทับแล้ว) เลยไม่มีทางบังเนื้อหา
              ข้างในได้อีกต่อไป ไม่ว่า list จะสั้นหรือยาวแค่ไหน -->
-        <div class="pal-detail-footer" id="palDetailFooter">
+        <div class="pal-detail-footer" id="palDetailFooter" style="align-items:center">
+            <!-- Move Pallet ใบที่เปิดอยู่ — โชว์เฉพาะหน้าที่ include _PalletMove.cshtml (สคริปต์ในนั้นปลด display:none ให้) -->
+            <button type="button" class="pal-move-btn" id="palDetailMoveBtn" style="display:none;margin-right:auto" onclick="palOpenMove(_palCurrentPalletNo)">
+                <i class="bi bi-arrows-move"></i> Move Pallet
+            </button>
             <button class="pal-fab" id="palAddLotBtn" onclick="palToggleAddLot()" title="Add Lot">
                 <i class="bi bi-plus-lg"></i>
             </button>
@@ -368,6 +372,114 @@
         return (typeof raw === 'number' || /^\d+$/.test(String(raw))) ? palTypeByValue(raw) : { name: raw }
     }
     function palIsEsdBox(x) { return String(palResolveType(x)?.name || '').toLowerCase() === 'esdbox' }
+    // SemiPart (type 4) — วาดเป็น "กล่อง" ที่ข้างในบอกว่ามี Part อะไรบ้าง แทนกองกล่อง lot
+    function palIsSemiPart(x) { return String(palResolveType(x)?.name || '').toLowerCase().replace(/[\s_-]/g, '') === 'semipart' }
+
+    // illustration ของแต่ละ type — SemiPart = กล่องกระดาษที่มีรายการ Part อยู่ข้างใน (id palSemiParts-i), ที่เหลือใช้กองกล่องเดิม
+    function palIllustHtml(x, i) {
+        if (palIsSemiPart(x)) {
+            return `<div class="pal-illust pal-illust-semi">
+                ${palCardTypeBadge(x)}
+                <div class="pal-semi-box"><div class="pal-semi-lid"></div><div class="pal-semi-parts" id="palSemiParts-${i}"></div><div class="pal-illust-kids" id="palIllustKids-${i}"></div></div>
+                <div class="pal-illust-loading" id="palIllustLoading-${i}"><span class="spinner-border spinner-border-sm" style="width:14px;height:14px;border-width:2px"></span></div>
+            </div>`
+        }
+        const esd = palIsEsdBox(x)
+        return `<div class="pal-illust${esd ? ' pal-illust-esd' : ''}">
+            ${palCardTypeBadge(x)}
+            ${esd ? '<div class="pal-illust-bin"></div>' : ''}
+            <div class="pal-illust-stack">
+                <div class="pal-illust-kids" id="palIllustKids-${i}"></div>
+                <div class="pal-illust-lots" id="palIllustBoxes-${i}"></div>
+            </div>
+            ${esd ? '' : '<div class="pal-illust-base"></div>'}
+            <div class="pal-illust-loading" id="palIllustLoading-${i}"><span class="spinner-border spinner-border-sm" style="width:14px;height:14px;border-width:2px"></span></div>
+            <div class="pal-illust-more" id="palIllustMore-${i}" style="display:none"></div>
+        </div>`
+    }
+
+    // รายการ Part ใน SemiPart — lots ต้อง enrich แล้ว (มี partNo/description/onHandQty) จัดกลุ่มตาม Part No.
+    const PAL_SEMI_MAX_PARTS = 4
+    function palBuildSemiPartsHtml(lots) {
+        if (!lots.length) return `<div class="pal-semi-empty">Empty</div>`
+        const groups = palGroupByPart(lots)
+        const shown  = groups.slice(0, PAL_SEMI_MAX_PARTS)
+        return shown.map(g => `<div class="pal-semi-part" title="${escHtml(g.partNo)}${g.description ? ' — ' + escHtml(g.description) : ''}">
+                <i class="bi bi-cpu"></i>
+                <span class="pal-semi-pn">${escHtml(g.partNo)}</span>
+                <span class="pal-semi-qty">${Number(g.totalQty || 0).toLocaleString()}</span>
+            </div>`).join('')
+            + (groups.length > PAL_SEMI_MAX_PARTS ? `<div class="pal-semi-more">+${groups.length - PAL_SEMI_MAX_PARTS} parts</div>` : '')
+    }
+
+    function palRenderSemiParts(idx, lots) {
+        const wrap = document.getElementById(`palSemiParts-${idx}`)
+        document.getElementById(`palIllustLoading-${idx}`)?.remove()
+        if (wrap) wrap.innerHTML = palBuildSemiPartsHtml(lots)
+    }
+
+    // ── ความสัมพันธ์ parent/children — GET /mat-pallets/{no}/tree ยิงเฉพาะการ์ดในหน้านี้ (ตาม pageSize ปัจจุบัน) ──
+    // response: { matPalletNo, parentMatPalletNo, type, lotCount, totalPalletCount, totalLotCount, totalOnHandQty, children:[ ...โครงเดียวกัน ] }
+    const PAL_REL_MAX_CHIPS = 3
+    function palRelChip(no, type, locCode) {
+        const t = type != null ? palTypeByValue(type) : null
+        return `<button type="button" class="pal-rel-chip" data-no="${escHtml(no)}" data-loccode="${escHtml(locCode || '')}"
+                    onclick="event.stopPropagation();palOpenDetail(this.dataset.no, '', this.dataset.loccode)"
+                    onmouseenter="palHighlightCard(this.dataset.no, true)" onmouseleave="palHighlightCard(this.dataset.no, false)"
+                    title="${escHtml(no)}${t ? ' (' + escHtml(palTypeLabel(t.name)) + ')' : ''}">
+                    ${t ? `<i class="bi ${palTypeIcon(t.name)}"></i>` : ''}<span>${escHtml(no)}</span></button>`
+    }
+
+    // ชี้การ์ดที่เกี่ยวข้อง (ถ้าอยู่ในหน้านี้) ตอน hover chip
+    function palHighlightCard(no, on) {
+        const card = document.querySelector(`.pal-card[data-no="${CSS.escape(no)}"]`)
+        if (card) card.classList.toggle('pal-card-hl', on)
+    }
+
+    async function palFetchAndRenderTree(matPalletNo, idx, gen) {
+        let tree = null
+        try { tree = await api(`/mat-pallets/${encodeURIComponent(matPalletNo)}/tree`, 'GET') } catch (_) { return }
+        if (gen !== _palRenderGen || !tree) return
+        const el = document.getElementById(`palCardRel-${idx}`)
+        if (!el) return
+
+        const children = Array.isArray(tree.children) ? tree.children : []
+        let html = ''
+        if (tree.parentMatPalletNo) {
+            html += `<div class="pal-rel-row pal-rel-parent"><span class="pal-rel-label"><i class="bi bi-box-arrow-in-up"></i> In</span>${palRelChip(tree.parentMatPalletNo, null, '')}</div>`
+        }
+        if (children.length) {
+            // totalPalletCount นับรวมตัวเองด้วย (root=2 มีลูก 1, ลูก=1) — ลบ 1 ออกให้เหลือแค่กล่องที่อยู่ข้างใน
+            const inside     = Math.max(Number(tree.totalPalletCount ?? 0) - 1, children.length)
+            const nestedLots = Number(tree.totalLotCount ?? 0) - Number(tree.lotCount ?? 0)
+            html += `<div class="pal-rel-sum"><i class="bi bi-diagram-3"></i> ${inside.toLocaleString()} box${inside === 1 ? '' : 'es'} inside${nestedLots > 0 ? ` · ${nestedLots.toLocaleString()} lot${nestedLots === 1 ? '' : 's'} · ${Number(tree.totalOnHandQty ?? 0).toLocaleString()} qty` : ''}</div>`
+        }
+        el.innerHTML = html
+
+        // วาดกล่องลูกเป็นกล่องเล็กๆ "ยัดไว้ใน" ภาพของกล่องแม่เลย (ใต้กอง lot ของตัวเอง)
+        const kidsEl = document.getElementById(`palIllustKids-${idx}`)
+        if (kidsEl) {
+            kidsEl.innerHTML = children.slice(0, PAL_REL_MAX_CHIPS).map(palKidBoxHtml).join('')
+                + (children.length > PAL_REL_MAX_CHIPS ? `<span class="pal-kid-more">+${children.length - PAL_REL_MAX_CHIPS}</span>` : '')
+        }
+    }
+
+    // กล่องลูก 1 ใบในภาพกล่องแม่ — สี/ทรงตาม type (SemiPart = กล่องกระดาษ, ESD = กล่องฟ้า, อื่นๆ = กล่องเทา) คลิกเปิด detail ของใบนั้น
+    function palKidBoxHtml(c) {
+        const t    = palTypeByValue(c.type)
+        const name = String(t?.name || '').toLowerCase().replace(/[\s_-]/g, '')
+        const kind = name === 'semipart' ? 'semi' : name === 'esdbox' ? 'esd' : 'other'
+        const lots = Number(c.totalLotCount ?? c.lotCount ?? 0)
+        const no   = c.matPalletNo ?? ''
+        return `<button type="button" class="pal-kid pal-kid-${kind}" data-no="${escHtml(no)}" data-loccode="${escHtml(c.locationCode || '')}"
+                    onclick="event.stopPropagation();palOpenDetail(this.dataset.no, '', this.dataset.loccode)"
+                    onmouseenter="palHighlightCard(this.dataset.no, true)" onmouseleave="palHighlightCard(this.dataset.no, false)"
+                    title="${escHtml(no)}${t ? ' (' + escHtml(palTypeLabel(t.name)) + ')' : ''} — ${lots} lot${lots === 1 ? '' : 's'}">
+                    <span class="pal-kid-lid"></span>
+                    <span class="pal-kid-no"><i class="bi ${palTypeIcon(t?.name)}"></i>${escHtml(no)}</span>
+                    <span class="pal-kid-lots">${lots.toLocaleString()} lot${lots === 1 ? '' : 's'}</span>
+                </button>`
+    }
 
     function palCardTypeBadge(x) {
         const t = palResolveType(x)
@@ -431,26 +543,24 @@
             document.getElementById('palGrid').innerHTML = rows.length === 0
                 ? `<div class="pal-grid-empty">No records found</div>`
                 : rows.map((x, i) => `<div class="pal-card" data-no="${escHtml(x.matPalletNo ?? '')}" data-loc="${escHtml(x.locationName ?? '')}" data-loccode="${escHtml(x.locationCode ?? '')}" onclick="palOpenDetail(this.dataset.no, this.dataset.loc, this.dataset.loccode)">
-                    <div class="pal-illust${palIsEsdBox(x) ? ' pal-illust-esd' : ''}">
-                        ${palCardTypeBadge(x)}
-                        ${palIsEsdBox(x) ? '<div class="pal-illust-bin"></div>' : ''}
-                        <div class="pal-illust-stack" id="palIllustBoxes-${i}"></div>
-                        ${palIsEsdBox(x) ? '' : '<div class="pal-illust-base"></div>'}
-                        <div class="pal-illust-loading" id="palIllustLoading-${i}"><span class="spinner-border spinner-border-sm" style="width:14px;height:14px;border-width:2px"></span></div>
-                        <div class="pal-illust-more" id="palIllustMore-${i}" style="display:none"></div>
-                    </div>
+                    ${palIllustHtml(x, i)}
                     <div class="pal-card-foot">
                         <div class="pal-card-no">${escHtml(x.matPalletNo ?? '—')}</div>
                         <div class="pal-card-meta">
                             <span class="pal-card-loc">${x.locationCode ? palLocBadge(x.locationCode) : `<i class="bi bi-geo-alt"></i> ${escHtml(x.locationName ?? '—')}`}</span>
                             <span class="pal-card-lots" id="palCardLots-${i}">···</span>
                         </div>
+                        <div class="pal-card-rel" id="palCardRel-${i}"></div>
                     </div>
                 </div>`).join('')
 
             // ยิงหา Lot count จริงของแต่ละใบแบบขนาน (endpoint เดียวกับตอนเปิด detail) แล้วค่อยวาดกองกล่อง/เลข Lot ทับ placeholder
             // ไม่ block การ render list หลัก — ใบไหนโหลดเสร็จก่อนก็ขึ้นก่อน
-            rows.forEach((x, i) => palFetchAndRenderCount(x.matPalletNo, i, myGen))
+            // + ยิง /tree ของแต่ละใบในหน้านี้เท่านั้น (ไม่เกิน pageSize) เพื่อโชว์ว่าอยู่ในกล่องไหน / มีกล่องไหนอยู่ข้างใน
+            rows.forEach((x, i) => {
+                palFetchAndRenderCount(x.matPalletNo, i, myGen, palIsSemiPart(x))
+                palFetchAndRenderTree(x.matPalletNo, i, myGen)
+            })
         } catch (err) {
             document.getElementById('palGrid').innerHTML =
                 `<div class="pal-grid-empty" style="color:var(--red)">Load failed: ${escHtml(err.message)}</div>`
@@ -466,7 +576,7 @@
         _palSearchTimer = setTimeout(() => loadPallets(1), 400)
     }
 
-    async function palFetchAndRenderCount(matPalletNo, idx, gen) {
+    async function palFetchAndRenderCount(matPalletNo, idx, gen, isSemi = false) {
         let rawLots = []
         let count   = 0
         try {
@@ -483,6 +593,14 @@
             lotsEl.innerHTML = count < 0
                 ? `—`
                 : `<i class="bi bi-box-seam"></i> ${count.toLocaleString()} Lot${count === 1 ? '' : 's'}`
+        }
+
+        if (isSemi) {
+            // SemiPart ต้องรู้ Part No. ของแต่ละ lot — /lots ไม่มี partNo เลย enrich เฉพาะการ์ด SemiPart ในหน้านี้
+            const lots = count > 0 ? await palEnrichLots(rawLots) : []
+            if (gen !== _palRenderGen) return
+            palRenderSemiParts(idx, lots)
+            return
         }
 
         if (count <= 0) { palRenderIllustBoxes(idx, []); return }
@@ -1291,7 +1409,9 @@
         const count = lots.length
         const lotsEl = card.querySelector('.pal-card-lots')
         if (lotsEl) lotsEl.innerHTML = `<i class="bi bi-box-seam"></i> ${count.toLocaleString()} Lot${count === 1 ? '' : 's'}`
-        const boxesEl = card.querySelector('.pal-illust-stack')
+        const semiEl = card.querySelector('.pal-semi-parts')
+        if (semiEl) { semiEl.innerHTML = palBuildSemiPartsHtml(lots); return }
+        const boxesEl = card.querySelector('.pal-illust-lots')
         if (boxesEl) boxesEl.innerHTML = palBuildBoxesHtml(lots)
         const moreEl = card.querySelector('.pal-illust-more')
         if (moreEl) {

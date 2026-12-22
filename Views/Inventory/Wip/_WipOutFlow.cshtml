@@ -1,0 +1,514 @@
+<!-- ══════════════════════════════════════════════════════════════════════════
+     WIP OUT — Flow 3 ขั้น (modal เดียว หน้าตาเดียวกับ WIP IN Flow — ปุ่มกดได้ตาม Role ของแต่ละขั้น)
+       1) Order (Customer)     — เลือก Line → Work Order → กล่องใน WIP_Area → Line ปลายทาง (Production) → Create Order
+                                  (ฟอร์ม / logic เดิม: wipOut* ใน WIP.cshtml) · DOC ที่สร้างแล้ว = สรุป Order
+       2) Assign (Provider)    — สแกนกล่อง → จับคู่ Lot กับ Request → ยืนยันส่งงาน (logic เดิม: wipScan* ใน WIP.cshtml)
+                                  POST /material-requests/assign · linkOrderNo = กล่องที่สแกน
+       3) Transfer (Customer)  — สแกนกล่องที่ได้รับ → Summary ราย Part / ราย Box → Receive (POST /inventory/transfer เข้า Line)
+                                  WIP OUT จบที่ Transfer — ไม่มี Move
+     ใช้ CSS .wf-* จาก Wip/_WipFlow.cshtml (render ก่อน partial นี้) + helper ของ WIP.cshtml
+     ══════════════════════════════════════════════════════════════════════════ -->
+<style>
+#wofModal .wf-step:nth-of-type(2) .wf-step-ic i { color:#1a6fff; }
+#wofModal .wf-step:nth-of-type(3) .wf-step-ic i { color:#d4a017; }
+#wofModal .wf-step:nth-of-type(4) .wf-step-ic i { color:#16a34a; }
+#wofPane2.ro #wipScanResult [onclick] { pointer-events:none; cursor:default !important; }
+#wofCamBtn.on { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
+</style>
+
+<div class="ord-modal-overlay" id="wofModal" style="z-index:3050" onclick="if(event.target===this)wofAskClose()">
+    <div class="ord-modal-box add-ord-box wf-box">
+        <div class="wf-head">
+            <p class="ord-modal-title" style="margin:0;flex:1" id="wofTitle"></p>
+            <button type="button" class="btn-action-menu" id="wipOutReloadBtn" title="โหลดกล่องใหม่" onclick="wipOutLoad()"><i class="bi bi-arrow-clockwise"></i></button>
+            <button type="button" class="btn-action-menu wip-adv-btn" id="wofAdvBtn" title="Advanced Options" onclick="wfOpenAdv()" style="display:none"><i class="bi bi-gear"></i></button>
+            <button type="button" class="btn-action-menu" title="Close" onclick="wofAskClose()"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="wf-steps">
+            <button type="button" class="wf-step" id="wofStep1" onclick="wofGo(1)"><span class="wf-step-ic"><i class="bi bi-cart-check-fill"></i></span><span class="wf-step-tx"><b>Order</b><small id="wofRole1">Customer</small></span></button>
+            <span class="wf-bar" id="wofBar2"></span>
+            <button type="button" class="wf-step" id="wofStep2" onclick="wofGo(2)"><span class="wf-step-ic"><i class="bi bi-upc-scan"></i></span><span class="wf-step-tx"><b>Assign</b><small id="wofRole2">Provider</small></span></button>
+            <span class="wf-bar" id="wofBar3"></span>
+            <button type="button" class="wf-step" id="wofStep3" onclick="wofGo(3)"><span class="wf-step-ic"><i class="bi bi-geo-alt-fill"></i></span><span class="wf-step-tx"><b>Transfer</b><small id="wofRole3">Customer</small></span></button>
+        </div>
+
+        <!-- Step 1: Order — ฟอร์มใหม่ (wipOut*) หรือ สรุป DOC ที่สร้างแล้ว -->
+        <div id="wofPane1">
+            <div id="wofForm">
+                <p class="ord-modal-sub">เลือก Line → เลือก Work Order → เลือกกล่องที่ฝากไว้ใน WIP ที่จะเอาออก → ระบบรวมเป็น Part / จำนวนให้ แล้วกด Create Order (Provider จะเป็นคน Assign · Customer เป็นคนรับของ Transfer)</p>
+
+                <label class="ord-modal-label">Line</label>
+                <div id="wipOutLines" class="wip-out-lines"></div>
+
+                <!-- Work Order ของ Line ที่เลือก — คลิก W/O แล้วค่อยเห็นกล่อง (wipOutPickWo) -->
+                <div id="wipOutWoWrap" style="display:none;margin-top:12px">
+                    <label id="wipOutWoTitle" class="ord-modal-label">Work Order</label>
+                    <div id="wipOutWos" class="wip-out-lines"></div>
+                </div>
+
+                <div class="add-ord-bom-bar" style="margin-top:12px">
+                    <span id="wipOutBoxTitle" style="font-size:12.5px;font-weight:700;color:var(--navy)">กล่องที่ฝากไว้</span>
+                    <label id="wipOutAllWrap" style="margin-left:auto;display:none;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--t2);cursor:pointer">
+                        <input type="checkbox" id="wipOutAll" onchange="wipOutPickAll(this.checked)"> เลือกทั้งหมด
+                    </label>
+                </div>
+                <div id="wipOutBoxes" class="wip-out-boxes"></div>
+
+                <div class="add-ord-head" style="margin-top:14px">
+                    <div>
+                        <label class="ord-modal-label" data-wip-th="ส่งไปที่ Line ปลายทาง" data-wip-en="Destination Line">ส่งไปที่ Line ปลายทาง</label>
+                        <div class="loc-wrap">
+                            <i class="bi bi-geo-alt loc-icon" style="font-size:14px"></i>
+                            <input id="wipOutLoc" class="loc-input" placeholder="Search Location…" autocomplete="off">
+                            <span id="wipOutLocBadge" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none"></span>
+                            <div id="wipOutLocDd" class="loc-dd" style="position:fixed;z-index:3300"></div>
+                        </div>
+                    </div>
+                    <div></div>
+                </div>
+
+                <div class="add-ord-bom-bar">
+                    <span id="wipOutSumTitle" style="font-size:12.5px;font-weight:700;color:var(--navy)">สรุปรายการ</span>
+                </div>
+                <div class="add-ord-bom-wrap">
+                    <table class="add-ord-table">
+                        <thead>
+                            <tr>
+                                <th style="width:52px"></th>
+                                <th>Part No</th>
+                                <th>Work Order</th>
+                                <th>Box</th>
+                                <th style="text-align:right">Lots</th>
+                                <th style="text-align:right">Request Qty</th>
+                            </tr>
+                        </thead>
+                        <tbody id="wipOutBody"></tbody>
+                    </table>
+                </div>
+
+                <div id="wipOutError" style="color:var(--red);font-size:12.5px;font-weight:600;min-height:18px;margin:10px 0 8px"></div>
+                <div class="wip-step-foot">
+                    <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wofAskClose()" style="margin-right:auto">Cancel</button>
+                    <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wipOutSubmitBtn" onclick="wipOutSubmit()" disabled><i class="bi bi-check-lg"></i> Create Order</button>
+                </div>
+            </div>
+            <div id="wofOrderView"></div>
+        </div>
+
+        <!-- Step 2: Assign (Provider) — สแกนกล่อง (QR {"matPalletNo":"…"} / พิมพ์ Box No) → Lot ในกล่อง → ยืนยันส่งงาน (wipScan*) -->
+        <div id="wofPane2">
+            <div class="wip-scan-card" id="wofAsgScanCard">
+                <div class="wip-pal-label">Scan Box</div>
+                <div class="wip-scan-row">
+                    <div class="wip-scan-input">
+                        <i class="bi bi-upc-scan"></i>
+                        <input type="text" id="wipScanInput" placeholder="สแกน QR ของกล่อง (Label Box)" autocomplete="off"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault();wipScanSubmit(this.value)}">
+                    </div>
+                    <button type="button" class="ord-modal-btn ord-modal-btn-cancel wip-box-mode" id="wipScanInputMode" onclick="wipBoxModeToggle('wipScanInput')" title="โหมด Scan (รับเฉพาะ QR) — กดเพื่อพิมพ์ Box No เอง"><i class="bi bi-keyboard"></i> Manual</button>
+                    <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wipScanCamBtn" onclick="wipScanToggleCam()" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
+                    <button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="wipScanSubmit(document.getElementById('wipScanInput').value)"><i class="bi bi-search"></i> ค้นหา</button>
+                </div>
+                <div id="wipScanCam" style="display:none;margin-top:12px">
+                    <div class="wip-scan-cam">
+                        <video id="wipScanVideo" autoplay playsinline muted></video>
+                        <canvas id="wipScanCanvas"></canvas>
+                    </div>
+                    <div class="ord-item-sub" id="wipScanCamLabel" style="text-align:center;margin-top:6px">— กำลังค้นหา barcode —</div>
+                </div>
+            </div>
+            <div id="wofAsgInfo"></div>
+            <div id="wipScanResult"></div>
+            <div id="wipAsgMsg" class="wip-asg-msg" style="display:none"></div>
+            <div class="wip-step-foot">
+                <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wofGo(1)" style="margin-right:auto"><i class="bi bi-arrow-left"></i> Back</button>
+                <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wipScanConfirmBtn" onclick="wipScanConfirm()" disabled><i class="bi bi-box-arrow-in-right"></i> ยืนยันส่งงาน</button>
+                <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wofToTransferBtn" onclick="wofGo(3)" style="display:none">Transfer <i class="bi bi-arrow-right"></i></button>
+            </div>
+        </div>
+
+        <!-- Step 3: Transfer (Customer) — สแกนกล่องที่ได้รับ → Receive เข้า Line (ไม่มี Move) -->
+        <div id="wofPane3">
+            <div class="wip-scan-card" id="wofScanCard">
+                <div class="wip-pal-label">Scan Box</div>
+                <div class="wip-scan-row">
+                    <div class="wip-scan-input">
+                        <i class="bi bi-upc-scan"></i>
+                        <input type="text" id="wofScanInput" placeholder="สแกน QR ของกล่อง (Label Box)" autocomplete="off"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault();wofScanSubmit(this.value)}">
+                    </div>
+                    <button type="button" class="ord-modal-btn ord-modal-btn-cancel wip-box-mode" id="wofScanInputMode" onclick="wipBoxModeToggle('wofScanInput')" title="โหมด Scan (รับเฉพาะ QR) — กดเพื่อพิมพ์ Box No เอง"><i class="bi bi-keyboard"></i> Manual</button>
+                    <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wofCamBtn" onclick="wofScanToggleCam()" title="สแกนด้วยกล้อง"><i class="bi bi-camera"></i></button>
+                    <button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="wofScanSubmit(document.getElementById('wofScanInput').value)"><i class="bi bi-search"></i></button>
+                </div>
+                <div id="wofCam" style="display:none;margin-top:12px">
+                    <div class="wip-scan-cam"><video id="wofCamVideo" autoplay playsinline muted></video><canvas id="wofCamCanvas"></canvas></div>
+                    <div class="ord-item-sub" id="wofCamLabel" style="text-align:center;margin-top:6px">— กำลังค้นหา barcode —</div>
+                </div>
+            </div>
+            <div id="wofScanBody"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ── ยืนยันออก (ฟอร์ม Order ที่เลือกกล่องไว้แล้ว) ── -->
+<div class="ord-modal-overlay" id="wofLeaveModal" style="z-index:3250" onclick="if(event.target===this)wofLeaveStay()">
+    <div class="ord-modal-box" style="max-width:440px">
+        <p class="ord-modal-title"><i class="bi bi-exclamation-triangle" style="color:var(--amber)"></i> ยังไม่ได้ Create Order — ออกจริงไหม?</p>
+        <p class="ord-modal-sub">กล่องที่เลือกไว้จะหายไป</p>
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wofLeaveStay();wofClose(true)">ออก</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="wofLeaveStay()">ทำต่อ</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const wofEl = id => document.getElementById(id)
+    let _wof = null   // { g, step, maxStep, scan }
+
+    // Scanner (keyboard wedge) ที่ไม่ส่ง Enter → ยิงค้นหาเองเมื่อพิมพ์หยุด (wipAutoEnter ใน WIP.cshtml — ต้องเรียกหลัง HTML ของ partial นี้มีแล้ว)
+    wipAutoEnter('wipScanInput', inp => { wipScanSubmit(inp.value); inp.select() })   // Step 2 Assign
+    wipAutoEnter('wofScanInput', inp => { wofScanSubmit(inp.value); inp.select() })   // Step 3 Transfer
+
+    // ── สถานะของ DOC ──
+    const wofLive      = g => (g?.items || []).filter(m => !/cancel/i.test(m.status || ''))
+    const wofLiveRes   = m => (m.reservations || []).filter(r => r.lotNo && !/release|cancel/i.test(r.status || ''))
+    const wofIsDone    = m => /complete|deliver/i.test(String(m.status || ''))           // รับของ (Transfer) แล้ว
+    const wofHasAssign = g => wofLive(g).some(m => wofLiveRes(m).length)
+    const wofAssignAll = g => wofLive(g).length > 0 && wipDocFinished(g)                  // Assign ครบทุก Request
+    // ไปได้ถึงขั้นไหน: ยังไม่มี Lot ที่ Assign = Step 2 / มีแล้ว (บางส่วนก็ได้) = Step 3
+    const wofDocMaxStep = g => (wofHasAssign(g) || wipDocCompleted(g)) ? 3 : 2
+
+    // ══════════════════════════════════════════════════════════════════════
+    // เปิด / ปิด / สลับขั้น
+    // ══════════════════════════════════════════════════════════════════════
+    function wofOpenNew() {
+        if (!WIP_IS_CUSTOMER) { wipToast(wipT('ต้องมีสิทธิ์ Customer เพื่อสร้าง Order', 'Customer permission required')); return }
+        _wipDoc = null; _wipDetailKey = null
+        _wof = { g: null, step: 1, maxStep: 1, scan: null }
+        wofShow()
+        wofGo(1)
+        wipOutOpen()
+    }
+    // step ไม่ระบุ = ขั้นที่ Role ของ user ต้องทำ: Provider → Assign (ยัง Assign ไม่ครบ) / Customer → Transfer (Assign แล้ว) / อื่นๆ = ขั้นล่าสุด
+    function wofOpenDoc(g, step) {
+        _wipDoc = g; _wipDetailKey = g.key
+        if (_wipScan && _wipScan.key !== g.key && !_wipScan.busy) _wipScan = null
+        _wof = { g, step: 0, maxStep: wofDocMaxStep(g), scan: null }
+        if (!step) {
+            const provTurn = !wofAssignAll(g) && !wipDocCompleted(g)
+            step = WIP_IS_PROVIDER && (provTurn || !WIP_IS_CUSTOMER) ? 2 : _wof.maxStep
+        }
+        wofShow()
+        wofGo(step)
+        // เดากล่องของ DOC จาก Order (Step Assign รู้ว่าต้องไปหยิบกล่องไหน)
+        if (!wipDocBoxes(g).length) wipOutEnsureBoxes(g).then(() => { if (_wof?.g?.key === g.key) wofRefreshPane() })
+    }
+    function wofShow() {
+        wofEl('wofAdvBtn').style.display = wofEl('wipAdvBtn')?.style.display === 'none' ? 'none' : ''
+        wofEl('wofModal').classList.add('show')
+    }
+    function wofBusy() { return !!(_wipOut?.busy || wipScanCur()?.busy || _wof?.scan?.busy) }
+    function wofAskClose() {
+        if (wofBusy()) return
+        if (_wof && !_wof.g && _wipOut?.picked?.size) { wofEl('wofLeaveModal').classList.add('show'); return }
+        wofClose()
+    }
+    function wofLeaveStay() { wofEl('wofLeaveModal').classList.remove('show') }
+    function wofClose(force) {
+        if (!force && wofBusy()) return
+        wipScanStopCam(); wofScanStopCam()
+        wofEl('wipOutLocDd').style.display = 'none'
+        wofEl('wofModal').classList.remove('show')
+        _wof = null; _wipDoc = null; _wipDetailKey = null
+    }
+
+    function wofGo(n) {
+        const s = _wof
+        if (!s) return
+        n = Math.max(1, Math.min(n, s.g ? s.maxStep : 1))
+        s.step = n
+        wofRenderHead()
+        ;[1, 2, 3].forEach(i => { wofEl('wofPane' + i).style.display = i === n ? '' : 'none' })
+        wofEl('wipOutReloadBtn').style.display = n === 1 && !s.g ? '' : 'none'
+        if (n !== 2) wipScanStopCam()
+        if (n !== 3) wofScanStopCam()
+        if (n === 1) {
+            wofEl('wofForm').style.display = s.g ? 'none' : ''
+            wofEl('wofOrderView').style.display = s.g ? '' : 'none'
+            if (s.g) wofRenderOrderView()
+        }
+        if (n === 2) wofAsgInit()
+        if (n === 3) wofScanInit()
+    }
+    // DOC โหลดใหม่ (หลัง Assign / Cancel / ตารางรีเฟรช) — เรียกจาก wipRenderDetail
+    function wofOnDocRefresh() {
+        const s = _wof
+        if (!s?.g || !_wipDoc || _wipDoc.key !== s.g.key || !wofEl('wofModal').classList.contains('show')) return
+        s.g = _wipDoc
+        s.maxStep = wofDocMaxStep(s.g)
+        wofRefreshPane()
+    }
+    function wofRefreshPane() {
+        const s = _wof
+        if (!s) return
+        wofRenderHead()
+        if (s.step === 1 && s.g) wofRenderOrderView()
+        if (s.step === 2) wofAsgRender()
+        if (s.step === 3 && !s.scan?.busy) wofScanInit()
+    }
+
+    function wofRenderHead() {
+        const s = _wof, g = s.g
+        wofEl('wofTitle').innerHTML = g
+            ? `<i class="bi bi-file-earmark-text" style="color:var(--blue)"></i> <span class="ord-mono" style="font-size:15px;font-weight:700;color:var(--navy)">${mrEsc(g.docId)}</span>
+               <span class="wip-kind-badge out"><i class="bi bi-box"></i> WIP OUT</span>
+               <span style="display:inline-flex;gap:4px;margin-left:6px;vertical-align:middle">${wipUniq(g.items.map(m => m.status)).map(wipStPill).join('')}</span>`
+            : `<i class="bi bi-box-arrow-right" style="color:var(--blue)"></i> New Request <span class="wip-kind-badge out"><i class="bi bi-box"></i> WIP OUT</span>`
+        const done = g ? { 1: true, 2: wofAssignAll(g) || wipDocCompleted(g), 3: wipDocCompleted(g) } : {}
+        ;[1, 2, 3].forEach(i => {
+            const b = wofEl('wofStep' + i)
+            b.classList.toggle('active', s.step === i)
+            b.classList.toggle('done', !!done[i] && s.step !== i)
+            b.disabled = i > (g ? s.maxStep : 1)
+        })
+        wofEl('wofBar2').classList.toggle('done', !!done[1])
+        wofEl('wofBar3').classList.toggle('done', !!done[2])
+        const role = (el, who, can) => { el.textContent = who; el.className = can ? 'can' : ''; el.title = can ? wipT('คุณทำขั้นนี้ได้', 'You can act on this step') : wipT('ดูได้อย่างเดียว', 'View only') }
+        role(wofEl('wofRole1'), 'Customer', WIP_IS_CUSTOMER)
+        role(wofEl('wofRole2'), 'Provider', WIP_IS_PROVIDER)
+        role(wofEl('wofRole3'), 'Customer', WIP_IS_CUSTOMER)
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // STEP 1 — Order (DOC ที่สร้างแล้ว) — ฟอร์มใหม่ใช้ wipOut* ใน WIP.cshtml
+    // ══════════════════════════════════════════════════════════════════════
+    function wofRenderOrderView() {
+        const g = _wof.g
+        const wos = wipUniq(g.items.map(m => m.workOrder?.moNumber))
+        const to  = wipUniq(g.items.map(m => m.reserveLocation?.locationCode))
+        const cancelable = WIP_IS_CUSTOMER && g.items.some(wipMrCancelable)
+        wofEl('wofOrderView').innerHTML = `
+            <div class="wf-route" style="margin-bottom:10px">
+                <div><label>Work Order</label><div class="wf-ro ord-mono">${mrEsc(wos.join(', ') || '-')}</div></div>
+                <div><label>From</label><div class="wf-ro">${mrEsc(locName(WIP_DEFAULT_LOCATION))}</div></div>
+                <div class="wf-arrow"><i class="bi bi-arrow-right"></i></div>
+                <div><label>To <span style="font-weight:400;color:var(--t3)">(Line)</span></label><div class="wf-ro">${mrEsc(to.map(locName).join(', ') || '-')}</div></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;font-size:12.5px">
+                <span style="font-weight:700;color:var(--t2)"><i class="bi bi-box-seam"></i> Box</span>${wipOutBoxInfoHtml(g)}
+            </div>
+            <div class="wip-asg-table-wrap"><table class="wip-asg-table" style="min-width:640px">
+                <thead><tr><th>Part No</th><th>Work Order</th><th class="num">Request</th><th class="num">Assigned</th><th>Unit</th><th>Status</th></tr></thead>
+                <tbody>${g.items.map(m => `<tr>
+                    <td><div class="ord-mono" style="font-weight:700">${mrEsc(m.item?.partNo ?? '-')}</div><div class="ord-item-sub">#${m.materialRequestId} · ${mrEsc(m.item?.itemName ?? '')}</div></td>
+                    <td class="ord-mono">${mrEsc(m.workOrder?.moNumber ?? '-')}</td>
+                    <td class="num" style="font-weight:700">${addOrdFmt(m.request?.qty)}</td><td class="num">${addOrdFmt(m.request?.assignedQty)}</td>
+                    <td>${mrEsc(m.item?.baseUnit ?? '')}</td><td>${mrStatusBadge(m.status)}</td></tr>`).join('')}</tbody></table></div>
+            <div class="wip-step-foot">
+                ${cancelable ? `<button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wipOpenCancel('${mrEsc(mrEscJs(g.key))}')" style="margin-right:auto;color:var(--red);border-color:var(--red)"><i class="bi bi-x-circle"></i> Cancel Order</button>` : '<span style="margin-right:auto"></span>'}
+                <button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="wofGo(2)">Assign <i class="bi bi-arrow-right"></i></button>
+            </div>`
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // STEP 2 — Assign (Provider) — ใช้ wipScan* ใน WIP.cshtml (render ลง #wipScanResult)
+    // ══════════════════════════════════════════════════════════════════════
+    function wofAsgInit() {
+        wofAsgRender()
+        if (WIP_IS_PROVIDER && !wofAssignAll(_wof.g)) setTimeout(() => wofEl('wipScanInput')?.focus(), 50)   // Scanner (keyboard wedge) ยิงเข้าช่องนี้ได้ทันที
+    }
+    function wofAsgRender() {
+        const g = _wof?.g
+        if (!g) return
+        const all = wofAssignAll(g) || wipDocCompleted(g)
+        const can = WIP_IS_PROVIDER && !all
+        wofEl('wofPane2').classList.toggle('ro', !WIP_IS_PROVIDER)
+        wofEl('wofAsgScanCard').style.display = can ? '' : 'none'
+        wofEl('wipScanConfirmBtn').style.display = WIP_IS_PROVIDER && !all ? '' : 'none'
+        wofEl('wofToTransferBtn').style.display = _wof.maxStep >= 3 ? '' : 'none'
+        wofEl('wofAsgInfo').innerHTML = !WIP_IS_PROVIDER && !all
+            ? `<div class="wip-asg-msg info"><i class="bi bi-eye"></i> ${wipT('รอ Provider สแกนกล่องและกด Assign', 'Waiting for Provider to scan boxes and Assign')}</div>` : ''
+        wipScanRender()
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // STEP 3 — Transfer (Customer): สแกนกล่องที่ได้รับ → Summary ราย Part / ราย Box → Receive เข้า Line
+    //   กล่องของแต่ละ Lot = linkOrderNo ของ reservation (ใส่ตอน Assign) · ไม่มี = จับคู่จาก Lot ในกล่องจริงตอนสแกน
+    //   Receive เฉพาะ Lot ในกล่องที่สแกนแล้ว (รับทีละส่วนได้)
+    // ══════════════════════════════════════════════════════════════════════
+    function wofScanInit() {
+        const s = _wof, g = s.g
+        const mk = (m, r, done) => ({
+            mrId: m.materialRequestId, partNo: m.item?.partNo || '', itemName: m.item?.itemName || '', unit: m.item?.baseUnit || '',
+            lotNo: r.lotNo, qty: Number(r.reservedQty) || 0, from: r.lotLocation?.locationCode || '',
+            toCode: m.reserveLocation?.locationCode || '', toId: wipLocIdOf(m.reserveLocation),
+            box: String(r.linkOrderNo || '').trim(), done,
+        })
+        const completed = wipDocCompleted(g)
+        const lots = wofLive(g).flatMap(m => wofLiveRes(m).map(r => mk(m, r, completed || wofIsDone(m))))
+        const prev = s.scan?.g?.key === g.key ? s.scan : null
+        s.scan = { g, lots, scanned: prev?.scanned || new Set(), tab: prev?.tab || 'material', busy: false, msg: null }
+        const left = lots.filter(l => !l.done)
+        if (!lots.length) s.scan.msg = { type: 'err', html: wipT('ยังไม่มี Lot ที่ Assign — Provider ต้อง Assign ที่ Step 2 ก่อน', 'No assigned Lot yet — Provider must Assign at Step 2 first') }
+        else if (!left.length) s.scan.msg = { type: 'ok', html: wipT('✓ รับของเข้า Line เรียบร้อย — DOC นี้เสร็จแล้ว', '✓ Received into the Line — this DOC is finished') }
+        else if (!WIP_IS_CUSTOMER) s.scan.msg = { type: 'info', html: `<i class="bi bi-eye"></i> ${wipT('รอ Customer สแกนกล่องและกด Receive', 'Waiting for Customer to scan boxes and Receive')}` }
+        else s.scan.msg = prev?.msg || { type: 'info', html: `<i class="bi bi-upc-scan"></i> ${wipT('สแกนกล่องที่ได้รับ แล้วกด Receive', 'Scan the received boxes, then click Receive')}` }   // ตารางรีเฟรช = คงข้อความล่าสุดไว้
+        wofRenderScan()
+        if (WIP_IS_CUSTOMER && left.length && !prev) setTimeout(() => wofEl('wofScanInput')?.focus(), 50)
+    }
+    const wofScanBoxes = sc => wipUniq(sc.lots.filter(l => !l.done).map(l => l.box || '')).sort()
+    function wofRenderScan() {
+        const sc = _wof?.scan
+        if (!sc) return
+        const left  = sc.lots.filter(l => !l.done)
+        const canScan = WIP_IS_CUSTOMER && left.length > 0
+        wofEl('wofScanCard').style.display = canScan ? '' : 'none'
+        wofEl('wofScanInput').disabled = sc.busy
+        const boxes = wofScanBoxes(sc)
+        const isOk  = l => l.done || (l.box && sc.scanned.has(l.box))
+        const nOk   = boxes.filter(b => b && sc.scanned.has(b)).length
+        let body = ''
+        if (sc.tab === 'material') {
+            const parts = wipUniq(sc.lots.map(l => l.partNo))
+            body = `<div class="wip-asg-table-wrap" style="border:none"><table class="wip-asg-table" style="min-width:600px">
+                <thead><tr><th>Part No</th><th>In Box</th><th>To</th><th class="num">Lots</th><th class="num">Scanned / Total</th><th style="width:120px"></th><th>Unit</th></tr></thead>
+                <tbody>${parts.map(pn => {
+                    const pl = sc.lots.filter(l => l.partNo === pn), ok = pl.filter(isOk)
+                    const tot = pl.reduce((t, l) => t + l.qty, 0), got = ok.reduce((t, l) => t + l.qty, 0)
+                    return `<tr class="${got >= tot - WIP_EPS ? 'on' : ''}"><td><div class="ord-mono" style="font-weight:700">${mrEsc(pn)}</div><div class="ord-item-sub">${mrEsc(pl[0].itemName)}</div></td>
+                        <td>${wipUniq(pl.map(l => l.box)).map(b => `<span class="ord-mono" style="font-size:11px"><i class="bi bi-box-seam"></i> ${mrEsc(b)}</span>`).join('<br>') || '-'}</td>
+                        <td>${wipUniq(pl.map(l => l.toCode)).map(c => wipLocPill(c, '')).join(' ') || '-'}</td>
+                        <td class="num">${ok.length}/${pl.length}</td><td class="num" style="font-weight:700">${addOrdFmt(got)} / ${addOrdFmt(tot)}</td>
+                        <td><div class="wf-prog"><div style="width:${tot ? Math.min(100, got / tot * 100) : 0}%"></div></div></td><td>${mrEsc(pl[0].unit)}</td></tr>`
+                }).join('') || '<tr><td colspan="7"><div class="empty-state" style="padding:18px">ไม่มี Lot</div></td></tr>'}</tbody></table></div>`
+        } else {
+            const allBoxes = wipUniq(sc.lots.map(l => l.box || '')).sort()
+            body = allBoxes.map(b => {
+                const bl = sc.lots.filter(l => (l.box || '') === b)
+                const recv = bl.every(l => l.done), ok = recv || (b && sc.scanned.has(b))
+                return `<div class="wf-boxrow${ok ? ' ok' : ''}">
+                    <i class="bi ${ok ? 'bi-check-circle-fill' : 'bi-box-seam'}" style="color:${ok ? 'var(--green)' : 'var(--t3)'};font-size:18px"></i>
+                    <div><div class="no">${b ? mrEsc(b) : '(ไม่ระบุกล่อง — สแกนกล่องเพื่อจับคู่)'}</div>
+                    <div class="meta">${bl.length} Lot · ${wipUniq(bl.map(l => l.partNo)).length} Part</div></div>
+                    <span class="wip-scan-tag ${ok ? 'ok' : 'skip'}" style="margin-left:auto">${recv ? 'Received' : ok ? 'Scanned' : 'รอสแกน'}</span></div>`
+            }).join('') || '<div class="empty-state" style="padding:18px">ไม่มีกล่อง</div>'
+        }
+        const picked = left.filter(l => l.box && sc.scanned.has(l.box))
+        const noLoc  = picked.some(l => l.toId == null)
+        const canRecv = WIP_IS_CUSTOMER && picked.length > 0 && !sc.busy && !noLoc
+        const why = !left.length ? '' : !WIP_IS_CUSTOMER ? 'Customer เท่านั้น' : noLoc ? 'หา Location ID ของ Line ปลายทางไม่เจอ' : !picked.length ? `สแกนแล้ว ${nOk}/${boxes.length} กล่อง` : ''
+        wofEl('wofScanBody').innerHTML = `
+            <div class="wf-sub-tabs">
+                <button type="button" class="${sc.tab === 'material' ? 'on' : ''}" onclick="wofScanTab('material')">Material</button>
+                <button type="button" class="${sc.tab === 'box' ? 'on' : ''}" onclick="wofScanTab('box')">Box <span class="ord-item-sub" style="display:inline">${nOk}/${boxes.length}</span></button>
+            </div>
+            <div class="wf-sum-wrap">${body}</div>
+            ${sc.msg ? `<div class="wip-asg-msg ${sc.msg.type}">${sc.msg.html}</div>` : ''}
+            <div class="wip-step-foot">
+                <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wofGo(2)" style="margin-right:auto"><i class="bi bi-arrow-left"></i> Back</button>
+                ${left.length ? `<button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="wofReceive()" ${canRecv ? '' : 'disabled'} title="${mrEsc(why)}">${sc.busy ? '<span class="spinner-border spinner-border-sm me-1"></span>Receiving…'
+                    : `<i class="bi bi-box-arrow-in-down"></i> Receive${picked.length && picked.length < left.length ? ` ${picked.length}/${left.length} Lot` : ''}`}</button>`
+                    : `<button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="wofClose()"><i class="bi bi-check2-circle"></i> ${wipT('ปิด', 'Close')}</button>`}
+            </div>
+            ${why ? `<div class="ord-item-sub" style="text-align:right;margin-top:4px">${mrEsc(why)}</div>` : ''}`
+    }
+    function wofScanTab(t) { if (_wof?.scan) { _wof.scan.tab = t; wofRenderScan() } }
+
+    async function wofScanSubmit(raw) {
+        const sc = _wof?.scan
+        if (!sc || sc.busy || !WIP_IS_CUSTOMER || !String(raw || '').trim()) return
+        const no = wipShowBoxNo('wofScanInput', raw)
+        if (!no) { sc.msg = { type: 'err', html: mrEsc(wipBoxBadMsg('wofScanInput')) }; wofRenderScan(); return }
+        if (sc.scanned.has(no)) { sc.msg = { type: 'info', html: `สแกนกล่อง ${mrEsc(no)} ไปแล้ว` }; wofRenderScan(); return }
+        sc.busy = true; sc.msg = { type: 'info', html: `<span class="spinner-border spinner-border-sm me-1"></span>กำลังตรวจกล่อง ${mrEsc(no)}…` }
+        wofRenderScan()
+        try {
+            const left = sc.lots.filter(l => !l.done)
+            let mine = left.filter(l => l.box === no)
+            if (!mine.length) {
+                // Lot ที่ไม่มี linkOrderNo / กล่องลูกของกล่องที่สแกน — จับคู่จาก Lot ในกล่องจริง (รวมกล่องลูก)
+                _wipBoxTreeCache.delete(no)
+                const list = new Set(await wipBoxAllLotNos(no))
+                mine = left.filter(l => list.has(l.lotNo))
+                mine.forEach(l => { l.box = no })
+            }
+            if (!mine.length) throw new Error(`กล่อง ${no} ไม่มี Lot ของ DOC นี้ที่รอรับ`)
+            sc.scanned.add(no)
+            const rest = wofScanBoxes(sc).filter(b => !sc.scanned.has(b)).length
+            sc.msg = rest ? { type: 'ok', html: `✓ กล่อง ${mrEsc(no)} · ${mine.length} Lot — เหลืออีก ${rest} กล่อง (หรือกด Receive เฉพาะที่สแกนแล้ว)` }
+                          : { type: 'ok', html: '✓ สแกนครบทุกกล่องแล้ว — กด <b>Receive</b>' }
+            if (navigator.vibrate) navigator.vibrate(80)
+        } catch (err) {
+            sc.msg = { type: 'err', html: mrEsc(err?.message || 'Unknown error') }
+        } finally {
+            sc.busy = false
+            if (_wof?.scan === sc) { wofRenderScan(); wofEl('wofScanInput')?.focus() }
+        }
+    }
+    let _wofCam = null, _wofCamLast = '', _wofCamAt = 0
+    async function wofScanToggleCam() {
+        if (_wofCam?.running) { wofScanStopCam(); return }
+        wofEl('wofCam').style.display = ''
+        wofEl('wofCamBtn').classList.add('on')
+        _wofCam ??= createBarcodeScanner({
+            videoId: 'wofCamVideo', canvasId: 'wofCamCanvas', labelId: 'wofCamLabel',
+            onDetect: raw => {
+                const code = String(raw || '').trim(), now = Date.now()
+                if (!code || (code === _wofCamLast && now - _wofCamAt < 2000)) return
+                _wofCamLast = code; _wofCamAt = now
+                wofScanSubmit(code)
+            },
+        })
+        try { await _wofCam.start() } catch (err) { wofScanStopCam(); wipToast('เปิดกล้องไม่สำเร็จ: ' + (err?.message || 'Unknown error')) }
+    }
+    function wofScanStopCam() {
+        if (_wofCam?.running) _wofCam.stop()
+        const cam = wofEl('wofCam')
+        if (cam) cam.style.display = 'none'
+        wofEl('wofCamBtn')?.classList.remove('on')
+    }
+
+    // Receive — POST /inventory/transfer เข้า Line ปลายทาง (reserveLocation) · เฉพาะ Lot ในกล่องที่สแกนแล้ว
+    async function wofReceive() {
+        const s = _wof, sc = s?.scan
+        if (!sc || sc.busy || !WIP_IS_CUSTOMER) return
+        const lots = sc.lots.filter(l => !l.done && l.box && sc.scanned.has(l.box))
+        if (!lots.length || lots.some(l => l.toId == null)) return
+        const nLeft = sc.lots.filter(l => !l.done).length
+        wofScanStopCam()
+        sc.busy = true; sc.msg = { type: 'info', html: '<span class="spinner-border spinner-border-sm me-1"></span>Getting GPS…' }
+        wofRenderScan()
+        try {
+            const gps = await wipGetGps()
+            sc.msg = { type: 'info', html: `<span class="spinner-border spinner-border-sm me-1"></span>Transferring ${lots.length} Lot…` }
+            wofRenderScan()
+            const body = {
+                items: lots.map(l => ({
+                    lotNo: l.lotNo, quantity: +Number(l.qty).toFixed(6), newLocationId: l.toId,
+                    longtitude: gps.lng ?? 0, latitude: gps.lat ?? 0, zHeigth: gps.alt ?? 0, uquideId: '',   // สะกดตาม backend
+                })),
+                options: wipAdvOptions(),
+            }
+            console.log('[WIP OUT Flow] transfer →', body)
+            const res = await apiForm('/inventory/transfer', body, [], 15000, 'POST', 'images')
+            console.log('[WIP OUT Flow] transfer ←', res)
+            const err = wipResultError(res)
+            if (err) { const e = new Error('Transfer ไม่สำเร็จ: ' + err); e.fails = Array.isArray(res?.failedItems) ? res.failedItems : []; throw e }
+            lots.forEach(l => { l.done = true })
+            wipRecvSet(s.g, null)
+            const rest = nLeft - lots.length
+            sc.msg = { type: 'ok', html: `✓ รับของแล้ว — Transfer ${lots.length} Lot เข้า Line${rest ? ` (อีก ${rest} Lot ยังไม่ได้รับ)` : ''}` }
+            wipToast(`✓ รับของ ${s.g.docId} เรียบร้อย`)
+            sc.busy = false
+            await wipReloadDoc()   // → wofOnDocRefresh (สถานะ / ขั้นตอนอัปเดตตาม server)
+        } catch (err) {
+            sc.msg = { type: 'err', html: mrEsc(err?.message || 'Unknown error') + wipRecvFailHtml(err?.fails, { lots })
+                + (/image/i.test(err?.message || '') ? '<br>เปิด <b>Skip Upload Images Validation</b> ที่ปุ่ม ⚙ แล้วลองใหม่' : '') }
+        } finally {
+            sc.busy = false
+            if (_wof?.scan === sc) { wofRenderHead(); wofRenderScan() }
+        }
+    }
+</script>

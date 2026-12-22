@@ -431,10 +431,12 @@
 @section Scripts {
 <script src="js/api.js"></script>
 <script src="js/rawBarcodeTemplate.js"></script>
+<script src="js/smtWorkOrder.js"></script>
 <script src="js/zplBuilder.js"></script>
 <script src="js/printerPicker.js"></script>
 <script src="js/bluetoothPrinter.js"></script>
 <script src="js/localLanPrinter.js"></script>
+<script src="js/ewipPrinter.js"></script>
 <script src="js/apiForm.js"></script>
 <script src="js/photoCapture.js"></script>
 <script src="js/barcodeScanner.js"></script>
@@ -1107,7 +1109,7 @@
             po:                  spSourceLot.po ?? '',
             inventoryNo:         spSourceLot.inventoryNo ?? '',
             traceId:             spSourceLot.traceId ?? '',
-            ...spSmtFields(qty, lotNo),   // Preview ลูกที่ยังไม่ split = "(Auto-Gen)"
+            ...(await spSmtFields(qty, lotNo)),   // Preview ลูกที่ยังไม่ split = "(Auto-Gen)"
             line:                spSourceLot.lineName ?? spSourceLot.line ?? '',
             lotNo:               lotNo,
             uniqueId:            '(Auto-Gen)',   // Preview เท่านั้น — uniqueId จริงจะ fetch สดตอน print จริง (ไม่ fetch ตอน preview กันยิง API ถี่เกิน)
@@ -1181,16 +1183,17 @@
     }
 
     // field ของ label ที่ตามโหมด SMT — ใช้ทั้ง Preview / Lot ลูก / Lot แม่ (ดู docs/rawData_create.md ส่วนที่ 2)
-    //  - workOrder / subWorkOrder ตั้งตาม template ตอน build ZPL (applyWorkOrderByLayout) เหมือน Re-Print หน้า Lots
-    //  - rawBarCode = raw ของ Lot แม่ แก้ quantity + barcodeSerial = lotNo ของใบที่พิมพ์ (format SMT เท่านั้น — rawBarcodeWithQty)
-    function spSmtFields(qty, lotNo) {
-        const cur = String(spSourceLot.workOrder ?? '').trim()
+    //  - workOrder / subWorkOrder ตั้งตาม template ตอน build ZPL (applyWorkOrderByLayout) — MO / Main MO กฎเดียวกับหน้า Lots
+    //    (smtWorkOrder.js: เรียก Family Tree เฉพาะ Lot แม่ที่เป็น SMT- / อื่นๆ = initialWorkOrder / workOrder แบบเดิม)
+    //  - rawBarCode = raw ของ Lot แม่ แก้ quantity + barcodeSerial = lotNo ของใบที่พิมพ์ + MO ที่แสดง (format SMT เท่านั้น)
+    async function spSmtFields(qty, lotNo) {
+        const lot = spSourceLot   // จับไว้ก่อน await — spSourceLot อาจถูกล้างระหว่างรอ
+        await smtLoadFamily([lot], { onlySmtLots: true }).catch(() => {})
+        const cur = String(lot.workOrder ?? '').trim()
         return {
             workOrder:    cur,
             subWorkOrder: '',
-            _curWo:       cur,
-            _initWo:      String(spSourceLot.initialWorkOrder ?? '').trim() || cur,
-            rawBarCode:   rawBarcodeWithQty(spSourceLot.rawBarCode ?? '', qty, { barcodeSerial: lotNo }),
+            ...smtLabelFields(lot, { qty, lotNo }),   // _curWo / _initWo / _mainWo / rawBarCode
         }
     }
 
@@ -1228,7 +1231,7 @@
             po:                  spSourceLot.po ?? '',
             inventoryNo:         spSourceLot.inventoryNo ?? '',
             traceId:             spSourceLot.traceId ?? '',
-            ...spSmtFields(qty, childLotNo),
+            ...(await spSmtFields(qty, childLotNo)),
             line:                spSourceLot.lineName ?? spSourceLot.line ?? '',
             lotNo:               childLotNo,
             uniqueId,
@@ -1284,7 +1287,7 @@
             po:                  spSourceLot.po ?? '',
             inventoryNo:         spSourceLot.inventoryNo ?? '',
             traceId:             spSourceLot.traceId ?? '',
-            ...spSmtFields(spSourceLot.onHandQty ?? 0, spSourceLot.lotNo),
+            ...(await spSmtFields(spSourceLot.onHandQty ?? 0, spSourceLot.lotNo)),
             line:                spSourceLot.lineName ?? spSourceLot.line ?? '',
             lotNo:               spSourceLot.lotNo,
             uniqueId,

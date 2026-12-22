@@ -372,10 +372,13 @@
 
         const workOrder = lotData.workOrder || lotData.workOrderNo || lotData.moNumber || ''
         // workOrder / subWorkOrder ตั้งตาม template ตอน build ZPL (applyWorkOrderByLayout ใน zplBuilder.js) เหมือน lrpBuildData ของหน้า Lots
-        //  template มี {subWorkOrder} = MO (initialWorkOrder) / Main MO (current) / ไม่มี = {workOrder} = current ตามปกติ
-        //  ไม่มี initialWorkOrder = ถือว่า init = current
+        //  template มี {subWorkOrder} = MO / Main MO กฎเดียวกับหน้า Lots / ไม่มี = {workOrder} = current ตามปกติ
+        //  smtWorkOrder.js: เรียก Family Tree เฉพาะ lot SMT- / อื่นๆ = initialWorkOrder (ไม่มี = current) / current แบบเดิม
+        //  rawBarCode (format SMT) = quantity ตาม on-hand + barcodeSerial = เลข Lot นี้ + MO ที่แสดง
         const curWo  = String(workOrder).trim()
-        const initWo = String(lotData.initialWorkOrder ?? '').trim() || curWo
+        const smtLot = { ...lotData, lotNo, workOrder: curWo }
+        await smtLoadFamily([smtLot], { onlySmtLots: true }).catch(() => {})
+        const smtFields = smtLabelFields(smtLot, { qty: lotData.onHandQty ?? lotData.onHandQuantity ?? lotData.quantity })
 
         let productionArea     = lotData.productionArea || ''
         let productionAreaName = ''
@@ -397,15 +400,13 @@
             description:    lotData.description    || '',
             workOrder:      curWo,
             subWorkOrder:   '',
-            _curWo:         curWo,
-            _initWo:        initWo,
-            line:           lotData.line           || lotData.lineName    || '',
+            ...smtFields,   // _curWo / _initWo / _mainWo / rawBarCode
+            line:          lotData.line           || lotData.lineName    || '',
             vendor:         lotData.vendorCode      || lotData.vendor || '',
             dateCode:       lotData.dateCode       || '',
             tradingCode:    lotData.tradingCode    || '',
             po:             lotData.po             || '',
             inventoryNo:    lotData.inventoryNo    || '',
-            rawBarCode:     rawBarcodeWithQty(lotData.rawBarCode || '', lotData.onHandQty ?? lotData.onHandQuantity ?? lotData.quantity),   // format SMT = quantity ตาม on-hand (rawBarcodeTemplate.js)
             location:       lotData.location        || '',
             productionArea,
             _productionAreaName: productionAreaName,

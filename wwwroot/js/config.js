@@ -26,21 +26,21 @@ const DASHBOARD = {
 
 
 // V1.1.0 - Update Ui
-const APP_FOOTER = "© 2026 WMS V1.1.4";
+const APP_FOOTER = "© 2026 WMS V1.1.5";
 
 //For Deploy 2/12/26
-// const CONFIG = {
-//     AUTH_API : "/api/auth",
-//     USERS_API : "/api/users",
-//     SESSION_API: "/api/session",
-//     INVENTORY_API : "/api/wms",
-//     TOKEN_API: "/api/token",
-//     TRANSACTION_HUB: "/wms/hubs/transaction",
-//     WORKORDER_HUB : "/wms/hubs/workorders",
-//     NOTIFICATION_HUB: "/wms/hubs/notification",
-//     ORDERS_API: "http://10.204.33.199:8091/api/oms",
-//     EWIP_API: "http://10.204.33.17:5219/api"
-// }
+const CONFIG = {
+    AUTH_API : "/api/auth",
+    USERS_API : "/api/users",
+    SESSION_API: "/api/session",
+    INVENTORY_API : "/api/wms",
+    TOKEN_API: "/api/token",
+    TRANSACTION_HUB: "/wms/hubs/transaction",
+    WORKORDER_HUB : "/wms/hubs/workorders",
+    NOTIFICATION_HUB: "/wms/hubs/notification",
+    ORDERS_API: "http://10.204.33.199:8091/api/oms",
+    EWIP_API: "http://10.204.33.17:5219/api"
+}
 
 // For Test
 // const CONFIG = {
@@ -57,18 +57,18 @@ const APP_FOOTER = "© 2026 WMS V1.1.4";
 // };
 
 // For Development
-const CONFIG = {
-    AUTH_API : "http://thwgrd6agv:15000/auth",
-    USERS_API : "http://thwgrd6agv:15000/users",
-    INVENTORY_API : "http://thwgrd6agv:5207",
-    SESSION_API: "http://thwgrd6agv:15000/session",
-    TOKEN_API: "http://thwgrd6agv:15000/token",
-    TRANSACTION_HUB: "http://thwgrd6agv:5207/hubs/transaction",
-    WORKORDER_HUB : "http://thwgrd6agv:5207/hubs/workorders",
-    NOTIFICATION_HUB: "http://thwgrd6agv:5207/hubs/notification",
-    ORDERS_API: "http://10.204.33.199:8091/api/oms",
-    EWIP_API: "http://10.204.33.17:5219/api"
-};
+// const CONFIG = {
+//     AUTH_API : "http://thwgrd6agv:15000/auth",
+//     USERS_API : "http://thwgrd6agv:15000/users",
+//     INVENTORY_API : "http://thwgrd6agv:5207",
+//     SESSION_API: "http://thwgrd6agv:15000/session",
+//     TOKEN_API: "http://thwgrd6agv:15000/token",
+//     TRANSACTION_HUB: "http://thwgrd6agv:5207/hubs/transaction",
+//     WORKORDER_HUB : "http://thwgrd6agv:5207/hubs/workorders",
+//     NOTIFICATION_HUB: "http://thwgrd6agv:5207/hubs/notification",
+//     ORDERS_API: "http://10.204.33.199:8091/api/oms",
+//     EWIP_API: "http://10.204.33.17:5219/api"
+// };
 
 
 

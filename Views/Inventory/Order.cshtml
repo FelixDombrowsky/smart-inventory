@@ -313,6 +313,26 @@
 [data-theme="dark"] .ord-modal-input { background:var(--bg); color:var(--text); border-color:var(--border); }
 [data-theme="dark"] .ord-modal-btn-cancel { background:var(--hover); color:var(--t2); border-color:var(--border); }
 [data-theme="dark"] .ord-badge.closed { background:var(--hover); color:var(--t2); }
+
+/* ── Assign / Transfer modal (ระดับ Material Request) ── */
+.mrop-box { max-width:640px; max-height:calc(100vh - 32px); overflow-y:auto; margin:0 16px; }
+.mrop-info { border:1.5px solid var(--border); border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:12.5px; color:var(--t2);
+    display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; }
+.mrop-info b { color:var(--navy); }
+.mrop-scan { display:flex; gap:8px; margin-bottom:12px; }
+.mrop-scan .ord-modal-input { margin-bottom:0; flex:1; }
+.mrop-list { border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:12px; }
+.mrop-row { display:flex; align-items:center; gap:10px; padding:9px 12px; border-bottom:1px solid #f4f4f7; font-size:13px; }
+.mrop-row:last-child { border-bottom:none; }
+.mrop-row .ord-modal-input { margin-bottom:0; width:110px; padding:6px 9px; font-size:13px; text-align:right; }
+.mrop-row input[type=checkbox] { width:16px; height:16px; accent-color:var(--blue); cursor:pointer; }
+.mrop-total { display:flex; justify-content:space-between; padding:9px 12px; background:#f8f9fc; font-size:12.5px; font-weight:700; color:var(--navy); }
+.mrop-del { border:none; background:transparent; color:var(--t3); cursor:pointer; font-size:15px; padding:2px 4px; }
+.mrop-del:hover { color:var(--red); }
+#ordPcModal   { z-index:3500 !important; }   /* โมดัลถ่ายรูปต้องอยู่เหนือ ord-modal-overlay (3100) */
+#ordPcPreview { z-index:3600 !important; }
+[data-theme="dark"] .mrop-total { background:var(--surface-2); }
+[data-theme="dark"] .mrop-row { border-bottom-color:var(--border); }
 </style>
 
 <!-- PAGE HEADER -->
@@ -650,6 +670,7 @@
                         <th>Status</th>
                         <th>Requested By</th>
                         <th>Date</th>
+                        <th style="width:60px;text-align:center">Action</th>
                     </tr>
                 </thead>
                 <tbody id="mrTableBody"></tbody>
@@ -692,6 +713,53 @@
         </div>
     </div>
 </div>
+
+<!-- ── Cancel Material Request modal — POST /material-requests/cancel?MeaterialRequestId= ── -->
+<div class="ord-modal-overlay" id="mrCancelModal" onclick="if(event.target===this)mrCloseCancel()">
+    <div class="ord-modal-box">
+        <p class="ord-modal-title"><i class="bi bi-x-octagon" style="color:var(--red)"></i> Cancel Material Request</p>
+        <p class="ord-modal-sub" id="mrCancelSub">—</p>
+        <div id="mrCancelError" style="color:var(--red);font-size:12.5px;font-weight:600;min-height:18px;margin-bottom:8px"></div>
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="mrCloseCancel()">Close</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-red" id="mrCancelBtn" onclick="mrConfirmCancel()"><i class="bi bi-x-octagon"></i> Cancel Request</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Assign / Transfer modal (ระดับ Material Request) ──
+     Assign   = เตรียม Lot ให้ Order → POST /material-requests/assign
+     Transfer = ย้าย Lot ที่ Reserve ไว้ (Active) ไป Reserve Location ของ Order → POST /inventory/transfer -->
+<div class="ord-modal-overlay" id="mrOpModal" onclick="if(event.target===this)mrOpClose()">
+    <div class="ord-modal-box mrop-box">
+        <p class="ord-modal-title" id="mrOpTitle">—</p>
+        <p class="ord-modal-sub" id="mrOpSub">—</p>
+        <div class="mrop-info" id="mrOpInfo"></div>
+
+        <!-- Assign: สแกน / พิมพ์ Lot No แล้วกด Enter -->
+        <div id="mrOpAssignWrap">
+            <label class="ord-modal-label">Lot No (สแกน หรือพิมพ์แล้วกด Enter)</label>
+            <div class="mrop-scan">
+                <input id="mrOpLotInput" class="ord-modal-input" placeholder="e.g. LOT-01M2XXXXXX" autocomplete="off">
+                <button type="button" class="ord-modal-btn ord-modal-btn-blue" onclick="mrOpAddTyped()"><i class="bi bi-plus-lg"></i></button>
+            </div>
+        </div>
+        <div class="mrop-list" id="mrOpList"></div>
+        <div id="mrOpLinkWrap">
+            <label class="ord-modal-label">Link Order No (ถ้ามี)</label>
+            <input id="mrOpLinkOrder" class="ord-modal-input" placeholder="—" autocomplete="off">
+        </div>
+
+        <partial name="_AdvancedOptions" />
+
+        <div id="mrOpError" style="color:var(--red);font-size:12.5px;font-weight:600;min-height:18px;margin-bottom:8px"></div>
+        <div class="ord-modal-actions">
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="mrOpClose()">Cancel</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="mrOpBtn" onclick="mrOpConfirm()">—</button>
+        </div>
+    </div>
+</div>
+<partial name="_PhotoCapture" model="@("ord")" />
 
 <!-- ── Add Order modal (POST /material-requests) ── -->
 <div class="ord-modal-overlay" id="addOrderModal" onclick="if(event.target===this)addOrdClose()">
@@ -748,6 +816,7 @@
 
 <!-- โมดัล + สคริปต์ของ Pallet (detail/create/remove lot) — อยู่นอก tab pane เพราะโมดัล position:fixed จะไม่โชว์ถ้าอยู่ใน pane ที่ซ่อน -->
 <partial name="PrintQR/_Pallet" />
+<partial name="PrintQR/_PalletMove" />
 
 <div id="ordToast"style="position:fixed;bottom:24px;right:24px;background:var(--navy);color:#fff;padding:12px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.2);display:none;z-index:9999"></div>
 
@@ -759,6 +828,8 @@
 <script src="js/locationAutocomplete.js"></script>
 <script src="js/barcodeScanner.js"></script>
 <script src="js/hwScanner.js"></script>
+<script src="js/apiForm.js"></script>
+<script src="js/PhotoCapture.js"></script>
 <script>
     // ══════════════════════════════════════════════════════════════════════════
     // Order.cshtml — UI เบื้องต้นเท่านั้น ยังไม่ได้ต่อ API จริง (รอ endpoint ที่ user จะบอกทีหลัง)
@@ -1100,7 +1171,7 @@
     // จุดเดียวที่ยิง GET /material-requests — ทุกการเปลี่ยนหน้า/page size/filter เรียกจุดนี้ซ้ำเสมอ (server-side pagination จริง)
     async function mrFetch() {
         const body = document.getElementById('mrTableBody')
-        body.innerHTML = `<tr><td colspan="10"><div class="empty-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div></td></tr>`
+        body.innerHTML = `<tr><td colspan="11"><div class="empty-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div></td></tr>`
         try {
             const res  = await api(`/material-requests?${mrBuildQuery()}`, 'GET')
             MR_DATA      = res?.data ?? []
@@ -1349,16 +1420,19 @@
                 <td>${mrStatusBadge(m.status)}</td>
                 <td>${mrEsc(m.requestedBy ?? '-')}</td>
                 <td style="color:var(--t3);font-size:12px">${m.createdAt ? mrFmtDateTime(new Date(m.createdAt)) : '-'}</td>
+                <td style="text-align:center">
+                    <button type="button" class="btn-action-menu" title="Assign / Transfer" onclick="event.stopPropagation();toggleMrOrderMenu(event, ${m.materialRequestId})"><i class="bi bi-three-dots"></i></button>
+                </td>
             </tr>
             ${expanded ? `
             <tr class="mr-detail-row">
                 <td></td>
-                <td colspan="9" style="background:var(--panel-bg,#f8fafc);padding:10px 14px 14px">
+                <td colspan="10"style="background:var(--panel-bg,#f8fafc);padding:10px 14px 14px">
                     ${mrReservationRowsHtml(m)}
                 </td>
             </tr>` : ''}`
         }).join('')
-            : `<tr><td colspan="10"><div class="empty-state">No material requests found</div></td></tr>`
+            : `<tr><td colspan="11"><div class="empty-state">No material requests found</div></td></tr>`
 
         const start = (mrPage - 1) * mrPageSize
         document.getElementById('mrPagInfo').textContent = mrTotal ? `Showing ${start + 1}–${Math.min(start + rows.length, mrTotal)} of ${mrTotal}` : 'No records'
@@ -1573,6 +1647,401 @@
             mrRefresh()
         } catch {
             ordToast('Release ไม่สำเร็จ')
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // ASSIGN / TRANSFER (ระดับ Material Request — ปุ่ม ⋯ คอลัมน์ Action ของแถวหลัก)
+    //   Assign   : สแกน/พิมพ์ Lot → POST /material-requests/assign (multipart, รูปในฟิลด์ "Images")
+    //              body { commands:[{ materialRequestId, lots:[{lotNo, quantity}], linkOrderNo }], options }
+    //   Transfer : Lot ที่ Reserve ไว้ (status Active) → Reserve Location ของ Order → POST /inventory/transfer (รูปในฟิลด์ "images")
+    //              body { items:[{ lotNo, quantity, newLocationId, longtitude, latitude, zHeigth, uquideId }], options } (สะกดตาม backend)
+    //   payload เหมือนหน้า Consume Stock (Issue Out / รับงาน) — แต่หน้านี้ไม่ Split Lot: Assign บางส่วนของ Lot ส่งจำนวนตรงๆ ให้ backend
+    // ══════════════════════════════════════════════════════════════════════════
+    const MR_EPS = 1e-9
+    const MR_NO_ASSIGN = ['completed', 'cancelled', 'canceled']
+    const mrNum = n => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 6 })
+    const mrRound = n => +Number(n || 0).toFixed(6)
+    const mrRemainOf = m => {
+        const r = m?.request
+        if (r?.remainingQty != null) return Number(r.remainingQty) || 0
+        return Math.max(0, (Number(r?.qty) || 0) - (Number(r?.assignedQty) || 0))
+    }
+    const mrActiveResv = m => (m?.reservations || []).filter(r => String(r.status || '').toLowerCase() === 'active' && r.lotNo)
+    const mrCanAssign   = m => !MR_NO_ASSIGN.includes(String(m?.status || '').trim().toLowerCase()) && mrRemainOf(m) > MR_EPS
+    function mrLocIdOf(rl) {
+        if (!rl) return null
+        const direct = rl.locationId ?? rl.id
+        if (direct != null) return direct
+        return _locNameMap.get(rl.locationCode)?.id ?? null
+    }
+
+    function toggleMrOrderMenu(e, mrId) {
+        e.stopPropagation()
+        const btn = e.currentTarget
+        const wasOpen = btn.classList.contains('active')
+        closeMrActionMenu()
+        if (wasOpen) return
+        const m = MR_DATA.find(x => x.materialRequestId === mrId)
+        if (!m) return
+
+        const canAsg  = mrCanAssign(m)
+        const nResv   = mrActiveResv(m).length
+        const canTrf  = nResv > 0 && !!m.reserveLocation?.locationCode
+        const asgWhy  = canAsg ? '' : 'Order นี้ Assign ครบแล้ว หรือปิด/ยกเลิกไปแล้ว'
+        const trfWhy  = canTrf ? '' : (!nResv ? 'ยังไม่มี Lot ที่ Reserve ไว้ (Active)' : 'Order นี้ไม่มี Reserve Location')
+        const item = (on, why, fn, icon, label) => on
+            ? `<div class="ord-action-item" onclick="closeMrActionMenu();${fn}(${mrId})"><i class="bi ${icon}"></i>${label}</div>`
+            : `<div class="ord-action-item disabled" title="${mrEsc(why)}"><i class="bi ${icon}"></i>${label}</div>`
+
+        const rect = btn.getBoundingClientRect()
+        const menu = document.createElement('div')
+        menu.id        = 'mrActionMenu'
+        menu.className = 'ord-action-menu'
+        menu.style.position = 'fixed'
+        menu.style.top   = (rect.bottom + 4) + 'px'
+        menu.style.right = (window.innerWidth - rect.right) + 'px'
+        const canCnl = mrCancelable(m)
+        menu.innerHTML   = item(canAsg, asgWhy, 'mrOpenAssign', 'bi-box-arrow-in-right', 'Assign')
+                         + item(canTrf, trfWhy, 'mrOpenTransfer', 'bi-truck', `Transfer${nResv ? ` (${nResv})` : ''}`)
+                         + (canCnl
+                            ? `<div class="ord-action-item danger" onclick="closeMrActionMenu();mrOpenCancel(${mrId})"><i class="bi bi-x-octagon"></i>Cancel</div>`
+                            : `<div class="ord-action-item disabled" title="Order สถานะ ${mrEsc(m.status || '-')} ยกเลิกไม่ได้"><i class="bi bi-x-octagon"></i>Cancel</div>`)
+        menu.addEventListener('click', ev => ev.stopPropagation())
+        document.body.appendChild(menu)
+        btn.classList.add('active')
+    }
+
+    // ── Cancel Material Request — POST /material-requests/cancel?MeaterialRequestId= (สะกดตาม backend) ──
+    //    Delivered / Completed / Cancelled ยกเลิกไม่ได้ (กติกาเดียวกับหน้า Consume Stock / WIP)
+    const MR_NO_CANCEL = ['delivered', 'completed', 'cancelled', 'canceled']
+    const mrCancelable = m => !MR_NO_CANCEL.includes(String(m?.status ?? '').trim().toLowerCase())
+    let _mrCancel = null
+    let _mrCancelBusy = false
+    function mrOpenCancel(mrId) {
+        const m = MR_DATA.find(x => x.materialRequestId === mrId)
+        if (!m || !mrCancelable(m)) return
+        _mrCancel = m
+        const resv = mrActiveResv(m).length
+        document.getElementById('mrCancelSub').innerHTML =
+            `Order <b>#${m.materialRequestId}</b> · ${mrEsc(m.item?.partNo || '-')} · W/O <b>${mrEsc(m.workOrder?.moNumber || '-')}</b><br>`
+            + `Request ${mrNum(m.request?.qty)} · Assigned ${mrNum(m.request?.assignedQty)} ${mrEsc(m.item?.baseUnit || '')}`
+            + (resv ? `<br><span style="color:var(--amber)">มี Lot ที่ Reserve ไว้ ${resv} Lot</span>` : '')
+            + `<br>ต้องการยกเลิก Order นี้ไหม?`
+        document.getElementById('mrCancelError').textContent = ''
+        document.getElementById('mrCancelModal').classList.add('show')
+    }
+    function mrCloseCancel() {
+        if (_mrCancelBusy) return
+        _mrCancel = null
+        document.getElementById('mrCancelModal').classList.remove('show')
+    }
+    async function mrConfirmCancel() {
+        const m = _mrCancel
+        if (!m || _mrCancelBusy) return
+        const btn = document.getElementById('mrCancelBtn')
+        _mrCancelBusy = true
+        btn.disabled = true
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Cancelling…'
+        try {
+            const res = await api(`/material-requests/cancel?MeaterialRequestId=${encodeURIComponent(m.materialRequestId)}`, 'POST')
+            console.log('[Order Cancel] response ←', res)
+            const err = mrResultError(res)
+            if (err) throw new Error(err)
+            _mrCancelBusy = false
+            mrCloseCancel()
+            ordToast(`✓ ยกเลิก Order #${m.materialRequestId} แล้ว`)
+            mrRefresh()
+        } catch (err) {
+            document.getElementById('mrCancelError').textContent = 'ยกเลิกไม่สำเร็จ: ' + (err?.message || 'Unknown error')
+        } finally {
+            _mrCancelBusy = false
+            btn.disabled = false
+            btn.innerHTML = '<i class="bi bi-x-octagon"></i> Cancel Request'
+        }
+    }
+
+    let _mrOp = null       // { mode: 'assign'|'transfer', mr, rows: [...], locId }
+    let _mrOpBusy = false
+    let ordPhoto = null
+    let _mrOpAdvReady = false
+
+    function mrOpError(html) { document.getElementById('mrOpError').innerHTML = html || '' }
+
+    function mrOpSetupOnce() {
+        if (!ordPhoto) {
+            ordPhoto = createPhotoCapture({ prefix: 'ord', maxDimension: 1920 })
+            document.getElementById('ordPcSendBtn').addEventListener('click', mrOpRun)
+            document.getElementById('ordPcCancelBtn').addEventListener('click', () => ordPhoto.close())
+        }
+        if (!_mrOpAdvReady) {
+            _mrOpAdvReady = true
+            try {
+                const user = JSON.parse(localStorage.getItem('user') || '{}')
+                if (typeof applyAdvancedOptionsPermissions === 'function') applyAdvancedOptionsPermissions(user.permissions, isAdmin)
+            } catch (_) {}
+            document.getElementById('mrOpLotInput').addEventListener('keydown', e => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                mrOpAddTyped()
+            })
+        }
+    }
+
+    function mrOpOpen(mode, mrId) {
+        const m = MR_DATA.find(x => x.materialRequestId === mrId)
+        if (!m) return
+        mrOpSetupOnce()
+        _mrOp = { mode, mr: m, rows: [], locId: mrLocIdOf(m.reserveLocation) }
+        const unit = mrEsc(m.item?.baseUnit || '')
+        const assign = mode === 'assign'
+        document.getElementById('mrOpTitle').innerHTML = assign
+            ? '<i class="bi bi-box-arrow-in-right" style="color:var(--blue)"></i> Assign Lot to Order'
+            : '<i class="bi bi-truck" style="color:var(--blue)"></i> Transfer to Reserve Location'
+        document.getElementById('mrOpSub').innerHTML = `Order <b>#${m.materialRequestId}</b> · ${mrEsc(m.item?.partNo || '-')}`
+        document.getElementById('mrOpInfo').innerHTML = `
+            <span>W/O <b class="ord-mono">${mrEsc(m.workOrder?.moNumber || '-')}</b></span>
+            <span>${assign ? 'Reserve' : 'To'} <b>${mrEsc(m.reserveLocation?.locationCode ? locName(m.reserveLocation.locationCode) : '-')}</b></span>
+            <span>Request <b>${mrNum(m.request?.qty)}</b> · Assigned <b>${mrNum(m.request?.assignedQty)}</b> · Remaining <b style="color:var(--amber)">${mrNum(mrRemainOf(m))}</b> ${unit}</span>`
+        document.getElementById('mrOpAssignWrap').style.display = assign ? '' : 'none'
+        document.getElementById('mrOpLinkWrap').style.display   = assign ? '' : 'none'
+        document.getElementById('mrOpLotInput').value = ''
+        document.getElementById('mrOpLinkOrder').value = ''
+        mrOpError('')
+        if (!assign) {
+            // Transfer: Lot ที่ Reserve ไว้ (Active) — ติ๊กทั้งหมดไว้ก่อน จำนวน = Reserved Qty (แก้ไม่ได้)
+            _mrOp.rows = mrActiveResv(m).map(r => ({ lotNo: r.lotNo, qty: Number(r.reservedQty) || 0, picked: true, from: r.lotLocation?.locationCode }))
+            if (_mrOp.locId == null) mrOpError(`ไม่พบ Location ID ของ Reserve Location <b>${mrEsc(m.reserveLocation?.locationCode || '-')}</b>`)
+        }
+        mrOpRender()
+        document.getElementById('mrOpModal').classList.add('show')
+        if (assign) setTimeout(() => document.getElementById('mrOpLotInput')?.focus(), 50)
+    }
+    function mrOpenAssign(mrId)   { mrOpOpen('assign', mrId) }
+    function mrOpenTransfer(mrId) { mrOpOpen('transfer', mrId) }
+
+    function mrOpClose() {
+        if (_mrOpBusy) return
+        ordPhoto?.close()
+        document.getElementById('mrOpModal').classList.remove('show')
+        _mrOp = null
+    }
+
+    // รับค่าจากช่อง Lot — Lot No ตรงๆ หรือ QR แบบ JSON ({"lotNo": ...})
+    function mrOpAddTyped() {
+        const inp = document.getElementById('mrOpLotInput')
+        let v = inp.value.trim()
+        inp.value = ''
+        if (!v) return
+        if (v.startsWith('{')) {
+            try { const j = JSON.parse(v); v = String(j.lotNo ?? j.LotNo ?? j.lot ?? '').trim() } catch (_) {}
+        }
+        if (v) mrOpAddLot(v)
+    }
+
+    async function mrOpAddLot(lotNo) {
+        const s = _mrOp
+        if (!s || s.mode !== 'assign' || _mrOpBusy) return
+        mrOpError('')
+        if (s.rows.some(r => r.lotNo === lotNo)) { mrOpError(`Lot <b>${mrEsc(lotNo)}</b> เลือกไว้แล้ว`); return }
+        let lot = null
+        try {
+            const res = await api('/inventory/lots', 'POST', { lotNo, page: 1, pageSize: 1 })
+            const list = Array.isArray(res) ? res : (res?.data ?? res?.items ?? [])
+            lot = list.find(x => x.lotNo === lotNo) || list[0] || null
+        } catch (err) { mrOpError(mrEsc(err?.message || 'โหลด Lot ไม่สำเร็จ')); return }
+        if (_mrOp !== s) return
+        if (!lot) { mrOpError(`ไม่พบ Lot <b>${mrEsc(lotNo)}</b>`); return }
+        const pn = s.mr.item?.partNo
+        if (pn && lot.partNo && lot.partNo !== pn) { mrOpError(`Lot <b>${mrEsc(lot.lotNo)}</b> เป็น Part ${mrEsc(lot.partNo)} — Order นี้ต้องการ ${mrEsc(pn)}`); return }
+        const oh = Number(lot.onHandQty) || 0
+        if (!(oh > 0)) { mrOpError(`Lot <b>${mrEsc(lot.lotNo)}</b> ไม่มี On Hand`); return }
+        if (s.rows.some(r => r.lotNo === lot.lotNo)) return
+        // จ่ายเต็ม Lot เสมอ (qty = OH) — เกิน Target ของ Order ได้ แค่ Progress Bar เป็นสีแดง
+        const from = typeof lot.location === 'string' ? lot.location : (lot.location?.locationCode ?? lot.locationCode)
+        s.rows.push({ lotNo: lot.lotNo, qty: mrRound(oh), picked: true, from })
+        if (navigator.vibrate) navigator.vibrate(80)
+        mrOpRender()
+    }
+
+    function mrOpRemove(i)  { if (_mrOp && !_mrOpBusy) { _mrOp.rows.splice(i, 1); mrOpError(''); mrOpRender() } }
+    function mrOpToggle(i, on) { if (_mrOp && !_mrOpBusy) { _mrOp.rows[i].picked = on; mrOpRender() } }
+
+    const mrOpQtyOk  = r => Number.isFinite(r.qty) && r.qty > MR_EPS
+    const mrOpPicked = () => (_mrOp?.rows || []).filter(r => r.picked)
+
+    function mrOpRender() {
+        const s = _mrOp
+        if (!s) return
+        const unit = mrEsc(s.mr.item?.baseUnit || '')
+        const assign = s.mode === 'assign'
+        const el = document.getElementById('mrOpList')
+        el.style.display = s.rows.length ? '' : 'none'
+        el.innerHTML = s.rows.map((r, i) => `
+            <div class="mrop-row">
+                ${assign ? '' : `<input type="checkbox" ${r.picked ? 'checked' : ''} ${_mrOpBusy ? 'disabled' : ''} onchange="mrOpToggle(${i}, this.checked)">`}
+                <div style="flex:1;min-width:0">
+                    <div class="ord-mono" style="font-weight:700;color:var(--navy)">${mrEsc(r.lotNo)}</div>
+                    <div style="font-size:11.5px;color:var(--t3);margin-top:2px">
+                        ${r.from ? mrEsc(locName(r.from)) : '-'}
+                        ${assign ? ' · Full Lot' : ` <i class="bi bi-arrow-right"></i> ${mrEsc(locName(s.mr.reserveLocation?.locationCode || '-'))}`}
+                    </div>
+                </div>
+                <div style="font-weight:700;color:var(--navy);white-space:nowrap">${mrNum(r.qty)}</div>
+                <small style="color:var(--t3);min-width:28px">${unit}</small>
+                ${assign ? `<button type="button" class="mrop-del" title="ลบ" ${_mrOpBusy ? 'disabled' : ''} onclick="mrOpRemove(${i})"><i class="bi bi-x-lg"></i></button>` : ''}
+            </div>`).join('') + (s.rows.length ? '<div class="mrop-total" id="mrOpTotal"></div>' : '')
+        mrOpRenderTotal()
+        mrOpSync()
+    }
+    function mrOpRenderTotal() {
+        const el = document.getElementById('mrOpTotal')
+        if (!el || !_mrOp) return
+        const p = mrOpPicked()
+        const total = p.reduce((a, r) => a + (Number(r.qty) || 0), 0)
+        const unit  = mrEsc(_mrOp.mr.item?.baseUnit || '')
+        if (_mrOp.mode !== 'assign') {
+            el.innerHTML = `<span>${p.length} Lot</span><span>${mrNum(mrRound(total))} ${unit}</span>`
+            return
+        }
+        // Progress Bar: รวมที่จะจ่าย (เต็ม Lot) เทียบ Target = Remaining ของ Order
+        //   ยังไม่ถึง = ฟ้า / พอดี = เขียว / เกิน = แดง (ยังกด Assign ได้ — จ่ายเต็ม Lot)
+        const target = mrRemainOf(_mrOp.mr)
+        const pct    = target > MR_EPS ? (total / target) * 100 : (total > MR_EPS ? 999 : 0)
+        const over   = total > target + MR_EPS
+        const full   = !over && total >= target - MR_EPS && total > MR_EPS
+        const color  = over ? 'var(--red)' : full ? 'var(--green)' : 'var(--blue)'
+        el.style.display = 'block'
+        el.innerHTML = `
+            <div style="display:flex;justify-content:space-between;gap:10px;margin-bottom:6px">
+                <span>${p.length} Lot</span>
+                <span style="color:${color}">${mrNum(mrRound(total))} / ${mrNum(target)} ${unit}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+                <div style="flex:1;height:8px;background:var(--border);border-radius:20px;overflow:hidden">
+                    <div style="height:100%;width:${Math.min(100, pct)}%;background:${color};border-radius:20px;transition:width .2s"></div>
+                </div>
+                <span style="font-size:11.5px;color:${color};min-width:40px;text-align:right">${Math.round(pct)}%</span>
+            </div>
+            ${over ? `<div style="margin-top:6px;font-size:11.5px;font-weight:600;color:var(--red)"><i class="bi bi-exclamation-triangle-fill"></i> เกิน Target ${mrNum(mrRound(total - target))} ${unit}</div>` : ''}`
+    }
+    function mrOpReady() {
+        const s = _mrOp
+        if (!s) return false
+        const p = mrOpPicked()
+        if (!p.length || !p.every(mrOpQtyOk)) return false
+        return s.mode === 'assign' || s.locId != null
+    }
+    function mrOpSync() {
+        const btn = document.getElementById('mrOpBtn')
+        btn.disabled = !mrOpReady() || _mrOpBusy
+        if (!_mrOpBusy) btn.innerHTML = _mrOp?.mode === 'transfer' ? '<i class="bi bi-truck"></i> Transfer' : '<i class="bi bi-check2"></i> Assign'
+        document.getElementById('mrOpLotInput').disabled = _mrOpBusy
+    }
+
+    // ยืนยัน → ถ่ายรูปก่อน (เหมือนหน้า Move / Consume Stock) / ติ๊ก Skip Upload Images ใน Advanced Options → ส่งเลย
+    function mrOpConfirm() {
+        if (_mrOpBusy || !mrOpReady()) return
+        mrOpError('')
+        if (document.getElementById('advSkipImg')?.checked) mrOpRun()
+        else ordPhoto.open()
+    }
+
+    async function mrOpGps() {
+        if (document.getElementById('advSkipGps')?.checked) return { lat: null, lng: null, alt: null }
+        if (!navigator.geolocation) throw new Error('GPS: อุปกรณ์นี้ไม่รองรับ GPS')
+        const get = high => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: high, timeout: 8000 }))
+        try {
+            let pos
+            try { pos = await get(true) }
+            catch (e) { if (e.code !== e.TIMEOUT) throw e; pos = await get(false) }
+            return { lat: pos.coords.latitude, lng: pos.coords.longitude, alt: pos.coords.altitude }
+        } catch (e) {
+            const msg = e.code === 1 ? 'ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง' : e.code === 2 ? 'หาตำแหน่งไม่ได้' : e.code === 3 ? 'หาตำแหน่งไม่ทัน (timeout)' : (e.message || 'Unknown error')
+            throw new Error('GPS: ' + msg)
+        }
+    }
+
+    // ผลลัพธ์แบบ { data: [{ lotNo, success|sucess, errorCode, message }] } / { success:false, message } — คืนข้อความ error ตัวแรก
+    function mrResultError(res) {
+        if (res?.success === false || res?.sucess === false) return res.message || 'Failed'
+        const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : [])
+        const f = list.find(d => d && (d.success === false || d.sucess === false))
+        return f ? ([f.lotNo, f.errorCode, f.message].filter(Boolean).join(': ') || 'Failed') : null
+    }
+    function mrFailDetailHtml(items) {
+        if (!Array.isArray(items) || !items.length) return ''
+        return `<div style="margin-top:6px;font-weight:500;color:var(--t2)">${items.map(f =>
+            `<div><span class="ord-mono">${mrEsc(f?.lotNo || '-')}</span> — ${mrEsc(f?.reason || f?.message || '-')}</div>`).join('')}</div>`
+    }
+
+    async function mrOpRun() {
+        const s = _mrOp
+        if (_mrOpBusy || !s || !mrOpReady()) return
+        const btn = document.getElementById('mrOpBtn')
+        const sendBtn = document.getElementById('ordPcSendBtn')
+        if (sendBtn) sendBtn.disabled = true
+        _mrOpBusy = true
+        mrOpRender()
+        const busy = label => { btn.innerHTML = `<span class="spinner-border spinner-border-sm" style="width:13px;height:13px;border-width:2px"></span> ${label}` }
+        const picked = mrOpPicked()
+        try {
+            const blobs = ordPhoto.getBlobs()
+            let res
+            if (s.mode === 'assign') {
+                busy('Assigning…')
+                const body = {
+                    commands: [{
+                        materialRequestId: s.mr.materialRequestId,
+                        lots: picked.map(r => ({ lotNo: r.lotNo, quantity: mrRound(r.qty) })),
+                        linkOrderNo: document.getElementById('mrOpLinkOrder').value.trim(),
+                    }],
+                    options: getAdvancedOptions(),
+                }
+                console.log('[Order Assign] payload →', JSON.parse(JSON.stringify(body)), `Images: ${blobs.length}`)
+                res = await apiForm('/material-requests/assign', body, blobs, 15000, 'POST', 'Images')
+                console.log('[Order Assign] response ←', res)
+            } else {
+                busy('Getting GPS…')
+                const gps = await mrOpGps()
+                busy('Transferring…')
+                const body = {
+                    items: picked.map(r => ({
+                        lotNo: r.lotNo,
+                        quantity: mrRound(r.qty),
+                        newLocationId: s.locId,
+                        longtitude: gps.lng ?? 0,   // สะกดตาม backend
+                        latitude:   gps.lat ?? 0,
+                        zHeigth:    gps.alt ?? 0,
+                        uquideId:   '',
+                    })),
+                    options: getAdvancedOptions(),
+                }
+                console.log('[Order Transfer] payload →', JSON.parse(JSON.stringify(body)), `images: ${blobs.length}`)
+                res = await apiForm('/inventory/transfer', body, blobs, 15000, 'POST', 'images')
+                console.log('[Order Transfer] response ←', res)
+            }
+            const err = mrResultError(res)
+            if (err) {
+                const e = new Error((s.mode === 'assign' ? 'Assign ไม่สำเร็จ: ' : 'Transfer ไม่สำเร็จ: ') + err)
+                e.failedItems = Array.isArray(res?.failedItems) ? res.failedItems : []
+                throw e
+            }
+            ordPhoto.reset()
+            _mrOpBusy = false
+            mrOpClose()
+            ordToast(s.mode === 'assign'
+                ? `✓ Assign ${picked.length} Lot ให้ Order #${s.mr.materialRequestId} แล้ว`
+                : `✓ Transfer ${picked.length} Lot ไป ${s.mr.reserveLocation?.locationCode || ''} แล้ว`)
+            mrRefresh()
+        } catch (err) {
+            console.error('[Order ' + s.mode + ']', err)
+            ordPhoto.close()
+            mrOpError(mrEsc(err?.message || 'Unknown error') + mrFailDetailHtml(err?.failedItems))
+        } finally {
+            if (sendBtn) sendBtn.disabled = false
+            _mrOpBusy = false
+            if (_mrOp) mrOpRender()
         }
     }
 

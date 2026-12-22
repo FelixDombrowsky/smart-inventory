@@ -60,12 +60,50 @@ ${partNo}{${quantity}{${unit}{${vendor}{${dateCode}{${tradingCode}{${subWorkder}
 - T/C = dropdown: `01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 13, 14`
 
 W/O
-- MO บังคับ — พิมพ์ MO แล้วถ้ามี Main W/O จะเติม/ให้เลือกในช่อง MAIN W/O
+- MO บังคับ — ช่อง MAIN W/O กรอกเองไม่ได้ (readonly): ระบบเติมจาก `mainWorkOrder` ของ MO (`/workorder/{MO}/detail`)
+  - ไม่มี Main = แสดง `-` (ไม่ส่ง `-` เป็น W/O) / หลายตัว = เลือกจาก dropdown
 - มี 2 แบบ: (1) sub มี, main `-` (2) sub มี, main มี
 
 Raw Barcode
-- ช่อง RAW BARCODE ว่าง → สร้างตาม Format SMT ตอนกด Receive (ต้องรอเลข Lot ใหม่ เพราะ barcodeSerial = lotNo)
+- ช่อง RAW BARCODE ว่าง → สร้างตาม Format SMT ตอนกด Receive (ต้องรอเลข Lot ใหม่ เพราะ barcodeSerial = lotNo `SMT-…`)
 - กรอก RAW BARCODE เอง → ใช้ค่านั้น + เช็คซ้ำเหมือนตอนสแกน
+
+### 1.3.1 ค่าที่เก็บตอน Receive ✅ (`qrcvReceiveOne`)
+Main = `mainWorkOrder` ของ MO (`/workorder/{MO}/detail`) — ไม่ต้องหา parent ใน Family Tree แล้ว
+
+| field | มี Main (🟢) | ไม่มี Main — Single W/O (🔵) |
+|---|---|---|
+| `workOrder` | MO | `UNASSIGN` |
+| `initialWorkOrder` | Main | MO |
+| `RawData` | `…{MO{Main{lotNo` | `…{MO{-{lotNo` |
+
+ตัวอย่าง: 1.1) MO 300 ไม่มี Main → wo `UNASSIGN` / init 300 · 3.1) MO 837 (Main 839) → wo 837 / init 839
+
+ปุ่ม รวม = ใช้ Main W/O ที่เลือกในหน้าต่างรวมแทน Main ของแถว (workOrder = MO, initialWorkOrder = Main ที่เลือก)
+
+### 1.4 คอลัมน์ MO / Main MO / Raw Barcode ในตาราง (โหมด SMT) ✅ (`smtWoMo` ใน smtWorkOrder.js)
+init = `initialWorkOrder`, wo = `workOrder` ปัจจุบัน, Family Tree = `GET /workorder/tree/{init}`
+
+| เงื่อนไข | MO | Main MO | สี |
+|---|---|---|---|
+| wo = `UNASSIGN` / ว่าง / = init | init | `-` | 🔵 |
+| wo อยู่ใน Family Tree ของ init (init คือ Main) | wo | init | 🟢 |
+| wo ไม่อยู่ใน Family Tree ของ init (Single ที่ Change W/O ไป) | init | wo | 🔵 |
+
+- เรียก tree เฉพาะแถวที่ wo เป็น W/O จริงและ ≠ init — โหลด tree ไม่ได้ = ถือว่าไม่อยู่ใน tree
+- Raw Barcode ที่แสดง (lot `SMT-` + raw Format SMT เท่านั้น, DB ไม่เปลี่ยน): quantity = on-hand, subWorkder = MO ที่แสดง (เฉพาะ 🟢), barcodeSerial = เลข Lot ของ lot นั้น — ช่อง Main ไม่แตะ
+- โค้ดกลาง: `wwwroot/js/smtWorkOrder.js` — `smtLoadFamily` (async, เรียก API + cache) / `smtWoMo` (sync) / `smtLabelFields` (field ของ label)
+- ใช้กฎเดียวกันทุกหน้า: ตาราง Lots, Re-Print หน้า Lots, Split (Preview / ลูก / แม่), Print QR > Reprint, LotDetail (Raw Barcode), WorkSelective (คอลัมน์ W/O)
+  - label: template มี `{subWorkOrder}` (`layoutUsesSubWorkOrder`) → `{subWorkOrder}` = MO, `{workOrder}` = Main MO (`_mainWo`) / ไม่มี = W/O ปัจจุบันตามปกติ
+  - raw: แก้เฉพาะ raw Format SMT
+  - เรียก Family Tree เฉพาะ lot `SMT-` (`onlySmtLots`) — lot อื่น = init / current แบบเดิม (ตาราง Lots โหมด SMT โหลดทุกแถวที่แสดง)
+
+| Case | init / wo (DB) | MO | Main MO | Raw ที่แสดง |
+|---|---|---|---|---|
+| 1.1 | 300 / UNASSIGN | 🔵 300 | - | `{300{-` |
+| 1.2 | 300 / 23808 | 🔵 300 | 23808 | `{300{-` |
+| 3.1 | 839 / 837 | 🟢 837 | 839 | `{837{839` |
+| 3.2 | 839 / 838 | 🟢 838 | 839 | `{838{839` |
 
 ---
 
@@ -75,8 +113,8 @@ Raw Barcode
 
 ### 2.1 W/O บน label
 เงื่อนไข: template มี `{subWorkOrder}` (labelFields.show หรือ qrFields.inQr)
-- `{subWorkOrder}` = MO (initialWorkOrder)
-- `{workOrder}` = Main W/O — ยังไม่ Change W/O = `-`
+- `{subWorkOrder}` = MO / `{workOrder}` = Main MO — เหมือนคอลัมน์ในตาราง Lots (ดู 1.4)
+- lot ที่ไม่ใช่ `SMT-`: `{subWorkOrder}` = initialWorkOrder / `{workOrder}` = W/O ปัจจุบัน (เท่ากัน = `-`)
 
 | หน้า | สถานะ |
 |---|---|
@@ -99,7 +137,7 @@ Raw Barcode
 
 | label | raw ฐาน | quantity | barcodeSerial | dateCode |
 |---|---|---|---|---|
-| Re-Print | raw ของ lot | on-hand ปัจจุบัน | เดิม | เดิม |
+| Re-Print (หน้า Lots / Print QR > Reprint) | raw ของ lot | on-hand ปัจจุบัน | lotNo ของ lot | เดิม |
 | Split — lot ลูก | raw ของ lot แม่ | จำนวนที่แบ่งออกมา | lotNo ของลูก | เดิม |
 | Split — lot แม่ (พิมพ์ใหม่หลัง Split) | raw ของ lot แม่ | จำนวนที่เหลือ | lotNo ของแม่ (เดิม) | เดิม |
 | Merge — lot ใหม่ | raw ของ lot ที่ DateCode เก่าที่สุด | รวมทุก lot | lotNo ใหม่ | เก่าที่สุด |
@@ -109,7 +147,9 @@ Merge
 - ช่องอื่น (vendor, T/C, MO, Main W/O) มาจาก raw ของใบที่ DateCode เก่าที่สุด
 - DateCode บน label = เก่าที่สุดด้วย
 - ใช้เฉพาะ lot ที่ raw เป็น Format SMT — ไม่มีเลย = วิธีเดิม (ค่าเหมือนกันทุก lot ใช้ค่านั้น / ต่างกัน = ว่าง)
-- Preview ก่อน Merge: barcodeSerial = `(Auto-Gen)`
+- Preview ก่อน Merge: barcodeSerial = `(Auto-Gen)` (หน้า Merge) / เลข Lot ใหม่ที่ขอไว้แล้ว (Quick Merge หน้า Lots)
+- เลข Lot ใหม่ของ Split / Merge ขอด้วย prefix ของ lot ต้นทาง (`SMT-…` → `SMT-…`)
+- ⚠️ raw ใน DB ของ lot ใหม่จาก Split / Merge = backend เป็นคนตั้ง (payload ไม่มี rawBarCode) — UI แก้ barcodeSerial ได้แค่บน label / ตาราง
 
 รูปแบบตัวเลข: ไม่เติมทศนิยมที่เป็น 0 (`25`, `25.5`)
 
@@ -122,5 +162,7 @@ Merge
 | Print QR > Reprint | ✅ `_Reprint.cshtml` |
 | Split (Preview + ลูก + แม่) | ✅ `spSmtFields()` |
 | Merge (Preview + lot ใหม่) | ✅ `mgRawAndDateCode()` |
-| LotDetail, Assembly, Quick Merge | Pending |
+| LotDetail (แสดง Raw Barcode) | ✅ `setRawBarcode` → `smtLabelFields` |
+| Quick Merge หน้า Lots (Preview) | ✅ `rawBarcodeForMerge` |
+| Assembly | Pending |
 

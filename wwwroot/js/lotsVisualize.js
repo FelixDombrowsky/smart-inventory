@@ -82,7 +82,13 @@ function _vzFilterChips() {
     const add = (label, val) => out.push({ label, val })
     const lbl = id => document.getElementById(id)?.textContent?.trim() || ''
     if (b.locationType) add('Location Type', lbl('filterLocationTypeLabel') || b.locationType)
-    if (b.locationCode) add('Location', typeof locName === 'function' ? locName(b.locationCode) : b.locationCode)
+    if (b.locationCode) {
+        // includeChildLocations = ข้อมูลรวม location ลูกทุกชั้น — บอกจำนวนลูกไว้ใน chip (_lotLocDescCount อยู่ใน Lots.cshtml)
+        const name = typeof locName === 'function' ? locName(b.locationCode) : b.locationCode
+        const loc  = (typeof locations !== 'undefined' ? locations : []).find(x => x.locationCode === b.locationCode)
+        const sub  = b.includeChildLocations && typeof _lotLocDescCount === 'function' ? _lotLocDescCount(loc) : 0
+        add('Location', sub ? `${name} (+${sub} sub)` : name)
+    }
     if (b.itemType)     add('Item Type', b.itemType)
     if (b.lotStatus)    add('Status', b.lotStatus)
     if (b.partNo)       add('Part No.', b.partNo)

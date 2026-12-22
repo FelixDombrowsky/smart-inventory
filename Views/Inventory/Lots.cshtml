@@ -66,8 +66,9 @@
             <div class="qmr-row">
                 <label for="qmrMainWo">MAIN W/O</label>
                 <div class="qmr-ac">
-                    <input id="qmrMainWo" class="modal-input" placeholder="พิมพ์ค้นหา Work Order…" autocomplete="off" oninput="qmrWoOk()">
-                    <div id="qmrMainWoDd" class="cwo-dd" style="display:none"></div>
+                    <!-- กรอกเองไม่ได้ — ระบบเติมจาก mainWorkOrder ของ MO (ไม่มี = "-") ดู qmrLoadMains -->
+                    <input id="qmrMainWo" class="modal-input" value="-" readonly tabindex="-1" title="ระบบเติมให้จาก Main W/O ของ MO"
+                           style="background:var(--bg,#f5f6f8);color:var(--t2);cursor:not-allowed">
                     <!-- MO มี Main หลายตัว → ให้เลือกจาก dropdown นี้ (ดู qmrLoadMains) -->
                     <select id="qmrMainSel" class="modal-input qmr-main-sel" hidden
                             onchange="if (this.value) { document.getElementById('qmrMainWo').value = this.value; qmrWoOk() }"></select>
@@ -477,6 +478,16 @@
             <span data-i18n="lots">Lots</span>
             <span class="count-badge" title="Total Lots" data-i18n-title="totalLots"><span id="lotsTotal">—</span></span>
         </div>
+        <!-- Scan Search — เริ่มเป็นปุ่ม icon Search เล็กๆ กดแล้วช่องค้นหาเด้งออกมา + focus (ดู lotsScanOpen)
+             ยิง barcode scanner (พิมพ์ + Enter) → ค้นหาด้วยเลข Lot อย่างเดียว ไม่สน filter อื่น (ดู lotsScanKey) -->
+        <div class="lot-scan-search" id="lotScanSearch">
+            <input id="lotScanInput" class="lot-scan-input" placeholder="สแกน / พิมพ์เลข Lot แล้วกด Enter…" autocomplete="off"
+                   tabindex="-1" onkeydown="lotsScanKey(event)" onblur="lotsScanBlur()">
+            <button type="button" class="btn-smt btn-icon-only lot-scan-btn" id="btnLotScan" onclick="lotsScanOpen()"
+                    title="Search Lot" aria-label="Search Lot" aria-expanded="false" aria-controls="lotScanInput">
+                <i class="bi bi-search"></i>
+            </button>
+        </div>
         <!-- Visualize / Export Excel — บรรทัดเดียวกับหัวตาราง ชิดขวา (filter อยู่แถวล่างเต็มความกว้าง) -->
         <div class="sc-actions">
             <!-- โหมด SMT — เพิ่มคอลัมน์ Raw Barcode (ดู lotsToggleSmtMode) -->
@@ -556,7 +567,7 @@
                         <input id="lotLocPickSearch" placeholder="Search location name or code…" data-i18n-placeholder="locSearchPlaceholder" autocomplete="off"
                                oninput="lotLocPickRenderList()" onkeydown="lotLocPickKey(event)" aria-label="Search location">
                     </div>
-                    <div class="locpick-types" id="lotLocPickTypes" role="group" aria-label="Location type"></div>
+                    <div class="locpick-types dd" id="lotLocPickTypes" role="group" aria-label="Location type"></div>
                     <div class="locpick-list" id="lotLocPickList" role="listbox"></div>
                 </div>
                 <input type="hidden" id="filterLocation">
@@ -645,6 +656,7 @@
 <script src="js/api.js"></script>
 <script src="js/pager.js"></script>
 <script src="js/locationTypeMeta.js"></script>
+<script src="js/locPickTree.js"></script>
 <script src="js/loadLocation.js"></script>
 <script src="js/lotStatusTypeMeta.js"></script>
 <script src="js/itemTypeMeta.js"></script>
@@ -656,12 +668,14 @@
 <script src="js/workOrderAutocomplete.js"></script>
 <script src="js/woTypeMeta.js"></script>
 <script src="js/rawBarcodeTemplate.js"></script>
+<script src="js/smtWorkOrder.js"></script>
 <!-- Re-Print modal: สร้าง/preview ZPL + printer picker + ส่งพิมพ์ (ชุดเดียวกับ Split.cshtml) -->
 <script src="js/zplBuilder.js"></script>
 <script src="js/loadPrinter.js"></script>
 <script src="js/printerPicker.js"></script>
 <script src="js/bluetoothPrinter.js"></script>
 <script src="js/localLanPrinter.js"></script>
+<script src="js/ewipPrinter.js"></script>
 <script>
     let page = 1, totalPages = 1
     let sortBy = "CreatedAt", desc = true
@@ -706,7 +720,8 @@
     function partNoBadge(partNo, itemType) {
         const label = _escHtml(partNo || '')
         const type  = itemType || _partTypeCache[partNo]
-        if (!type) return `<span style="font-weight:600;color:var(--navy)">${label}</span>`
+        // โหมด SMT (คอลัมน์ Model) = ไม่แสดง badge Item Type — ตัวหนังสือธรรมดา
+        if (!type || lotsIsSmt()) return `<span style="font-weight:600;color:var(--navy)">${label}</span>`
         return `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:6px;font-family:ui-monospace,monospace;${itemTypeBadgeStyle(type)}" title="${_escHtml(String(type))}">${itemTypeIcon(type)}${label}</span>`
     }
     // Item Type / Location Type ไม่มีคอลัมน์ในตารางแล้ว — ใช้เฉพาะตอน Export
@@ -950,6 +965,9 @@
         const lt = _lotLocTypeOf(l).toLowerCase()
         return [type, t?.displayName].filter(Boolean).some(n => n.toLowerCase() === lt)
     }
+    // จำนวน location ลูกทุกชั้น (active) ใต้ l — โชว์บนปุ่มให้รู้ว่าผลรวมลูกด้วย (includeChildLocations)
+    // (lotsVisualize.js เรียกตัวนี้ด้วย — ตัวนับจริงอยู่ใน locPickTree.js)
+    function _lotLocDescCount(l) { return locDescCount(typeof locations !== 'undefined' ? locations : [], l) }
     function lotLocPickRenderLabel() {
         const lbl = document.getElementById('lotLocPickLabel')
         if (!lbl) return
@@ -957,8 +975,10 @@
         if (_locFilterCode) {
             const l = (typeof locations !== 'undefined' ? locations : []).find(x => x.locationCode === _locFilterCode)
             const lt = _lotLocTypeOf(l) || type
+            const sub = _lotLocDescCount(l)
             lbl.innerHTML = `${lt ? locHierTypeIcon(lt) : ''} <b>${_escHtml(l?.displayName || _locFilterCode)}</b>` +
-                            (lt ? ` <small>${_escHtml(_lotLocTypeLabel(lt))}</small>` : '')
+                            (lt ? ` <small>${_escHtml(_lotLocTypeLabel(lt))}</small>` : '') +
+                            (sub ? ` <small title="Includes ${sub} sub-locations">+${sub} sub</small>` : '')
         } else if (type) {
             const label = _lotLocTypeLabel(type)
             lbl.innerHTML = `${locHierTypeIcon(label)} <b style="color:${locTypeMeta(label).color}">${_escHtml(label)}</b>`
@@ -967,36 +987,32 @@
         }
         document.getElementById('lotLocPickClear').hidden = !(type || _locFilterCode)
     }
+    // Location Type = drop-down ในแผง (เดิมเป็น chip) — HTML/event อยู่ใน locPickTree.js
+    const LOT_TDD = { btn: 'lotLocPickTypeBtn', menu: 'lotLocPickTypeMenu' }
     function lotLocPickRenderTypes() {
-        const cur = document.getElementById('filterLocationType').value
-        const chip = (val, inner) => `<button type="button" class="locpick-chip${cur === val ? ' on' : ''}" aria-pressed="${cur === val}"
-            data-val="${_escHtml(val)}" onclick="lotLocPickSetType(this.dataset.val)">${inner}</button>`
-        document.getElementById('lotLocPickTypes').innerHTML = chip('', _escHtml(lotsDict().allLocations || 'All Locations')) +
-            _lotLocTypes.map(t => {
-                const label = t.displayName || t.name
-                return chip(t.name, `${locHierTypeIcon(label)}<span style="color:${locTypeMeta(label).color}">${_escHtml(label)}</span>`)
-            }).join('')
+        document.getElementById('lotLocPickTypes').innerHTML = locTypeDdHtml(LOT_TDD, _lotLocTypes,
+            document.getElementById('filterLocationType').value, lotsDict().allLocations || 'All Locations')
     }
-    function lotLocPickRenderList() {
+    locTypeDdBind(document.getElementById('lotLocPickTypes'), document.getElementById('lotLocPickPanel'), LOT_TDD, v => lotLocPickSetType(v))
+    // ── Tree: จัดกลุ่มตาม parentLocationId (locPickTree.js) — กางไว้ตัวไหนจำใน _lotLocPickOpen จนรีเฟรชหน้า
+    const _lotLocPickOpen = new Set()
+    function _lotLocTree() { return locTreeBuild(typeof locations !== 'undefined' ? locations : [], _lotLocMatchesType) }
+    // กางบรรพบุรุษของ location ที่เลือกอยู่ — เปิดแผงมาแล้วเห็นแถวที่เลือก
+    function _lotLocPickRevealSelected() { locTreeReveal(_lotLocTree(), _locFilterCode, _lotLocPickOpen) }
+    function lotLocPickToggleNode(id) {
+        if (_lotLocPickOpen.has(id)) _lotLocPickOpen.delete(id); else _lotLocPickOpen.add(id)
+        lotLocPickRenderList(id)
+    }
+    function lotLocPickRenderList(keepActId) {
         const q = (document.getElementById('lotLocPickSearch').value || '').trim().toLowerCase()
-        const all = (typeof locations !== 'undefined' ? locations : [])
-            .filter(l => l.isActive !== false && l.locationCode && _lotLocMatchesType(l) &&
-                (!q || (l.displayName || '').toLowerCase().includes(q) || l.locationCode.toLowerCase().includes(q)))
-            .sort((a, b) => (a.displayName || a.locationCode).localeCompare(b.displayName || b.locationCode))
+        const tree = locTreeRows(_lotLocTree(), q, _lotLocPickOpen)
         const type = document.getElementById('filterLocationType').value
-        _lotLocPickRows = (q ? [] : [{ code: '', all: true }]).concat(all.slice(0, LOT_LOCPICK_MAX).map(l => ({ code: l.locationCode, loc: l })))
-        _lotLocPickAct = -1
+        _lotLocPickRows = (q ? [] : [{ code: '', all: true }]).concat(tree.slice(0, LOT_LOCPICK_MAX))
+        _lotLocPickAct = keepActId != null ? _lotLocPickRows.findIndex(r => r.id === keepActId) : -1
         const allTxt = type ? (lotsDict().allOfType || 'All {type}').replace('{type}', _lotLocTypeLabel(type)) : (lotsDict().allLocations || 'All Locations')
-        const rows = _lotLocPickRows.map((r, i) => {
-            const on = r.code === _locFilterCode
-            if (r.all) return `<div class="locpick-row locpick-all${on ? ' on' : ''}" role="option" aria-selected="${on}" data-i="${i}">
-                <i class="bi bi-grid-3x3-gap"></i><span>${_escHtml(allTxt)}</span>${on ? '<i class="bi bi-check2 locpick-check"></i>' : ''}</div>`
-            const lt = _lotLocTypeOf(r.loc)
-            return `<div class="locpick-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-i="${i}">
-                <span class="loc-type-badge" style="${locTypeBadgeStyle(lt)}">${locHierTypeIcon(lt)}${_escHtml(r.loc.displayName || r.code)}</span>
-                <small>${_escHtml(r.code)}</small>${on ? '<i class="bi bi-check2 locpick-check"></i>' : ''}</div>`
-        }).join('')
-        const more = all.length > LOT_LOCPICK_MAX ? `<div class="locpick-more">${(lotsDict().locMore || '+{n} more — type to search').replace('{n}', (all.length - LOT_LOCPICK_MAX).toLocaleString())}</div>` : ''
+        const rows = _lotLocPickRows.map((r, i) => locTreeRowHtml(r, i, r.code === _locFilterCode, i === _lotLocPickAct, allTxt)).join('')
+        const hidden = tree.length - LOT_LOCPICK_MAX
+        const more = hidden > 0 ? `<div class="locpick-more">${(lotsDict().locMore || '+{n} more — type to search').replace('{n}', hidden.toLocaleString())}</div>` : ''
         document.getElementById('lotLocPickList').innerHTML = _lotLocPickRows.length ? rows + more : `<div class="locpick-more">${lotsDict().noLocationsFound || 'No locations found'}</div>`
     }
     function lotLocPickToggle(force) {
@@ -1008,6 +1024,7 @@
         if (open) {
             const s = document.getElementById('lotLocPickSearch')
             s.value = ''
+            _lotLocPickRevealSelected()
             lotLocPickRenderTypes()
             lotLocPickRenderList()
             lotLocPickPlace()
@@ -1058,15 +1075,32 @@
             _lotLocPickAct = (_lotLocPickAct + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
             rows.forEach((el, i) => el.classList.toggle('act', i === _lotLocPickAct))
             rows[_lotLocPickAct].scrollIntoView({ block: 'nearest' })
+        } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && _lotLocPickAct >= 0) {
+            // tree: → กาง / ← หุบ (ถ้าหุบอยู่แล้ว ← ขึ้นไปที่ parent) — ไม่ทำตอนค้นหา เพราะกางให้หมดอยู่แล้ว
+            const r = _lotLocPickRows[_lotLocPickAct]
+            if (!r || r.all || e.target.value) return
+            e.preventDefault()
+            if (e.key === 'ArrowRight' && r.n && !r.open) lotLocPickToggleNode(r.id)
+            else if (e.key === 'ArrowLeft' && r.open) lotLocPickToggleNode(r.id)
+            else if (e.key === 'ArrowLeft') {
+                const p = locTreeParentIndex(_lotLocPickRows, _lotLocPickAct)
+                if (p < 0) return
+                _lotLocPickAct = p
+                rows.forEach((el, i) => el.classList.toggle('act', i === _lotLocPickAct))
+                rows[_lotLocPickAct].scrollIntoView({ block: 'nearest' })
+            }
         } else if (e.key === 'Enter') {
             e.preventDefault()
             lotLocPickPick(_lotLocPickAct >= 0 ? _lotLocPickAct : 0)
         } else if (e.key === 'Escape') {
+            if (locTypeDdIsOpen(LOT_TDD)) { locTypeDdToggle(LOT_TDD, false); return }   // เมนู type เปิดอยู่ → ปิดเมนูก่อน
             lotLocPickToggle(false)
             document.getElementById('lotLocPickTrigger').focus()
         }
     }
     document.getElementById('lotLocPickList').addEventListener('mousedown', e => {
+        const tw = e.target.closest('.locpick-tw[data-tw]')
+        if (tw) { e.preventDefault(); lotLocPickToggleNode(tw.dataset.tw); return }   // ลูกศร = กาง/หุบ ไม่เลือก
         const el = e.target.closest('.locpick-row')
         if (el) { e.preventDefault(); lotLocPickPick(+el.dataset.i) }
     })
@@ -1121,7 +1155,8 @@
     // อ่าน filter ปัจจุบันทั้งหมดจากหน้าจอ ใช้ร่วมกันทั้ง loadLots() (โหลดทีละหน้า) และ exportLotsToExcel() (โหลดทุกหน้า) —
     // กัน logic การอ่าน filter เพี้ยนไม่ตรงกันระหว่าง 2 จุด (page/pageSize/sortBy/desc ไม่รวมอยู่ในนี้ ผู้เรียกใส่เองทีหลัง)
     function _buildLotsFilterBody() {
-        const partNo      = document.getElementById("filterPartNo").value.trim()
+        if (_lotsScanLotNo) return { lotNo: _lotsScanLotNo }   // Scan Search — ไม่สน filter อื่น (ดู lotsScanKey)
+        const partNo     = document.getElementById("filterPartNo").value.trim()
         const workOrder   = document.getElementById("filterWO").value.trim()
         const initialWorkOrder = document.getElementById("filterInitWO").value.trim()
         const lotNo      = document.getElementById("filterLotNo").value.trim()
@@ -1145,7 +1180,11 @@
         if (lotNo)        body.lotNo        = lotNo
         if (line)         body.line         = line
         if (locationType) body.locationType = locationType
-        if (locationCode) body.locationCode = locationCode
+        if (locationCode) {
+            // เลือก location ไหน = เอา LOT ของ location นั้น + location ลูกทุกชั้น (backend ไล่ tree เอง) — leaf ส่งไปก็ไม่ต่าง
+            body.locationCode = locationCode
+            body.includeChildLocations = true
+        }
         if (minDelay !== null) body.minDelayMinutes = minDelay
         if (maxDelay !== null) body.maxDelayMinutes = maxDelay
         if (minInLoc !== null) body.minInLocationDurationMinutes = minInLoc
@@ -1168,42 +1207,18 @@
     const lotsColOrder = () => lotsIsSmt() ? LOTS_COLS_SMT : LOTS_COLS_NORMAL
 
     const _lotsRaw = x => String(x.rawBarcode ?? x.rawBarCode ?? '').trim()
-    // ── MO / Main MO (โหมด SMT เท่านั้น): จาก initialWorkOrder (init) + workOrder (current) ของ /inventory/lots
-    //    (Receive เข้า MO ก่อนแล้ว Change W/O → Main — ดู qrcvReceiveOne)
-    //    checkMain(init) = GET /workorder/tree/{init} → mainWorkOrder ของ node ที่ moNumber = init (ไม่เจอ node นั้น = mainWorkOrder ทุก node)
-    //    init ≠ current และ checkMain(init) = current → MO = init (เขียว)  / Main MO = current
-    //    init = current                                → MO = init (น้ำเงิน) / Main MO = "-"
-    //    init ≠ current และ checkMain(init) ≠ current → MO = init (น้ำเงิน) / Main MO = current
-    const _lotsInitMains = new Map()   // init W/O → [Main W/O] (null = โหลดไม่สำเร็จ) — cache ตลอดอายุหน้า
-    const _lotsInitWo = x => String(x.initialWorkOrder ?? '').trim() || String(x.workOrder ?? '').trim()
-    // ดึง mainWorkOrder ของ init เฉพาะ lot ที่ init ≠ current (init = current ไม่ต้องรู้ Main ก็ตัดสินได้)
-    async function lotsLoadInitMains(list) {
-        const inits = [...new Set(list.filter(x => _lotsInitWo(x) !== String(x.workOrder ?? '').trim()).map(_lotsInitWo)
-            .filter(wo => wo && (!_lotsInitMains.has(wo) || _lotsInitMains.get(wo) === null)))]   // null = เคยพลาด → ลองใหม่
-        await Promise.all(inits.map(async wo => {
-            try {
-                const res   = await api(`/workorder/tree/${encodeURIComponent(wo)}`, 'GET')
-                const nodes = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []
-                const self  = nodes.filter(n => String(n?.moNumber ?? '').trim() === wo)
-                _lotsInitMains.set(wo, [...new Set((self.length ? self : nodes)
-                    .map(n => String(n?.mainWorkOrder ?? '').trim()).filter(_qrcvHas))])
-            } catch (_) { _lotsInitMains.set(wo, null) }
-        }))
-    }
-    // { mo, mainMo, related } ของ lot ในโหมด SMT — related = checkMain(init) ตรงกับ current / null = ยังโหลด Main ของ init ไม่เสร็จ
-    function lotsSmtMo(x) {
-        const wo   = String(x.workOrder ?? '').trim()
-        const init = _lotsInitWo(x)
-        if (!init) return { mo: '—', mainMo: '-', related: false }
-        if (init === wo) return { mo: init, mainMo: '-', related: false }
-        if (!_lotsInitMains.has(init)) return null
-        return { mo: init, mainMo: wo || '-', related: (_lotsInitMains.get(init) || []).includes(wo) }
-    }
+
+    // ── MO / Main MO (โหมด SMT): กฎ + Family Tree อยู่ใน js/smtWorkOrder.js (ใช้ร่วมกับ Split / Reprint / LotDetail)
+    //    ตารางโหมด SMT โหลด Family ของทุก lot ที่แสดง / Re-Print โหลดเฉพาะ lot SMT- (lrpBuildData)
+    //    { mo, mainMo, related (เขียว = init มี Main), moved } — null = ยังโหลดไม่เสร็จ
+    const _lotsInitWo = smtInitWo
+    const lotsLoadInitMains = list => smtLoadFamily(list)
+    const lotsSmtMo = smtWoMo
     // ── Type ของ W/O ในคอลัมน์ MO / Main MO (โหมด SMT) — ไอคอน Type หน้าเลข W/O (Mainline = กล่องน้ำเงิน, SMT = แผ่น PCB เขียว
     // จาก woTypeMeta.js) ชี้เมาส์ดูชื่อ Type ได้ — type หาจาก /workorder?WorkOrder= ผ่าน _cwoWoTypeId (cache ร่วมกับ Change W/O modal)
     // ยังไม่รู้ type = เว้นที่ว่างความกว้างเท่าไอคอนไว้ เลข W/O จะได้ตรงแนวกันทุกแถว
     const _lotsIsWo = v => !!v && v !== '-' && v !== '—'
-    // smtMo = ผลของ lotsSmtMo(x) — ส่งมาเฉพาะช่อง MO ให้เป็นชิปสี (เขียว = Main ของ MO ตรงกับ W/O ปัจจุบัน / น้ำเงิน = ไม่ตรงหรือยังไม่ Change)
+    // smtMo = ผลของ lotsSmtMo(x) — ส่งมาเฉพาะช่อง MO ให้เป็นชิปสี (เขียว = Initial W/O มี Main W/O ในระบบ / น้ำเงิน = ไม่มี)
     function lotsWoCell(value, smtMo) {
         const typeId = _lotsIsWo(value) ? _woTypeResolved.get(value) : null
         const name   = typeId != null ? _cwoTypeName(typeId) : ''
@@ -1230,8 +1245,8 @@
     function lotsSmtMoHtml(value, smtMo) {
         if (!smtMo || !_lotsIsWo(value)) return _escHtml(value)
         const [c, tip] = smtMo.related
-            ? ['green', `Initial W/O — Main W/O ของ MO นี้คือ ${smtMo.mainMo} (ตรงกับ W/O ปัจจุบัน)`]
-            : ['blue',  smtMo.mainMo === '-' ? 'Initial W/O = W/O ปัจจุบันของ Lot' : `Initial W/O — Main W/O ของ MO นี้ไม่ใช่ ${smtMo.mainMo} (W/O ปัจจุบัน)`]
+            ? ['green', 'MO (workOrder) — อยู่ใน Family Tree ของ Main W/O (initialWorkOrder)']
+            : ['blue',  'Single W/O — MO (initialWorkOrder) นี้ไม่มี Main W/O']
         return `<span title="${_escHtml(tip)}" style="display:inline-block;padding:2px 8px;border-radius:6px;background:var(--${c}-lt);color:var(--${c});font-weight:700;border:1px solid var(--${c})">${_escHtml(value)}</span>`
     }
 
@@ -1239,8 +1254,21 @@
     // จำ lot ที่ขยายไว้ (_lotsRawOpen) — ตารางถูกวาดใหม่เองหลัง parse/ดึงสถานะ Print เสร็จ จะได้ไม่หุบกลับเอง
     const LOTS_RAW_SHORT = 40  // สั้นกว่านี้แสดงครบอยู่แล้ว ไม่ต้องมี See more
     const _lotsRawOpen = new Set()
+    // Lot SMT- : raw (format SMT) ที่แสดง/พิมพ์ต่างจาก DB — แก้แค่ที่แสดง raw ใน DB ไม่เปลี่ยน
+    //  - quantity      = Qty (on-hand) ของ lot
+    //  - subWorkder    = MO ที่แสดง เมื่อ Change W/O ไปในสายเดียวกัน (เช่น 3.2: {837{839 → {838{839) — ช่อง Main ไม่แตะ
+    //  - barcodeSerial = เลข Lot ของ lot นี้ (lot จาก Split / Merge ได้เลข Lot ใหม่ SMT-… แต่ raw ใน DB ยังเป็นของ lot ต้นทาง)
+    const _lotsIsSmtLot = smtIsLot
+    function lotsSmtRawPatch(x, m = lotsSmtMo(x)) {
+        return _lotsIsSmtLot(x) ? smtRawPatch(x, m) : null
+    }
+    function lotsSmtRaw(x, qty = x.onHandQty) {
+        const raw = _lotsRaw(x), patch = lotsSmtRawPatch(x)
+        if (!patch) return raw
+        return qty != null ? rawBarcodeWithQty(raw, qty, patch) : rawBarcodePatch(raw, patch)
+    }
     function lotsRawCell(x) {
-        const raw = _lotsRaw(x)
+        const raw = lotsSmtRaw(x)
         if (!raw) return `<td class="smt-col mono lot-raw-cell">—</td>`
         const open = _lotsRawOpen.has(x.lotNo)
         const more = raw.length > LOTS_RAW_SHORT
@@ -1541,12 +1569,71 @@
         loadLots()
     }
 
-    function searchLots()    { page = 1; loadLots() }
+    // โหมด SMT: จำ filter Location ล่าสุดไว้ด้วย / แตะ filter อื่นเมื่อไหร่ = ออกจากโหมด Scan Search กลับไปใช้ filter ปกติ
+    function searchLots()    { lotsSetScanLotNo(''); page = 1; lotsSaveSmtPref(); loadLots() }
     // พิมพ์ช่อง search แล้ว debounce รอสักครู่ค่อยยิงค้นหาเอง ไม่ต้องกดปุ่ม Search (เหมือนหน้า WorkOrders)
     let _lotsSearchTimer = null
     function lotsDebouncedSearch() {
         clearTimeout(_lotsSearchTimer)
         _lotsSearchTimer = setTimeout(searchLots, 400)
+    }
+
+    // Scan Search — Enter: QR ของเรา = JSON ที่มี lotNo / ไม่ใช่ JSON = เลข Lot ตรงๆ (เหมือน qmgAddByText)
+    // ค้นหาด้วยเลข Lot อย่างเดียว ไม่สน filter อื่น (_buildLotsFilterBody คืน { lotNo } — export Excel ก็ตามนี้)
+    // filter อื่นค้างค่าไว้ตามเดิม แค่จางลง — แตะ filter ไหน (searchLots) = ออกจากโหมดนี้ / ช่องว่าง + Enter = ออกเหมือนกัน
+    // ไม่แตะช่อง filter Lot No. → ค่า "SMT-" ของโหมด SMT ไม่หาย / หลังค้นหา select ข้อความค้างไว้ → ยิงครั้งถัดไปทับได้เลย
+    var _lotsScanLotNo = ''   // var (ไม่ใช่ let) — _buildLotsFilterBody อาจถูกเรียกก่อนบรรทัดนี้รันตอนโหลดหน้า
+    function lotsSetScanLotNo(lotNo) {
+        _lotsScanLotNo = lotNo
+        document.querySelector('.sc-head > .filter-bar')?.classList.toggle('lot-scan-active', !!lotNo)
+        if (!lotNo) {   // ออกจากโหมดสแกน → ล้างช่อง + หุบกลับเป็นปุ่ม (ยกเว้นกำลังพิมพ์อยู่ในช่อง)
+            const el = document.getElementById('lotScanInput')
+            if (el) { el.value = ''; if (document.activeElement !== el) lotsScanSetOpen(false) }
+        }
+    }
+    // เปิด/ปิดช่องค้นหา — กดปุ่ม Search = เปิด + focus (เปิดอยู่แล้วกดซ้ำ = focus + select ข้อความเดิม)
+    // ปิดเองตอน Esc หรือ blur ขณะช่องว่าง (ถ้ายังมีผลสแกนค้างอยู่ ช่องค้างเปิดไว้ให้เห็นว่าค้นอะไรอยู่)
+    function lotsScanSetOpen(open) {
+        const box = document.getElementById('lotScanSearch'), input = document.getElementById('lotScanInput')
+        box.classList.toggle('open', open)
+        input.tabIndex = open ? 0 : -1
+        document.getElementById('btnLotScan').setAttribute('aria-expanded', open ? 'true' : 'false')
+    }
+    function lotsScanOpen() {
+        lotsScanSetOpen(true)
+        const input = document.getElementById('lotScanInput')
+        input.focus()
+        input.select()
+    }
+    function lotsScanBlur() {
+        // หน่วงนิดนึง — คลิกปุ่ม Search ขณะช่องเปิดอยู่จะได้ไม่ปิดแล้วเปิดใหม่กระพริบ
+        setTimeout(() => {
+            const input = document.getElementById('lotScanInput')
+            if (document.activeElement === input || document.activeElement?.id === 'btnLotScan') return
+            if (!input.value.trim() && !_lotsScanLotNo) lotsScanSetOpen(false)
+        }, 150)
+    }
+    function lotsScanKey(e) {
+        if (e.key === 'Escape') {
+            e.preventDefault()
+            if (_lotsScanLotNo) searchLots()   // ออกจากโหมดสแกน กลับไปใช้ filter ปกติ (ล้างช่องให้ด้วย)
+            e.target.value = ''
+            lotsScanSetOpen(false)
+            e.target.blur()
+            return
+        }
+        if (e.key !== 'Enter') return
+        e.preventDefault()
+        const raw = e.target.value.trim()
+        let lotNo = raw
+        try { const o = JSON.parse(raw); if (o?.lotNo) lotNo = String(o.lotNo).trim() } catch (_) {}
+        clearTimeout(_lotsSearchTimer)
+        if (!lotNo) { searchLots(); return }
+        lotsSetScanLotNo(lotNo)
+        e.target.value = lotNo
+        page = 1
+        loadLots()
+        e.target.select()
     }
     function changePageSize(){ page = 1; loadLots() }
     function nextPage()      { if (page < totalPages) { page++; loadLots() } }
@@ -1925,22 +2012,34 @@
     // เก็บเป็น JSON { smt: 1|0, locationType: "SMT" } — locationType = filter Location Type ที่ใช้คู่กับโหมด SMT (ว่างตอนปิดโหมด)
     // ค่าเก่าเป็น '1' / '0' (ก่อนเก็บ locationType) ยังอ่านได้
     const LOTS_SMT_KEY = 'sf_lots_smt_mode'
+    // โหมด SMT: filter Location Type = All + Location = SMT (LOC-000152) เป็น root — รวม location ลูกทุกชั้นใต้มัน (includeChildLocations)
+    // (เดิมใช้ Location Type = SMT)
+    const LOTS_SMT_ROOT_LOC = 'LOC-000152'
     function lotsReadSmtPref() {
         let raw = null
         try { raw = localStorage.getItem(LOTS_SMT_KEY) } catch (_) {}
         if (raw === null) return null
-        if (raw === '1' || raw === '0') return { smt: raw === '1', locationType: '', lotNo: '' }
+        if (raw === '1' || raw === '0') return { smt: raw === '1', locationType: '', lotNo: '', locationCode: null }
         try {
             const o = JSON.parse(raw)
-            return { smt: !!o?.smt, locationType: String(o?.locationType ?? ''), lotNo: String(o?.lotNo ?? '') }
+            const p = { smt: !!o?.smt, locationType: String(o?.locationType ?? ''), lotNo: String(o?.lotNo ?? ''),
+                        locationCode: o?.locationCode === undefined ? null : String(o.locationCode ?? '') }
+            // ค่าเก่า (ก่อนมี locationCode) ที่จำ Type = SMT ไว้ → ย้ายไปใช้ค่าเริ่มต้นใหม่ (Type = All + Location root SMT)
+            if (p.smt && p.locationCode === null && p.locationType.toLowerCase() === 'smt') { p.locationType = ''; p.locationCode = LOTS_SMT_ROOT_LOC }
+            if (p.locationCode === 'LOC-002475') p.locationCode = LOTS_SMT_ROOT_LOC   // root ที่ตั้งผิดในเวอร์ชันก่อน (PD_TEST) → SMT
+            return p
         } catch (_) { return null }
     }
-    // เก็บ { smt, locationType, lotNo } — lotNo = ค่าในช่อง filter Lot No. ตอนอยู่โหมด SMT (ปกติคือ "SMT-")
+    // เก็บ { smt, locationType, locationCode, lotNo } — lotNo = ค่าในช่อง filter Lot No. ตอนอยู่โหมด SMT (ปกติคือ "SMT-")
     function lotsSaveSmtPref() {
         const smt = lotsIsSmt()
+        let saved = null
+        try { saved = localStorage.getItem(LOTS_SMT_KEY) } catch (_) {}
+        if (!smt && saved === null) return   // ยังไม่เคยใช้โหมด SMT — ไม่ต้องบันทึก (searchLots เรียกทุกครั้ง)
         const locationType = smt ? document.getElementById('filterLocationType').value : ''
+        const locationCode = smt ? _locFilterCode : ''
         const lotNo        = smt ? document.getElementById('filterLotNo').value.trim() : ''
-        try { localStorage.setItem(LOTS_SMT_KEY, JSON.stringify({ smt: smt ? 1 : 0, locationType, lotNo })) } catch (_) {}
+        try { localStorage.setItem(LOTS_SMT_KEY, JSON.stringify({ smt: smt ? 1 : 0, locationType, locationCode, lotNo })) } catch (_) {}
     }
 
     // กดเปิด SMT → ช่อง filter Lot No. = "SMT-" (lot ของ SMT ขึ้นต้นด้วย SMT-), กดปิด → ล้างช่องนี้ ถ้ายังเป็น "SMT-" อยู่
@@ -2028,22 +2127,19 @@
         if ((filtersCleared || lotNoChanged) && typeBefore === document.getElementById('filterLocationType').value) searchLots()
     }
 
-    // กดเปิด SMT → filter Location Type = "SMT" อัตโนมัติ (สั่งค้นหาใหม่ให้เลย), กดปิด → ล้าง filter นี้ ถ้ายังเป็น SMT อยู่
+    // กดเปิด SMT → Location Type = All + Location = LOTS_SMT_ROOT_LOC (รวมลูกทุกชั้น) แล้วค้นหาใหม่ / กดปิด → ล้าง filter นี้ถ้ายังเป็น root SMT อยู่
     // (ทำเฉพาะตอนกดปุ่มเอง ไม่ทำตอนเปิดหน้าที่จำโหมดไว้ — กันไปทับ filter ที่มากับ URL เช่น ?locationType=Busrun)
     function lotsSetSmtLocationType(on) {
-        const typeEl  = document.getElementById('filterLocationType')
-        const t       = _lotLocTypes.find(x => [x.name, x.displayName].some(n => (n || '').toLowerCase() === 'smt'))
-        const smtName = t?.name ?? 'SMT'
+        const typeEl = document.getElementById('filterLocationType')
+        const isSmtType = v => (v || '').toLowerCase() === 'smt'   // ค่าเก่าของโหมด SMT
         if (on) {
-            if (typeEl.value === smtName) return
-            // location ที่เลือกค้างไว้ไม่ใช่ type SMT → ล้างก่อน (ไม่งั้น 2 filter ขัดกันแล้วได้ผลว่าง — เหมือน lotLocPickSetType)
-            if (_locFilterCode) {
-                typeEl.value = smtName
-                const l = (typeof locations !== 'undefined' ? locations : []).find(x => x.locationCode === _locFilterCode)
-                if (l && !_lotLocMatchesType(l)) { _locFilterCode = ''; _locFilterLabel = ''; document.getElementById('filterLocation').value = '' }
-            }
-            filterLocationTypeDdPick(smtName, t ? (t.displayName || t.name) : 'SMT')   // → searchLots
-        } else if (typeEl.value === smtName) {
+            if (!typeEl.value && _locFilterCode === LOTS_SMT_ROOT_LOC) return
+            _locFilterCode  = LOTS_SMT_ROOT_LOC
+            _locFilterLabel = locName(LOTS_SMT_ROOT_LOC)
+            document.getElementById('filterLocation').value = _locFilterLabel
+            filterLocationTypeDdPick('', '')   // Type = All → searchLots
+        } else if (_locFilterCode === LOTS_SMT_ROOT_LOC || isSmtType(typeEl.value)) {
+            if (_locFilterCode === LOTS_SMT_ROOT_LOC) { _locFilterCode = ''; _locFilterLabel = ''; document.getElementById('filterLocation').value = '' }
             filterLocationTypeDdPick('', '')   // → searchLots
         }
         lotLocPickRenderLabel()
@@ -2064,8 +2160,8 @@
                 isSmtRole = roles.some(r => r === 'WMS_SMT_Operator' || r === 'WMS_SMT_Supervisor')
             } catch (_) {}
             if (isSmtRole) {
-                pref = { smt: true, locationType: 'SMT', lotNo: LOTS_SMT_LOT_PREFIX }
-                try { localStorage.setItem(LOTS_SMT_KEY, JSON.stringify({ smt: 1, locationType: 'SMT', lotNo: LOTS_SMT_LOT_PREFIX })) } catch (_) {}
+                pref = { smt: true, locationType: '', locationCode: LOTS_SMT_ROOT_LOC, lotNo: LOTS_SMT_LOT_PREFIX }
+                try { localStorage.setItem(LOTS_SMT_KEY, JSON.stringify({ smt: 1, locationType: '', locationCode: LOTS_SMT_ROOT_LOC, lotNo: LOTS_SMT_LOT_PREFIX })) } catch (_) {}
             }
         }
         const on = !!pref?.smt
@@ -2074,6 +2170,8 @@
         // ถ้า URL มี ?locationType= มาด้วย _applyUrlFilters() ใน _init() รันทีหลังและชนะค่านี้
         if (on && pref?.locationType) document.getElementById('filterLocationType').value = pref.locationType
         if (on && pref?.lotNo)        document.getElementById('filterLotNo').value        = pref.lotNo   // เช่น "SMT-"
+        // Location ที่จำไว้ (ค่าเริ่มต้น = root SMT LOC-000152) — ชื่อที่แสดงเติมหลัง loadLocation() ใน _init()
+        if (on && pref?.locationCode) { _locFilterCode = pref.locationCode; _locFilterLabel = pref.locationCode }
     })()
 
     // filter จาก URL — หน้าอื่นลิงก์มาพร้อม filter ได้ เช่น Dashboard การ์ด "Lots in Location > 1 Day":
@@ -2087,7 +2185,10 @@
         if (inLocMin !== null) document.getElementById('filterInLocMin').value = inLocMin
         if (inLocMax !== null) document.getElementById('filterInLocMax').value = inLocMax
         if (q.has('lotStatus'))    document.getElementById('filterLotStatus').value    = q.get('lotStatus')
-        if (q.has('locationType')) document.getElementById('filterLocationType').value = q.get('locationType')
+        if (q.has('locationType')) {
+            document.getElementById('filterLocationType').value = q.get('locationType')
+            _locFilterCode = ''; _locFilterLabel = ''   // URL ชนะ — ล้าง Location ที่คืนจากโหมด SMT กัน 2 filter ขัดกันจนได้ผลว่าง
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -2197,7 +2298,7 @@
         const main = String(d.mainWorkOrder ?? '').trim()
         const sub  = String(d.subWorkder ?? d.subWorkOrder ?? '').trim()
         // loc = Location ที่จะรับลงของแถวนี้ — เริ่มว่างเสมอ user ต้องเลือกเองทุกแถว
-        // wo = MO ของแถว / mainWo = Main ที่ Receive เข้าตรงๆ พร้อมส่ง initialWorkOrderNo = wo (ว่าง = Receive เข้า wo) — ได้ initialWorkOrder = MO, workOrder = Main
+        // wo = MO ของแถว / mainWo = Main ของ MO (ว่าง = Single) — มี Main = workOrder MO + initialWorkOrder Main / ไม่มี = workOrder UNASSIGN + initialWorkOrder MO (qrcvReceiveOne)
         const add  = (wo, mainWo = '') => { _qrcvPending.push({ id: ++_qrcvSeq, raw, rawBarCode, d, wo, mainWo, main, sub, loc: '', busy: false }); qrcvRenderPending() }
 
         // บาร์โค้ดแบบ other (ไม่มีทั้ง Main / Sub) — flow ยังไม่กำหนด: ใช้ workOrder ของบาร์โค้ดตรงๆ เหมือนเดิม ไม่เช็คความสัมพันธ์
@@ -2223,7 +2324,7 @@
         // เทียบ Main ของบาร์โค้ดกับ Main ในระบบ (mainWorkOrder ของ detail ของ Sub)
         let reason
         if (_qrcvHas(main)) {
-            if (mains.includes(main)) { add(sub, main); return }   // Receive เข้า Main + initialWorkOrderNo = MO
+            if (mains.includes(main)) { add(sub, main); return }   // workOrder = MO + initialWorkOrder = Main
             reason = mains.length ? `Main W/O ไม่ตรง — บาร์โค้ด ${main} แต่ในระบบ ${mains.join(', ')}`
                                   : `ไม่มี Main W/O ของ MO ${sub} ในระบบ (บาร์โค้ด ${main})`
         } else {
@@ -2338,7 +2439,7 @@
                     ${p.smtRaw ? '<span class="qrcv-pend-tag" title="Raw Barcode สร้างจาก format SMT ตอน Receive (barcodeSerial = เลข Lot)">SMT Raw</span>' : ''}
                     <span class="qrcv-pend-part">${_escHtml(p.d.partNo || '—')}</span>
                     <span class="qrcv-pend-qty">× ${(+(p.d.qty ?? p.d.quantity) || 0).toLocaleString()} ${_escHtml(p.d.unit || '')}</span>
-                    <span class="qrcv-pend-wo" title="${p.mainWo ? 'Receive เข้า Main โดยมี Initial W/O = MO' : 'Work Order ที่จะ Receive เข้า'}">W/O <b>${_escHtml(p.wo)}</b>${p.mainWo ? ` → <b>${_escHtml(p.mainWo)}</b>` : ''}</span>
+                    <span class="qrcv-pend-wo" title="${p.mainWo ? 'MO → Main W/O — Receive เข้า MO โดยมี Initial W/O = Main W/O' : 'Single W/O — Receive เข้า UNASSIGN โดยมี Initial W/O = MO'}">W/O <b>${_escHtml(p.wo)}</b>${p.mainWo ? ` → <b>${_escHtml(p.mainWo)}</b>` : ''}</span>
                     ${p.main || p.sub ? `<span class="qrcv-pend-sub">MO : ${_escHtml(p.sub || '—')} · MO Main : ${_escHtml(p.main || '—')}</span>` : ''}
                 </div>
                 <div class="qrcv-pend-actions">
@@ -2478,12 +2579,16 @@
         return ok
     }
 
-    // mainWo ต่างจาก wo = Receive เข้า mainWo ตรงๆ + initialWorkOrderNo = wo (ไม่ต้อง Change W/O ทีหลัง)
-    // opts.mainWo = ใช้แทน mainWo ของแถว (ปุ่ม รวม ส่ง Main W/O ของการรวมมา)
+    // W/O ที่ Receive เข้า (ดู docs/rawData_create.md 1.3):
+    //  - มี Main (Green)            → workOrderNo = MO (wo)       + initialWorkOrderNo = Main
+    //  - ไม่มี Main (Single W/O)    → workOrderNo = "UNASSIGN"    + initialWorkOrderNo = MO (SMT_UNASSIGN_WO — smtWorkOrder.js)
+    //  - opts.mainWo (ปุ่ม รวม)     → ใช้ Main ที่ user เลือกในหน้าต่างรวมแทน Main ของแถว (ว่าง = Single)
     async function qrcvReceiveOne({ raw, rawBarCode, d, wo, mainWo, main, sub, smtRaw, loc }, opts = {}) {
         const fail = msg => { qrcvLog('error', raw, msg); return false }
-        if ('mainWo' in opts) mainWo = opts.mainWo
-        const receiveWo = _qrcvHas(mainWo) ? mainWo : wo
+        const rowMain   = 'mainWo' in opts ? opts.mainWo : mainWo
+        const hasMain   = _qrcvHas(rowMain)
+        const receiveWo = hasMain ? wo : SMT_UNASSIGN_WO
+        const initWo    = hasMain ? String(rowMain).trim() : wo
 
         let itemType = +d.itemType || 1, description = d.description || ''
         try {
@@ -2524,7 +2629,7 @@
             partNo:       d.partNo ?? '',
             description,
             workOrderNo:  receiveWo,
-            ...(receiveWo !== wo ? { initialWorkOrderNo: wo } : {}),
+            ...(initWo && initWo !== receiveWo ? { initialWorkOrderNo: initWo } : {}),
             locationCode: loc,
             quantity:     +(d.qty ?? d.quantity) || 0,
             unit:         d.unit ?? '',
@@ -2547,7 +2652,7 @@
             // สำเร็จ: แจ้งผ่าน toast ลอยๆ อย่างเดียว (ไม่ลงรายการผล) + ล้าง error เก่าของบาร์โค้ดนี้ออกจากรายการ
             const locName = _locNameMap.get(loc)?.displayName || loc
             qrcvClearErrors(raw)
-            showToast(_escHtml(`Receive สำเร็จ — ${lotNo} · ${item.partNo} × ${item.quantity.toLocaleString()} · W/O ${receiveWo === wo ? wo : `${wo} → ${receiveWo}`} · ${locName}`), 'success')
+            showToast(_escHtml(`Receive สำเร็จ — ${lotNo} · ${item.partNo} × ${item.quantity.toLocaleString()} · W/O ${receiveWo}${initWo && initWo !== receiveWo ? ` (Initial ${initWo})` : ''} · ${locName}`), 'success')
             loadLots()   // ให้เห็น lot ใหม่ในตารางทันที
             return lotNo || true   // lotNo ของ lot ใหม่ — Receive & Print เอาไปเปิด Print modal ต่อ
         } catch (err) {
@@ -2723,7 +2828,7 @@
     // ══════════════════════════════════════════════════════════════════════════
     // MANUAL RECEIVE — ไม่มีบาร์โค้ด: กรอก P/N / QTY / UNIT / MO / Main W/O ฯลฯ เองใน modal (คล้าย Manual Entry ของ Print QR)
     // กด Add → เข้ารายการรอยืนยันของ Quick Receive เหมือนสแกน (เลือก Location แล้วกด Receive / Receive & Print ต่อในแถวนั้น)
-    // W/O ที่ Receive เข้า = Main W/O ถ้ามี (ไม่ใช่ "-") ไม่งั้น MO — เงื่อนไขเดียวกับ qrcvPrepare
+    // Main W/O กรอกเองไม่ได้ — ระบบเติมจาก mainWorkOrder ของ MO / W/O ที่ Receive เข้า ดู qrcvReceiveOne
     // ══════════════════════════════════════════════════════════════════════════
     const QMR_TEXT_IDS = ['qmrPartNo', 'qmrUnit', 'qmrDesc', 'qmrSubWo', 'qmrMainWo', 'qmrVendor', 'qmrDateCode', 'qmrTradingCode', 'qmrPo', 'qmrInvNo', 'qmrTraceId', 'qmrRaw']
     let _qmrInited = false, _qmrBusy = false, _qmrItemTypes = null
@@ -2731,7 +2836,7 @@
     let _qmrEditId = null   // id ของแถวในรายการรอยืนยันที่กำลังแก้ (ปุ่มดินสอท้ายแถว) — null = เพิ่มรายการใหม่
     let _qmrScan   = null   // บาร์โค้ดที่เปิด modal มาจาก Scan (W/O ไม่ผ่าน ยังไม่เข้ารายการ) { raw, rawBarCode, d, main, sub }
     let _qmrSession = null  // { promise, resolve } ของรอบที่ modal เปิดอยู่ — Scan รอจนปิดก่อนทำบาร์โค้ดใบต่อไปในคิว
-    let _qmrMainsToken = 0
+    let _qmrMainsToken = 0, _qmrLoadedToken = 0   // ไม่เท่ากัน = กำลังโหลดข้อมูล MO (qmrLoadMains)
 
     function qmrVal(id) { return document.getElementById(id).value.trim() }
 
@@ -2747,9 +2852,13 @@
         _qmrScan   = src?.scan || null
         if (!_qmrInited) {
             _qmrInited = true
-            // MO / Main W/O — autocomplete Work Order ตัวเดียวกับ Change W/O (พิมพ์เองแล้ว Enter ได้ถ้าไม่เจอในรายการ)
-            ;[['qmrSubWo', 'qmrSubWoDd'], ['qmrMainWo', 'qmrMainWoDd']].forEach(([inputId, dropdownId]) => createWorkOrderAutocomplete({
+            // MO — autocomplete Work Order ตัวเดียวกับ Change W/O (พิมพ์เองแล้ว Enter ได้ถ้าไม่เจอในรายการ)
+            // Main W/O กรอกเองไม่ได้ — ระบบเติมจาก mainWorkOrder ของ MO (qmrLoadMains)
+            // ตอนพิมพ์ค้นหาไม่ sync — เลือก MO จาก dropdown แล้ว (onSelect) ค่อย Auto Sync W/O นั้น (qmrLoadMains → qrcvFetchWo)
+            // rowResync = ปุ่ม Re-Sync ท้ายทุกแถวให้กดเอง (เหมือน Print QR > Receive)
+            ;[['qmrSubWo', 'qmrSubWoDd']].forEach(([inputId, dropdownId]) => createWorkOrderAutocomplete({
                 inputId, dropdownId,
+                rowResync: true,
                 renderItem: (x, i) => `<div class="loc-item" data-idx="${i}">
                     <i class="bi bi-box-seam" style="color:var(--blue);flex-shrink:0"></i>
                     <strong>${_escHtml(x.moNumber)}</strong>
@@ -2776,7 +2885,6 @@
                 qmrUnit:        d.unit,
                 qmrDesc:        d.description,
                 qmrSubWo:       noMoMain ? from.wo : from.sub,
-                qmrMainWo:      from.main,
                 qmrVendor:      d.vendor,
                 qmrDateCode:    d.dateCode,
                 qmrTradingCode: d.tradingCode,
@@ -2785,6 +2893,9 @@
                 qmrTraceId:     d.barcodeSerial || d.wH_TraceId || d.traceId,
                 qmrRaw:         from.rawBarCode,
             }).forEach(([id, v]) => { document.getElementById(id).value = String(v ?? '').trim() })
+            // Main W/O ไม่ใช้ค่าจากบาร์โค้ด/แถวเดิม — ดึงจากระบบตาม MO เสมอ (เลือกไว้แล้วหลายตัว = คงตัวเดิมถ้ายังอยู่ในรายการ)
+            document.getElementById('qmrMainWo').value = _qrcvHas(from.mainWo) ? from.mainWo : '-'
+            qmrLoadMains(qmrVal('qmrSubWo'))
         }
         document.getElementById('qmrTitle').innerHTML = `<i class="bi bi-pencil-square"></i> ${edit ? 'Edit Item' : _qmrScan ? 'Edit Scanned Item' : 'Manual Receive'}`
         document.getElementById('qmrAddBtn').textContent = edit ? 'Save' : '+ Add to List'
@@ -2793,7 +2904,7 @@
         clearModalError('qmrError')
         openModal('qmrModal')
         if (src?.woErr) {   // มาจาก Scan ที่ดึง W/O ไม่ได้ — กรอบแดงที่ช่อง W/O + error ใน modal
-            ['qmrSubWo', 'qmrMainWo'].forEach(id => document.getElementById(id).classList.add('err'))
+            document.getElementById('qmrSubWo').classList.add('err')   // Main กรอกเองไม่ได้ — แก้ที่ MO
             showModalError('qmrError', src.woErr)
         }
         setTimeout(() => document.getElementById('qmrSubWo').focus(), 50)   // MO อยู่บนสุดแล้ว — เริ่มที่ MO เสมอ
@@ -2865,18 +2976,34 @@
         sel.value = selected != null && [...sel.options].some(o => o.value === String(selected)) ? String(selected) : '1'
     }
 
-    // เลือก MO แล้ว → FETCH W/O แล้วดู mainWorkOrder: 0 ตัว = ช่อง Main ว่าง / 1 ตัว = เติมให้ / หลายตัว = dropdown ให้เลือก
-    // ไม่ได้ detail = ช่อง MO แดง + error / mo ว่าง = แค่ซ่อน dropdown / ช่อง MO เปลี่ยนไประหว่างรอ = ทิ้งผล
+    // เลือก MO แล้ว → FETCH W/O แล้วดู mainWorkOrder: 0 ตัว = ช่อง Main "-" / 1 ตัว = เติมให้ / หลายตัว = dropdown ให้เลือก
+    // ไม่ได้ detail = ช่อง MO แดง + error / mo ว่าง = Main "-" + ซ่อน dropdown / ช่อง MO เปลี่ยนไประหว่างรอ = ทิ้งผล
+    // ช่อง Main กรอกเองไม่ได้ (readonly) — "-" แค่แสดง ตอน Receive ไม่ส่ง "-" ไป (_qrcvHas)
+    // ระหว่างโหลด (W/O detail + Item Master ของ Model) ปุ่ม Add to List / Save กดไม่ได้ — ดู qmrSyncAddBtn
     async function qmrLoadMains(mo) {
         const token = ++_qmrMainsToken
+        qmrSyncAddBtn()
+        try { await _qmrLoadMains(mo, token) }
+        finally {
+            if (token === _qmrMainsToken) { _qmrLoadedToken = token; qmrSyncAddBtn() }
+        }
+    }
+    function qmrSyncAddBtn() {
+        const btn     = document.getElementById('qmrAddBtn')
+        const loading = _qmrLoadedToken !== _qmrMainsToken
+        btn.disabled  = _qmrBusy || loading
+        btn.title     = loading ? 'กำลังโหลดข้อมูล MO…' : ''
+    }
+    async function _qmrLoadMains(mo, token) {
         const sel = document.getElementById('qmrMainSel')
         sel.hidden = true
         sel.innerHTML = ''
         mo = String(mo ?? '').trim()
-        if (!_qrcvHas(mo)) return
-        let mains
+        if (!_qrcvHas(mo)) { document.getElementById('qmrMainWo').value = '-'; return }
+        let mains, detail
         try {
-            mains = _qrcvMainsOf(await qrcvFetchWo([mo], mo))
+            detail = await qrcvFetchWo([mo], mo)
+            mains  = _qrcvMainsOf(detail)
         } catch (err) {
             if (token !== _qmrMainsToken) return
             document.getElementById('qmrSubWo').classList.add('err')
@@ -2885,16 +3012,37 @@
         }
         if (token !== _qmrMainsToken || qmrVal('qmrSubWo') !== mo) return
         const main = document.getElementById('qmrMainWo')
+        await qmrFillModel(detail?.modelName, token)
+        if (token !== _qmrMainsToken) return
         if (mains.length <= 1) {
-            main.value = mains[0] || ''
+            main.value = mains[0] || '-'
         } else {
-            if (!mains.includes(main.value.trim())) main.value = ''
+            if (!mains.includes(main.value.trim())) main.value = '-'
             sel.innerHTML = `<option value="">— เลือก Main W/O (${mains.length}) —</option>`
                 + mains.map(m => `<option value="${_escHtml(m)}">${_escHtml(m)}</option>`).join('')
-            sel.value  = main.value.trim()
+            sel.value  = mains.includes(main.value.trim()) ? main.value.trim() : ''
             sel.hidden = false
         }
         qmrWoOk()
+    }
+
+    // P/N = modelName ของ MO (qmrLoadMains) — MO ไม่มี modelName = ไม่แตะ (กรอกเอง)
+    // P/N เปลี่ยนจริง = เติม UNIT / DESCRIPTION / ITEM TYPE จาก Item Master ด้วย (P/N เดิมอยู่แล้ว เช่น แก้แถวเดิม = คงค่าที่กรอกไว้)
+    async function qmrFillModel(model, token) {
+        model = String(model ?? '').trim()
+        if (!model) return
+        const pn = document.getElementById('qmrPartNo')
+        if (pn.value.trim().toUpperCase() === model.toUpperCase()) return
+        pn.value = model
+        pn.classList.remove('err')
+        qmrPnHide()   // ปิด dropdown ค้นหา P/N ที่อาจค้างอยู่
+        let x
+        try { x = await api(`/master/items/${encodeURIComponent(model)}`, 'GET') } catch (_) { return }
+        if (token !== _qmrMainsToken || qmrVal('qmrPartNo') !== model || !x) return
+        if (x.baseUnit) { const u = document.getElementById('qmrUnit'); u.value = x.baseUnit; u.classList.remove('err') }
+        if (x.itemName) document.getElementById('qmrDesc').value = x.itemName
+        const sel = document.getElementById('qmrItemType')
+        if (x.itemType && [...sel.options].some(o => o.value === String(x.itemType))) sel.value = String(x.itemType)
     }
 
     function qmrFieldOk(el) { el.classList.remove('err'); clearModalError('qmrError') }
@@ -2956,12 +3104,9 @@
     }
 
     // Validate ตอน Add / Save: P/N ต้องมีใน Item Master → P/N ต้องตรงกับ modelName ของ MO (ไม่ตรง = ช่อง P/N แดง)
-    // → ความสัมพันธ์ MO กับ Main W/O ตาม workdetail ของ MO
-    //  - Main ที่กรอกตรงกับ mainWorkOrder / MO ไม่มี Main และไม่ได้กรอก Main = ผ่าน
-    //  - ไม่ตรง / มี Main แต่ไม่กรอก / MO ไม่มี Main แต่กรอก Main มา → มี WMS.UI.WorkOrder.Relation.Check = warning + Continue, ไม่มี = error
-    //  - กรอกแค่ Main = เช็คแค่ว่ามี Main นั้นในระบบ (ได้ detail)
+    // → Main W/O เอาจาก mainWorkOrder ของ MO ในระบบเสมอ (ช่อง Main กรอกเองไม่ได้) — มีหลายตัวต้องเลือกจาก dropdown
     async function qmrSubmit() {
-        if (_qmrBusy) return
+        if (_qmrBusy || _qmrLoadedToken !== _qmrMainsToken) return   // ยังโหลดข้อมูล MO ไม่เสร็จ (กด Enter ผ่านปุ่มที่ disable)
         const val = qmrVal
         const bad = (id, msg) => {
             const el = document.getElementById(id)
@@ -2976,12 +3121,14 @@
         if (!(qty > 0)) return bad('qmrQty', 'QTY ต้องมากกว่า 0')
         if (!unit)   return bad('qmrUnit', 'กรุณากรอก UNIT')
 
-        const has  = _qrcvHas
-        const main = val('qmrMainWo'), sub = val('qmrSubWo')
-        // MO บังคับกรอก — กรอก Main ด้วย = Receive เข้า Main + initialWorkOrderNo = MO / ไม่กรอก Main = Receive เข้า MO ตรงๆ
+        const has = _qrcvHas
+        const sub = val('qmrSubWo')
+        // main = Main W/O จากระบบ (mainWorkOrder ของ MO) — หาใหม่ตอน validate ด้านล่าง ไม่เชื่อค่าในช่อง (แค่ใช้ตัวที่เลือกใน dropdown)
+        let main = has(val('qmrMainWo')) ? val('qmrMainWo') : ''
+        // MO บังคับกรอก — มี Main = workOrder MO + initialWorkOrder Main / ไม่มี = workOrder UNASSIGN + initialWorkOrder MO (qrcvReceiveOne)
+        // ไม่มี Main = Receive เข้า MO ตรงๆ
         if (!has(sub)) return bad('qmrSubWo', 'กรุณากรอก MO')
-        const wo     = sub
-        const mainWo = has(main) ? main : ''
+        const wo = sub
         // VENDOR / D/C / T/C บังคับกรอก — T/C โหมด SMT เป็น dropdown (qmrTradingSel) ไม่งั้นพิมพ์เอง (ดู qmrApplySmt)
         if (!val('qmrVendor'))      return bad('qmrVendor', 'กรุณากรอก VENDOR')
         if (!val('qmrDateCode'))    return bad('qmrDateCode', 'กรุณากรอก D/C')
@@ -3013,29 +3160,20 @@
                 const model = String(detail?.modelName ?? '').trim()
                 if (model && model.toUpperCase() !== partNo.toUpperCase())
                     return bad('qmrPartNo', `P/N ${partNo} ไม่ตรงกับ Model ของ MO ${sub} (${model})`)
+                // Main W/O = จากระบบเสมอ: 0 ตัว = ไม่มี Main / 1 ตัว = ตัวนั้น / หลายตัว = ต้องเลือกจาก dropdown
                 const mains = _qrcvMainsOf(detail)
-                const why = has(main)
-                    ? (mains.includes(main) ? null
-                        : mains.length ? `Main W/O ${main} ไม่ตรงกับในระบบ (${mains.join(', ')})`
-                        : `MO ${sub} ไม่มี Main W/O ในระบบ แต่กรอก Main W/O ${main} มา`)
-                    : (mains.length ? `MO ${sub} มี Main W/O ในระบบ (${mains.join(', ')}) แต่ไม่ได้กรอก Main W/O` : null)
-                if (why) {
-                    if (!_qrcvPerms().relation) return bad('qmrMainWo', why)
-                    const go = await qrcvConfirmDuplicate({
-                        title: 'W/O ไม่ตรงกับระบบ', okLabel: 'Continue', focusBack: 'qmrMainWo',
-                        body:  `${_escHtml(why)}<br>ต้องการเพิ่มเข้ารายการต่อหรือไม่?`,
-                    })
-                    if (!go) return
-                }
-            } else {
-                try { await api(`/workorder/${encodeURIComponent(main)}/detail`, 'GET') }
-                catch (err) { return bad('qmrMainWo', `ไม่พบ Main W/O ${main} — ${err.message || 'โหลด W/O ไม่สำเร็จ'}`) }
+                if (!mains.includes(main)) main = mains.length === 1 ? mains[0] : ''
+                document.getElementById('qmrMainWo').value = main || '-'
+                if (mains.length > 1 && !main) return bad('qmrMainSel', `MO ${sub} มี Main W/O หลายตัว (${mains.join(', ')}) — กรุณาเลือก Main W/O`)
             }
 
             if (rawBarCode && rawBarCode !== base?.rawBarCode && !(await qrcvCheckDup(rawBarCode, msg => bad('qmrRaw', msg)))) return
         } finally {
-            _qmrBusy = btn.disabled = false
+            _qmrBusy = false
+            qmrSyncAddBtn()
         }
+
+        const mainWo = main   // "" = ไม่มี Main (ไม่ส่ง "-")
 
         // d = shape เดียวกับผล /label/parse — qrcvRenderPending / qrcvReceiveOne อ่าน field ชุดเดียวกัน
         const d = {
@@ -3291,8 +3429,10 @@
             const qty      = lots.reduce((s, l) => s + (+l.onHandQty || 0), 0)
             // label จริงพิมพ์จากข้อมูล Lot ใหม่หลัง Merge — preview นี้เป็นค่าประมาณจาก Lot แรก (W/O / Part No. เดียวกันทุก Lot อยู่แล้ว)
             // initialWorkOrder คงของ Lot แรกไว้ (backend ส่งต่อ init ให้ Lot ใหม่) — {subWorkOrder} = MO / {workOrder} = Main ตรงกับหลัง Merge
+            // raw = format SMT ของ Lot ที่ DateCode เก่าที่สุด + qty รวม + barcodeSerial = เลข Lot ใหม่ (SMT-…) เหมือนหน้า Merge — ไม่มี = ว่าง
+            const mergedRaw = rawBarcodeForMerge(lots.map(_lotsRaw), qty, newLotNo)?.raw || ''
             const lot = { ...lots[0], lotNo: newLotNo, onHandQty: qty,
-                          rawBarCode: '', traceId: '', createdAt: new Date().toISOString() }
+                          rawBarCode: mergedRaw, rawBarcode: mergedRaw, traceId: '', createdAt: new Date().toISOString() }
             _lrpMerge = { lotNos, options: qmgAdvancedOptions(), newLotNo, count: lots.length }
             await _lrpOpen(lot, 'merge')
         } catch (err) {
@@ -3429,12 +3569,13 @@
     }
 
     async function lrpBuildData(lot) {
-        const raw = _lotsRaw(lot)
         const workOrder = lot.workOrder || lot.workOrderNo || ''
         let area = lot.productionArea ? { code: lot.productionArea, name: '' } : await _lrpAreaFromWo(workOrder)
         // workOrder / subWorkOrder ตั้งตาม template ตอน build ZPL (applyWorkOrderByLayout ใน zplBuilder.js — ดู lrpBuildZpl)
-        //  template มี {subWorkOrder} = เหมือนคอลัมน์ MO / Main MO (lotsSmtMo) / ไม่มี = {workOrder} = current ตามปกติ
-        const init = _lotsInitWo(lot), cur = String(workOrder).trim()
+        //  template มี {subWorkOrder} = เหมือนคอลัมน์ MO / Main MO / ไม่มี = {workOrder} = current ตามปกติ
+        //  _curWo / _initWo / _mainWo + rawBarCode จาก smtLabelFields (smtWorkOrder.js) — เรียก Family Tree เฉพาะ lot SMT-
+        await smtLoadFamily([lot], { onlySmtLots: true }).catch(() => {})
+        const cur = String(workOrder).trim()
         const quantity = String(lot.onHandQty ?? lot.onHandQuantity ?? lot.quantity ?? '')
         return {
             lotNo:          lot.lotNo,
@@ -3446,15 +3587,14 @@
             description:    lot.description || '',
             workOrder:      cur,
             subWorkOrder:   '',
-            _curWo:         cur,
-            _initWo:        init,
             line:           lot.lineName || lot.line || '',
             vendor:         lot.vendorCode || lot.vendor || '',
             dateCode:       lot.dateCode || '',
             tradingCode:    lot.tradingCode || '',
             po:             lot.po || '',
             inventoryNo:    lot.inventoryNo || '',
-            rawBarCode:     rawBarcodeWithQty(raw, quantity),   // format SMT = quantity ตาม on-hand (rawBarcodeTemplate.js)
+            // _curWo / _initWo / _mainWo + rawBarCode (format SMT = quantity ตาม on-hand + MO / เลข Lot เหมือนคอลัมน์ Raw Barcode)
+            ...smtLabelFields(lot, { qty: quantity }),
             location:       lot.location || '',
             productionArea: area?.code || '',
             _productionAreaName: area?.name || '',
@@ -3611,6 +3751,12 @@
     async function _init(){
         _applyUrlFilters()
         await loadLocation()
+        // Location filter ที่คืนจากโหมด SMT ตอนเปิดหน้า — ตอนนี้ locations โหลดแล้ว เติมชื่อที่แสดงให้ถูก
+        if (_locFilterCode) {
+            _locFilterLabel = locName(_locFilterCode)
+            document.getElementById('filterLocation').value = _locFilterLabel
+            lotLocPickRenderLabel()
+        }
         applyRoleUI()
         loadLocationTypes()
         loadLotStatusOptions()

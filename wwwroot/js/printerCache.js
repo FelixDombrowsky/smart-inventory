@@ -11,9 +11,20 @@ const PRINTER_CACHE_KEY = 'sf_printer_cache'
 // id ของ print mode ตาม GET /printer/print-mode: 0 = WIFI, 1 = Bluetooth, 2 = USB, 3 = LocalLan
 // เครื่อง LocalLan: browser ส่ง ZPL ตรงไปที่ IP ของเครื่องเอง ไม่ผ่าน /printer/send (ดู js/localLanPrinter.js)
 const PRINT_MODE_LOCAL_LAN = 3
+// เครื่อง USB: browser ยิง EWIP API (POST /api/Printer/printtext) ที่ IP ของเครื่อง PC ที่ต่อ printer ไว้ (ดู js/ewipPrinter.js)
+const PRINT_MODE_USB = 2
 
 function isLocalLanPrinter(p) {
     return Number(p?.mode) === PRINT_MODE_LOCAL_LAN
+}
+
+function isUsbPrinter(p) {
+    return Number(p?.mode) === PRINT_MODE_USB
+}
+
+// เครื่องที่ browser ส่งงานเอง (ไม่ผ่าน backend) — ไม่ต้องถามสถานะผ่าน /printer/zebra/status/batch
+function isClientSidePrinter(p) {
+    return isLocalLanPrinter(p) || isUsbPrinter(p)
 }
 
 function getPrinterCache() {
@@ -32,21 +43,51 @@ function setPrinterCache(printers, statusMap) {
     } catch (_) { /* localStorage เต็ม/ปิดไว้ — ปล่อยผ่าน ไม่ critical ต่อการทำงานหลัก */ }
 }
 
+// เช็คว่าเครื่อง EWIP (USB, mode = 2) ต่อถึงไหม — เทียบเท่า Test-NetConnection <ip> -Port <port>
+// browser เปิด TCP ตรงไม่ได้ เลยยิง GET /api/Printer/GetPrinterList แบบ no-cors (ไม่ติด CORS, อ่าน body ไม่ได้แต่ไม่จำเป็น)
+//   resolve (ได้ opaque response) = พอร์ตเปิด + EWIP ตอบ → online
+//   TypeError (connection refused / host unreachable) หรือ timeout → offline
+const EWIP_STATUS_TIMEOUT_MS = 3000
+
+async function checkEwipReachable(ip, port) {
+    const url = `http://${ip}:${port || 5000}/api/Printer/GetPrinterList`
+    const started = performance.now()
+    try {
+        await fetch(url, {
+            method: 'GET',
+            mode:   'no-cors',
+            cache:  'no-store',
+            targetAddressSpace: 'local',
+            signal: AbortSignal.timeout(EWIP_STATUS_TIMEOUT_MS),
+        })
+        return { ipAddress: ip, isReady: true, ms: Math.round(performance.now() - started) }
+    } catch (err) {
+        const reason = err?.name === 'TimeoutError' ? 'timeout' : 'unreachable'
+        return { ipAddress: ip, isReady: false, reason, ms: Math.round(performance.now() - started) }
+    }
+}
+
 // ยิง /printer/zebra/status/batch ครั้งเดียวสำหรับ printer ทั้งลิสต์ (แทนยิง /printer/status/{ip}/{port} ทีละตัว) — คืน Map<ipAddress, statusObj>
 // รับ printers เป็น array ของ object ที่มี printerIp/printerPort — จับคู่ผลลัพธ์กลับด้วย ipAddress เอง (ไม่พึ่งลำดับ array ที่ backend คืนมา)
 // (ย้ายมาจาก printerPicker.js เดิม — ให้ printerCache.js เรียกใช้ได้เองโดยไม่ต้องพึ่ง printerPicker.js ซึ่งไม่ได้โหลดทุกหน้า)
 // เครื่อง LocalLan (mode = 3) ไม่ส่งไปถาม backend (backend อาจยิงไปไม่ถึงวงของเครื่อง) — ให้เป็น online (สีเขียว) เสมอ
+// เครื่อง USB (mode = 2) ไม่ส่งไปถาม backend — browser เช็คเองด้วย checkEwipReachable() (ยิงพร้อมกับ batch ของ backend)
 async function fetchPrinterStatusBatch(printers) {
     const map = new Map()
     printers.filter(isLocalLanPrinter).forEach(p => map.set(p.printerIp, { ipAddress: p.printerIp, isReady: true }))
-    const remote = printers.filter(p => !isLocalLanPrinter(p))
-    if (!remote.length) return map
+    // เครื่อง USB (EWIP) — browser เช็คเองทีละเครื่องแบบขนาน (Test-NetConnection ไปที่ IP:พอร์ต EWIP)
+    const usbCheck = Promise.all(printers.filter(isUsbPrinter).map(async p => {
+        map.set(p.printerIp, await checkEwipReachable(p.printerIp, p.printerPort))
+    }))
+    const remote = printers.filter(p => !isClientSidePrinter(p))
+    if (!remote.length) { await usbCheck; return map }
     try {
         const body = remote.map(p => ({ ipAddress: p.printerIp, port: p.printerPort || 9100 }))
         const res  = await api('/printer/zebra/status/batch', 'POST', body)
         const list = Array.isArray(res) ? res : (res?.data ?? [])
         list.forEach(st => { if (st?.ipAddress) map.set(st.ipAddress, st) })
     } catch (_) { /* เหลือ map ว่างไว้ — ผู้เรียกจะได้ status ว่างเหมือน fail แบบเดิม */ }
+    await usbCheck
     return map
 }
 

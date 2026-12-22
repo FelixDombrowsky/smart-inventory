@@ -3,9 +3,13 @@
 // เพิ่ม/เปลี่ยน Part หรือ W/O แก้ที่ไฟล์นี้ที่เดียว
 
 // ── W/O ที่ใช้ตัดยอด — HARDCODE ไว้ก่อน ──
-const CONSUME_WORK_ORDER = 'TEST1'
+//    Receive ลง UNASSIGN (เลิกใช้ TEST1 แล้ว)
+const CONSUME_WORK_ORDER = 'UNASSIGN'
 // W/O ที่สลับได้จาก toggle บนหน้า Consume Stock (ตัวแรก = Default)
-const CONSUME_WORK_ORDERS = ['TEST1', 'UNASSIGN']
+//    TEST1 เก็บไว้ให้ Admin สลับไปดู / เบิกของเก่าที่ค้างใน TEST1 — ของหมดแล้วเอาออกได้
+const CONSUME_WORK_ORDERS = ['UNASSIGN', 'TEST1']
+// W/O ที่ยังไม่เปิดใช้ — ปุ่มใน toggle แสดง "Coming Soon" กดไม่ได้ (เปิดใช้ = เอาออกจากรายการนี้)
+const CONSUME_WO_COMING_SOON = []
 
 // ── Master ของ P/N (Min stock / อายุการใช้งาน) — HARDCODE ไว้ก่อน ──
 // TODO: ย้ายไปเก็บที่ backend
@@ -17,6 +21,12 @@ const CONSUME_PART_MASTER = {
     '4090104200': { minStock: 5,  shelfLifeMonth: 36 },
 }
 const CONSUME_PART_NOS = Object.keys(CONSUME_PART_MASTER)
+
+// ── Material Request type ของหน้า Consume Stock (1 = Normal, 2 = WIP IN/OUT, 3 = Consume Stock) ──
+//    ใช้ทั้งตอนสร้าง Order และตอนดึงรายการ (แท็บ Order / Issue Out / แจ้งเตือน) — ไม่ให้ Order ของหน้าอื่นที่ Part เดียวกันมาปน
+const CONSUME_MR_TYPE = 3
+// กรองซ้ำฝั่ง client เผื่อ backend ไม่รองรับ ?type= (ไม่มี field type = ปล่อยผ่าน)
+const consumeIsMrType = x => x?.type == null || Number(x.type) === CONSUME_MR_TYPE
 
 // ── Location type ของคลัง Spare (/location?type=) — dropdown Location บนหน้า = เฉพาะ Location ลูก (ไม่มีลูกต่อ) ของ type นี้ ──
 //    ทุกคนเห็นเหมือนกัน (ไม่กรองตาม Location Permission)
@@ -280,11 +290,11 @@ async function consumeLoadPending(statuses = consumeNoticeStatuses()) {
     await Promise.all(CONSUME_PART_NOS.map(async pn => {
         try {
             const lists = await Promise.all(statuses.map(async status => {
-                const q   = new URLSearchParams({ partNo: pn, status, page: 1, pageSize: 100, sortBy: 'createdAt', sortOrder: 'desc' })
+                const q   = new URLSearchParams({ partNo: pn, type: CONSUME_MR_TYPE, status, page: 1, pageSize: 100, sortBy: 'createdAt', sortOrder: 'desc' })
                 const res = await api(`/material-requests?${q}`, 'GET')
                 const rows = Array.isArray(res) ? res : (res?.data ?? res?.items ?? [])
                 const mine = byLoc(status) ? await consumeMyLocationCodes() : null
-                return (Array.isArray(rows) ? rows : []).filter(x => (!x.item?.partNo || x.item.partNo === pn)
+                return (Array.isArray(rows) ? rows : []).filter(x => (!x.item?.partNo || x.item.partNo === pn) && consumeIsMrType(x)
                     && String(x.status || '').toLowerCase() === status.toLowerCase()
                     && (!mine || mine.has(x.reserveLocation?.locationCode)))
             }))

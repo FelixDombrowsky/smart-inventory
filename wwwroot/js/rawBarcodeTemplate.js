@@ -47,10 +47,16 @@ function rawBarcodeSmtParts(raw) {
 // patch = ช่องอื่นที่ต้องแก้ด้วย เช่น { barcodeSerial: lotNo ลูก } — ช่องที่ไม่ได้ระบุเหมือนเดิม
 // ไม่ใช่ format SMT / qty ไม่ใช่ตัวเลข = คืน raw เดิม — แก้แค่ค่าที่พิมพ์ raw ใน DB ของ lot ไม่เปลี่ยน
 function rawBarcodeWithQty(raw, qty, patch = {}) {
+    const n = parseFloat(qty)
+    if (!rawBarcodeSmtParts(raw) || !isFinite(n)) return String(raw ?? '')
+    return rawBarcodePatch(raw, { ...patch, quantity: String(n) })   // 25 / 25.5 (ไม่เติมทศนิยมที่เป็น 0)
+}
+
+// แก้ช่องของ raw format SMT ตาม patch (key = ชื่อใน RAW_BARCODE_SMT_FIELDS, ค่าว่าง = ไม่แก้) — ไม่ใช่ format SMT = คืน raw เดิม
+// เช่น { subWorkder: MO ที่แสดง, barcodeSerial: lotNo } — แก้แค่ค่าที่แสดง/พิมพ์ raw ใน DB ไม่เปลี่ยน
+function rawBarcodePatch(raw, patch = {}) {
     const parts = rawBarcodeSmtParts(raw)
-    const n     = parseFloat(qty)
-    if (!parts || !isFinite(n)) return String(raw ?? '')
-    parts[1] = String(n)   // 25 / 25.5 (ไม่เติมทศนิยมที่เป็น 0)
+    if (!parts) return String(raw ?? '')
     Object.entries(patch).forEach(([k, v]) => {
         const i = RAW_BARCODE_SMT_FIELDS.indexOf(k)
         if (i >= 0 && String(v ?? '').trim()) parts[i] = String(v).trim()

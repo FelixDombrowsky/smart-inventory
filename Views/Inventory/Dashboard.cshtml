@@ -1019,7 +1019,7 @@
                     <input id="locPickSearch" placeholder="Search location…" data-i18n-placeholder="locSearchPlaceholder"
                            autocomplete="off" oninput="locPickRenderList()" onkeydown="locPickKey(event)" aria-label="Search location">
                 </div>
-                <div class="locpick-types" id="locPickTypes" role="group" aria-label="Location type"></div>
+                <div class="locpick-types dd" id="locPickTypes" role="group" aria-label="Location type"></div>
                 <div class="locpick-list" id="locPickList" role="listbox"></div>
             </div>
             <input type="hidden" id="locationFilter" value="">
@@ -1424,6 +1424,7 @@
 @section Scripts {
 <script src="js/api.js"></script>
 <script src="js/locationTypeMeta.js"></script>
+<script src="js/locPickTree.js"></script>
 <script src="js/itemTypeMeta.js"></script>
 <script src="js/lotStatusTypeMeta.js"></script>
 <script src="js/transactionTypeMeta.js"></script>
@@ -1967,7 +1968,11 @@
         const b = {}
         if (partNo) b.partNo = partNo
         if (filterLine) b.line = filterLine
-        if (filterLocationCode) b.location = filterLocationCode
+        if (filterLocationCode) {
+            // เลือก location ไหน = รวม location ลูกทุกชั้นด้วย (backend ไล่ tree เอง — แบบเดียวกับหน้า Lots)
+            b.location = filterLocationCode
+            b.includeChildLocations = true
+        }
         if (filterItemType && filterItemType !== 'Other') b.itemType = TYPE_API_MAP[filterItemType] || filterItemType
         if (filterLocationType) b.locationType = filterLocationType
         if (filterLotStatus !== '') b.lotStatus = Number(filterLotStatus)
@@ -2302,8 +2307,10 @@
         const loc = filterLocationCode ? _dashLocations.find(l => l.locationCode === filterLocationCode) : null
         if (filterLocationCode) {
             const type = loc ? (loc.typeName ?? loc.type ?? '') : filterLocationType
+            const sub = locDescCount(_dashLocations, loc)   // ผลรวมลูกด้วย (includeChildLocations) — บอกจำนวนไว้
             lbl.innerHTML = `${type ? locHierTypeIcon(type) : ''} <b>${_lpEsc(loc?.displayName || filterLocationCode)}</b>` +
-                            (type ? ` <small>${_lpEsc(_locTypeLabel(type))}</small>` : '')
+                            (type ? ` <small>${_lpEsc(_locTypeLabel(type))}</small>` : '') +
+                            (sub ? ` <small title="Includes ${sub} sub-locations">+${sub} sub</small>` : '')
         } else if (filterLocationType) {
             const label = _locTypeLabel(filterLocationType)
             lbl.innerHTML = `${locHierTypeIcon(label)} <b style="color:${locTypeMeta(label).color}">${_lpEsc(label)}</b>`
@@ -2314,40 +2321,33 @@
         document.getElementById('locationFilter').value = filterLocationType
     }
 
+    // Location Type = drop-down ในแผง (เดิมเป็น chip) — HTML/event อยู่ใน locPickTree.js (ใช้ร่วมกับหน้า Lots)
+    const DASH_TDD = { btn: 'locPickTypeBtn', menu: 'locPickTypeMenu' }
     function locPickRenderTypes() {
-        const box = document.getElementById('locPickTypes')
-        const chip = (val, inner) => `<button type="button" class="locpick-chip${filterLocationType === val ? ' on' : ''}"
-            aria-pressed="${filterLocationType === val}" onclick="locPickSetType(this.dataset.val)" data-val="${_lpEsc(val)}">${inner}</button>`
-        box.innerHTML = chip('', _lpEsc(dashDict().allLocations)) + _dashLocTypes.map(t => {
-            const label = t.displayName || t.name
-            return chip(t.name, `${locHierTypeIcon(label)}<span style="color:${locTypeMeta(label).color}">${_lpEsc(label)}</span>`)
-        }).join('')
+        document.getElementById('locPickTypes').innerHTML = locTypeDdHtml(DASH_TDD, _dashLocTypes, filterLocationType, dashDict().allLocations)
     }
+    locTypeDdBind(document.getElementById('locPickTypes'), document.getElementById('locPickPanel'), DASH_TDD, v => locPickSetType(v))
 
-    function locPickRenderList() {
+    // รายการ location แบบ tree (locPickTree.js) — กางไว้ตัวไหนจำใน _locPickOpen จนรีเฟรชหน้า
+    const _locPickOpen = new Set()
+    const _dashLocTree = () => locTreeBuild(_dashLocations, dashLocMatchesType)
+    function locPickToggleNode(id) {
+        if (_locPickOpen.has(id)) _locPickOpen.delete(id); else _locPickOpen.add(id)
+        locPickRenderList(id)
+    }
+    function locPickRenderList(keepActId) {
         const q = (document.getElementById('locPickSearch').value || '').trim().toLowerCase()
-        const all = _dashLocations
-            .filter(l => l.isActive !== false && dashLocMatchesType(l) &&
-                (!q || (l.displayName || '').toLowerCase().includes(q) || (l.locationCode || '').toLowerCase().includes(q)))
-            .sort((a, b) => (a.displayName || a.locationCode || '').localeCompare(b.displayName || b.locationCode || ''))
+        const tree = locTreeRows(_dashLocTree(), q, _locPickOpen)
         const typeLabel = filterLocationType ? _locTypeLabel(filterLocationType) : ''
+        const allTxt = typeLabel ? `${dashDict().allOf} ${typeLabel}` : dashDict().allLocations
         // แถวแรก "All …" = เลือกทั้งประเภท (ไม่เจาะจง location) — ซ่อนตอนพิมพ์ค้นหา
-        _locPickRows = (q ? [] : [{ code: '', all: true }]).concat(all.slice(0, LOCPICK_MAX).map(l => ({ code: l.locationCode, loc: l })))
-        _locPickAct = -1
+        _locPickRows = (q ? [] : [{ code: '', all: true }]).concat(tree.slice(0, LOCPICK_MAX))
+        _locPickAct = keepActId != null ? _locPickRows.findIndex(r => r.id === keepActId) : -1
         const list = document.getElementById('locPickList')
-        const rows = _locPickRows.map((r, i) => {
-            const on = r.code === filterLocationCode
-            if (r.all) return `<div class="locpick-row locpick-all${on ? ' on' : ''}" role="option" aria-selected="${on}" data-i="${i}">
-                    <i class="bi bi-grid-3x3-gap"></i><span>${_lpEsc(typeLabel ? `${dashDict().allOf} ${typeLabel}` : dashDict().allLocations)}</span>
-                    ${on ? '<i class="bi bi-check2 locpick-check"></i>' : ''}</div>`
-            const type = r.loc.typeName ?? r.loc.type ?? ''
-            return `<div class="locpick-row${on ? ' on' : ''}" role="option" aria-selected="${on}" data-i="${i}">
-                    <span class="loc-type-badge" style="${locTypeBadgeStyle(type)}">${locHierTypeIcon(type)}${_lpEsc(r.loc.displayName || r.code)}</span>
-                    <small>${_lpEsc(r.code)}</small>${on ? '<i class="bi bi-check2 locpick-check"></i>' : ''}</div>`
-        }).join('')
-        const more = all.length > LOCPICK_MAX ? `<div class="locpick-more">${dashDict().locMore.replace('{n}', (all.length - LOCPICK_MAX).toLocaleString())}</div>` : ''
-        list.innerHTML = rows + more || `<div class="locpick-more">${dashDict().noSuggestion}</div>`
-        if (!_locPickRows.length) list.innerHTML = `<div class="locpick-more">${dashDict().noSuggestion}</div>`
+        const rows = _locPickRows.map((r, i) => locTreeRowHtml(r, i, r.code === filterLocationCode, i === _locPickAct, allTxt)).join('')
+        const hidden = tree.length - LOCPICK_MAX
+        const more = hidden > 0 ? `<div class="locpick-more">${dashDict().locMore.replace('{n}', hidden.toLocaleString())}</div>` : ''
+        list.innerHTML = _locPickRows.length ? rows + more : `<div class="locpick-more">${dashDict().noSuggestion}</div>`
     }
 
     function locPickToggle(force) {
@@ -2359,6 +2359,7 @@
         if (open) {
             const s = document.getElementById('locPickSearch')
             s.value = ''
+            locTreeReveal(_dashLocTree(), filterLocationCode, _locPickOpen)   // กางให้เห็นแถวที่เลือกอยู่
             locPickRenderTypes()
             locPickRenderList()
             setTimeout(() => s.focus(), 0)
@@ -2390,15 +2391,32 @@
             _locPickAct = (_locPickAct + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
             rows.forEach((el, i) => el.classList.toggle('act', i === _locPickAct))
             rows[_locPickAct].scrollIntoView({ block: 'nearest' })
+        } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && _locPickAct >= 0) {
+            // tree: → กาง / ← หุบ (ถ้าหุบอยู่แล้ว ← ขึ้นไปที่ parent) — ไม่ทำตอนค้นหา เพราะกางให้หมดอยู่แล้ว
+            const r = _locPickRows[_locPickAct]
+            if (!r || r.all || e.target.value) return
+            e.preventDefault()
+            if (e.key === 'ArrowRight' && r.n && !r.open) locPickToggleNode(r.id)
+            else if (e.key === 'ArrowLeft' && r.open) locPickToggleNode(r.id)
+            else if (e.key === 'ArrowLeft') {
+                const p = locTreeParentIndex(_locPickRows, _locPickAct)
+                if (p < 0) return
+                _locPickAct = p
+                rows.forEach((el, i) => el.classList.toggle('act', i === _locPickAct))
+                rows[_locPickAct].scrollIntoView({ block: 'nearest' })
+            }
         } else if (e.key === 'Enter') {
             e.preventDefault()
             locPickPick(_locPickAct >= 0 ? _locPickAct : 0)
         } else if (e.key === 'Escape') {
+            if (locTypeDdIsOpen(DASH_TDD)) { locTypeDdToggle(DASH_TDD, false); return }   // เมนู type เปิดอยู่ → ปิดเมนูก่อน
             locPickToggle(false)
             document.getElementById('locPickTrigger').focus()
         }
     }
     document.getElementById('locPickList').addEventListener('mousedown', e => {
+        const tw = e.target.closest('.locpick-tw[data-tw]')
+        if (tw) { e.preventDefault(); locPickToggleNode(tw.dataset.tw); return }   // ลูกศร = กาง/หุบ ไม่เลือก
         const el = e.target.closest('.locpick-row')
         if (el) { e.preventDefault(); locPickPick(+el.dataset.i) }
     })

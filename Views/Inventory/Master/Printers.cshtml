@@ -192,15 +192,6 @@
             <div class="modal-label">Name <span style="color:var(--red)">*</span></div>
             <input class="modal-input" id="printerName" placeholder="e.g. ZD420 · Line 1">
         </div>
-        <div class="modal-field">
-            <div class="modal-label">Model</div>
-            <!-- เลือกจากรายการ หรือพิมพ์รุ่นอื่นเองได้ (datalist = ช่องพิมพ์ + ตัวเลือกแนะนำ) -->
-            <input class="modal-input" id="printerModel" list="printerModelOptions" placeholder="Select or type a model" autocomplete="off">
-            <datalist id="printerModelOptions">
-                <option value="Zebra ZQ-630plus"></option>
-                <option value="TSC TX600"></option>
-            </datalist>
-        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
             <div class="modal-field" style="margin-bottom:0">
                 <div class="modal-label">Mode</div>
@@ -228,6 +219,16 @@
             </div>
         </div>
         <div class="modal-field" style="margin-top:12px">
+            <div class="modal-label">Model</div>
+            <!-- เลือกจากรายการ หรือพิมพ์รุ่นอื่นเองได้ (datalist = ช่องพิมพ์ + ตัวเลือกแนะนำ)
+                 Mode = USB: รายการมาจาก EWIP GET http://{IP}:{Port}/api/Printer/GetPrinterList (ต้องกรอก IP + Port ก่อน) -->
+            <!-- dropdown ทำเอง (.loc-dd) แทน <datalist> — datalist ของ Chrome ปิด popup เองทุกครั้งที่ option/layout เปลี่ยนระหว่างเปิด
+                 (รายการเลยโผล่แว็บเดียวแล้วหาย ตอนโหลดรายชื่อจาก EWIP แบบ async) -->
+            <input class="modal-input" id="printerModel" placeholder="Select or type a model" autocomplete="off">
+            <div id="printerModelDropdown" class="loc-dd"></div>
+            <div id="printerModelHint" style="font-size:11px;color:var(--t2);margin-top:4px;display:none"></div>
+        </div>
+        <div class="modal-field" style="margin-top:12px">
             <div class="modal-label">Location</div>
             <div class="loc-wrap">
                 <i class="bi bi-search loc-icon" style="font-size:13px"></i>
@@ -251,6 +252,7 @@
 @section Scripts {
 <script src="js/api.js"></script>
 <script src="js/printerPicker.js"></script>
+<script src="js/ewipPrinter.js"></script>
 <script src="js/zebraHostStatus.js"></script>
 <script src="js/master-shared.js"></script>
 <script src="js/loadLocation.js"></script>
@@ -761,8 +763,9 @@
         document.getElementById('printerDpi').value   = p?.dpi || ''
         document.getElementById('printerMode').value  = p?.mode ?? 0
         document.getElementById('printerActive').checked = p?.isActive !== false
+        _applyModelMode()
 
-        const loc = p?.locationId ? _locIdMap.get(p.locationId) : (p?.locationCode ? _locNameMap.get(p.locationCode) : null)
+        const loc =p?.locationId ? _locIdMap.get(p.locationId) : (p?.locationCode ? _locNameMap.get(p.locationCode) : null)
         document.getElementById('printerLocationSearch').value = loc?.displayName ?? p?.locationCode ?? ''
         document.getElementById('printerLocationId').value     = p?.locationId    ?? ''
         document.getElementById('printerLocationCode').value   = p?.locationCode  ?? ''
@@ -770,6 +773,138 @@
         clearModalError('printerError')
         openModal('printerModal')
     }
+
+    // ── Model: รายการแนะนำ — Mode ปกติใช้รุ่นที่กำหนดไว้, Mode = USB ดึงชื่อ printer จาก EWIP (GetPrinterList) ของ IP:Port ที่กรอก ──
+    const _MODEL_DEFAULT_OPTIONS = ['Zebra ZQ-630plus', 'TSC TX600']
+    const _ewipListCache = new Map()   // key "ip:port" → [ชื่อ printer]
+    let _ewipListLoading = null        // key ที่กำลังโหลดอยู่ กันยิงซ้ำตอนกดช่องรัวๆ
+    let _modelOptions    = []          // รายการที่ dropdown ของ Model แสดงอยู่ตอนนี้
+
+    const _isUsbModeSelected = () => parseInt(document.getElementById('printerMode').value) === PRINT_MODE_USB
+    const _escAttr = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+    // dropdown ของ Model: position:fixed + ย้ายไปเป็นลูกของ body (เหตุผลเดียวกับ printerLocationDropdown ด้านบน)
+    const _modelInput = document.getElementById('printerModel')
+    const _modelDd    = document.getElementById('printerModelDropdown')
+    document.body.appendChild(_modelDd)
+
+    function _positionModelDd() {
+        const rect = _modelInput.getBoundingClientRect()
+        _modelDd.style.top   = (rect.bottom + 4) + 'px'
+        _modelDd.style.left  = rect.left + 'px'
+        _modelDd.style.width = rect.width + 'px'
+    }
+
+    // แสดงรายการ (กรองตามที่พิมพ์ — ถ้าค่าในช่องตรงกับรายการพอดี แสดงทั้งหมด จะได้เปลี่ยนเครื่องได้ตอนแก้ไข)
+    function _renderModelDd() {
+        if (document.activeElement !== _modelInput || !_modelOptions.length) { _modelDd.style.display = 'none'; return }
+        const q = _modelInput.value.trim().toLowerCase()
+        const exact = _modelOptions.some(n => n.toLowerCase() === q)
+        const list  = (!q || exact) ? _modelOptions : _modelOptions.filter(n => n.toLowerCase().includes(q))
+        if (!list.length) { _modelDd.style.display = 'none'; return }
+        _modelDd.innerHTML = list.map(n => `<div class="loc-item" data-model="${_escAttr(n)}">
+            <i class="bi bi-printer" style="color:var(--t3)"></i><span>${_escAttr(n)}</span></div>`).join('')
+        _positionModelDd()
+        _modelDd.style.display = 'block'
+    }
+
+    function _setModelOptions(names) {
+        _modelOptions = names
+        _renderModelDd()
+    }
+
+    // mousedown (ไม่ใช่ click) + preventDefault — เลือกได้ก่อน input จะ blur แล้วปิด dropdown ไปก่อน
+    _modelDd.addEventListener('mousedown', e => {
+        const item = e.target.closest('[data-model]')
+        if (!item) return
+        e.preventDefault()
+        _modelInput.value = item.dataset.model
+        _modelDd.style.display = 'none'
+    })
+    _modelInput.addEventListener('input', _renderModelDd)
+    _modelInput.addEventListener('blur', () => { _modelDd.style.display = 'none' })
+    _modelInput.addEventListener('keydown', e => { if (e.key === 'Escape') _modelDd.style.display = 'none' })
+    window.addEventListener('resize', () => { if (_modelDd.style.display === 'block') _positionModelDd() })
+    document.querySelector('#printerModal .modal-box')?.addEventListener('scroll', () => { _modelDd.style.display = 'none' })
+
+    function _setModelHint(text, color) {
+        const el = document.getElementById('printerModelHint')
+        el.textContent   = text || ''
+        el.style.color   = color || 'var(--t2)'
+        el.style.display = text ? '' : 'none'
+    }
+
+    // รับ response ของ GetPrinterList ได้หลายรูปแบบ: ["A","B"] / [{ printerName }] / [{ name }] / { data: [...] }
+    function _normalizeEwipList(res) {
+        const list = Array.isArray(res) ? res : (res?.data ?? res?.printers ?? res?.result ?? [])
+        if (!Array.isArray(list)) return []
+        return list
+            .map(x => typeof x === 'string' ? x : (x?.printerName ?? x?.name ?? x?.PrinterName ?? x?.Name ?? ''))
+            .map(s => String(s).trim())
+            .filter(Boolean)
+    }
+
+    // เรียกตอนเปิด modal / เปลี่ยน Mode — ตั้ง placeholder ของ Port, รายการ Model และข้อความแนะนำ ให้ตรงกับ Mode
+    function _applyModelMode() {
+        const usb = _isUsbModeSelected()
+        document.getElementById('printerPort').placeholder = usb ? String(EWIP_DEFAULT_PORT) : '9100'
+        document.getElementById('printerModel').placeholder = usb ? 'Click to load printers from EWIP' : 'Select or type a model'
+        if (usb) {
+            _setModelOptions([])
+            _setModelHint('USB: กรอก IP Address และ Port ของเครื่อง EWIP ก่อน แล้วกดที่ช่อง Model เพื่อเลือก Printer')
+        } else {
+            _setModelOptions(_MODEL_DEFAULT_OPTIONS)
+            _setModelHint('')
+        }
+    }
+
+    // Mode = USB: กดช่อง Model → ยิง GET http://{ip}:{port}/api/Printer/list แล้วเติมชื่อ printer ลง dropdown ของ Model
+    async function _loadEwipModelOptions() {
+        if (!_isUsbModeSelected()) return
+        const ip   = document.getElementById('printerIp').value.trim()
+        const port = parseInt(document.getElementById('printerPort').value)
+        if (!ip || !port) {
+            _setModelOptions([])
+            _setModelHint('กรุณากรอก IP Address และ Port ก่อน เพื่อดึงรายชื่อ Printer จาก EWIP', 'var(--red)')
+            return
+        }
+        const key = `${ip}:${port}`
+        if (_ewipListCache.has(key)) {
+            const names = _ewipListCache.get(key)
+            if (_modelOptions !== names) _setModelOptions(names)
+            _setModelHint(names.length ? `พบ ${names.length} Printer ที่ ${key}` : `ไม่พบ Printer ที่ ${key}`, names.length ? '' : 'var(--red)')
+            return
+        }
+        if (_ewipListLoading === key) return
+        _ewipListLoading = key
+        _setModelHint(`กำลังโหลดรายชื่อ Printer จาก ${key}…`)
+        try {
+            const names = _normalizeEwipList(await ewipGetPrinterList(ip, port))
+            _ewipListCache.set(key, names)
+            // ผู้ใช้อาจแก้ IP/Port/Mode ไประหว่างรอ — อัปเดตเฉพาะถ้ายังเป็นค่าเดิม
+            if (_isUsbModeSelected() && key === `${document.getElementById('printerIp').value.trim()}:${parseInt(document.getElementById('printerPort').value)}`) {
+                _setModelOptions(names)
+                _setModelHint(names.length ? `พบ ${names.length} Printer ที่ ${key}` : `ไม่พบ Printer ที่ ${key}`, names.length ? '' : 'var(--red)')
+            }
+        } catch (err) {
+            _setModelOptions([])
+            const reason = err?.name === 'TimeoutError' ? 'หมดเวลา' : (err?.message || err)
+            _setModelHint(`ดึงรายชื่อ Printer จาก ${key} ไม่ได้ (${reason}) — ตรวจ IP/Port, EWIP service และ CORS หรือพิมพ์ชื่อ Printer เอง`, 'var(--red)')
+        } finally {
+            if (_ewipListLoading === key) _ewipListLoading = null
+        }
+    }
+
+    document.getElementById('printerMode').addEventListener('change', _applyModelMode)
+    // focus กับ click เกิดคู่กันตอนกดช่อง — ทั้งคู่แค่เปิด dropdown + โหลด (ถ้าโหลดอยู่/มี cache แล้วจะไม่ยิงซ้ำ)
+    // click ยังจำเป็นสำหรับกรณีช่อง focus อยู่แล้ว (เช่น กด Esc ปิดไป แล้วกดช่องอีกที)
+    const _openModelDd = () => { _renderModelDd(); _loadEwipModelOptions() }
+    _modelInput.addEventListener('focus', _openModelDd)
+    _modelInput.addEventListener('click', _openModelDd)
+    // เปลี่ยน IP/Port → รายการเดิมไม่ตรงแล้ว ล้างทิ้ง รอกดช่อง Model ใหม่
+    ;['printerIp', 'printerPort'].forEach(id => document.getElementById(id).addEventListener('input', () => {
+        if (_isUsbModeSelected()) _applyModelMode()
+    }))
 
     async function savePrinter() {
         const name         = document.getElementById('printerName').value.trim()

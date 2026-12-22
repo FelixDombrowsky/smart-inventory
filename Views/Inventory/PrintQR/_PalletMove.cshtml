@@ -1,0 +1,241 @@
+<!-- ══ MOVE PALLET MODAL — PUT /mat-pallets/{MatPalletNo}/location
+     multipart: requestJson (query) { matPalletNo, destinationLocationCode, options } + files (ว่าง)
+     ย้ายกล่องนอกสุดเสมอ (ไล่ parentMatPalletNo จาก /tree) — กล่องข้างใน + Lot ย้ายตามเอง
+     ต้องใช้คู่กับ _Pallet.cshtml (palLocBadge, loadPallets, escHtml, showToast) + js/apiForm.js + js/locationAutocomplete.js ══ -->
+<style>
+#palMoveModal { position:fixed; inset:0; background:rgba(15,23,42,.5); z-index:9550; display:flex; align-items:center; justify-content:center; padding:20px; }
+.pal-move-inner {
+    background:var(--card); border-radius:18px; padding:26px; max-width:420px; width:100%;
+    box-shadow:0 20px 60px rgba(0,0,0,.25); position:relative;
+    max-height:calc(100vh - 40px); overflow-y:auto;
+}
+#palMoveAdvSlot .adv-card { margin-bottom:0 !important; }
+.pal-move-info { font-size:12.5px; color:var(--t2); min-height:20px; margin:8px 0 14px; line-height:1.6; }
+.pal-move-info b { color:var(--navy); }
+.pal-move-err { color:var(--red); font-size:12.5px; font-weight:600; min-height:18px; margin-top:10px; }
+.pal-move-btn {
+    display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:8px;
+    border:1.5px solid #0891b2; background:#fff; color:#0891b2; font-size:13px; font-weight:700;
+    cursor:pointer; font-family:inherit; white-space:nowrap; transition:.15s;
+}
+.pal-move-btn:hover { background:#0891b2; color:#fff; }
+.pal-move-submit {
+    margin-top:14px; width:100%; padding:11px; border:none; border-radius:10px;
+    background:#0891b2; color:#fff; font-size:14px; font-weight:700; cursor:pointer; font-family:inherit;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+}
+.pal-move-submit:disabled { background:#e5e7eb; color:#9ca3af; cursor:not-allowed; }
+</style>
+
+<div id="palMoveModal" style="display:none" onclick="if(event.target===this)palCloseMove()">
+    <div class="pal-move-inner">
+        <button class="rp-preview-close" onclick="palCloseMove()">✕</button>
+        <div class="pal-create-title"><i class="bi bi-arrows-move" style="color:#0891b2"></i> Move Pallet</div>
+
+        <label class="form-label" style="margin-bottom:5px">Pallet No. <span class="req">*</span></label>
+        <input id="palMoveNoInput" class="form-input" placeholder="สแกน QR หรือพิมพ์ Pallet No." autocomplete="off"
+               oninput="palMoveOnNoInput()" onkeydown="if(event.key==='Enter'){event.preventDefault();palMoveOnNoInput(true)}">
+        <div class="pal-move-info" id="palMoveInfo"></div>
+
+        <label class="form-label" style="margin-bottom:5px">Destination Location <span class="req">*</span></label>
+        <div class="wo-autocomplete">
+            <div style="position:relative">
+                <i class="bi bi-search" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--t3);pointer-events:none;z-index:1"></i>
+                <input id="palMoveLocInput" class="form-input" placeholder="ค้นหา Location..." autocomplete="off" style="padding-left:32px">
+            </div>
+            <div id="palMoveLocDropdown" class="wo-dropdown" style="display:none"></div>
+        </div>
+
+        <!-- Advanced Options (Skip ต่างๆ ตามสิทธิ์ WMS.SkipValidation.*) — ยืมการ์ด #advAdvancedOptions ตัวเดียวของหน้ามาวางตอนเปิด
+             (partial _AdvancedOptions ใช้ id ตายตัว include ซ้ำไม่ได้) แล้วคืนที่เดิมตอนปิด — ดู palMoveBorrowAdv() -->
+        <div id="palMoveAdvSlot" style="margin-top:14px"></div>
+
+        <div class="pal-move-err" id="palMoveErr"></div>
+        <button class="pal-move-submit" id="palMoveSubmitBtn" onclick="palSubmitMove()" disabled><i class="bi bi-arrows-move"></i> Move</button>
+    </div>
+</div>
+
+<script>
+    const PAL_MOVE_DEFAULT_OPTIONS = {
+        skipGpsValidation: false, skipPrintedValidation: false, skipWorkOrderValidation: false, skipLocationValidation: false,
+        skipLotDuplicateValidation: false, skipReservedLotValidation: false, skipManualLotValidation: false, skipUniquenIdValidation: false,
+        skipUploadImagesValidation: false, allowToCreateNewWoItem: false, allowToOverReceive: false, skipWorkOrderActiveValidation: false,
+    }
+
+    let _palMoveTop     = null   // { no, loc } กล่องนอกสุดของ Pallet No. ที่กรอก (null = ยังไม่รู้ / หาไม่เจอ)
+    let _palMoveDest    = null   // { locationCode, displayName }
+    let _palMoveLocAuto = null
+    let _palMoveBusy    = false
+    let _palMoveTimer   = null
+    let _palMoveGen     = 0
+
+    // QR ของ Label Pallet เป็น JSON {"palletNo":"…"} — แกะเอาแค่เลข ถ้าไม่ใช่ JSON ใช้ข้อความตรงๆ
+    function palMoveParseNo(raw) {
+        const s = String(raw || '').trim()
+        const a = s.indexOf('{'), b = s.lastIndexOf('}')
+        if (a < 0) return s
+        if (b <= a) return ''   // สแกนยังไม่จบ
+        try {
+            const o = JSON.parse(s.slice(a, b + 1))
+            const ent = Object.entries(o || {}).map(([k, v]) => [String(k).replace(/[\s_\-]/g, '').toLowerCase(), v])
+            for (const key of ['palletno', 'matpalletno', 'pallet', 'boxno', 'box']) {
+                const hit = ent.find(([k, v]) => k === key && v != null && String(v).trim())
+                if (hit) return String(hit[1]).trim()
+            }
+        } catch (_) {}
+        return ''
+    }
+
+    const _palMoveTree = no => api(`/mat-pallets/${encodeURIComponent(no)}/tree?_t=${Date.now()}`, 'GET').then(t => t?.data ?? t).catch(() => null)
+
+    // ไล่ parentMatPalletNo ขึ้นไปจนเจอกล่องนอกสุด (สูงสุด 6 ชั้น) → { no, loc } / null ถ้าไม่เจอ Pallet นี้
+    async function palMoveResolveTop(no) {
+        let cur = no, t = await _palMoveTree(cur)
+        if (!t || typeof t !== 'object') return null
+        for (let i = 0; i < 6; i++) {
+            const par = t.parentMatPalletNo
+            if (!par || par === cur) break
+            const pt = await _palMoveTree(par)
+            if (!pt) break
+            cur = par; t = pt
+        }
+        return { no: cur, loc: String(t.locationCode || '') }
+    }
+
+    // ── Advanced Options: ยืมการ์ดของหน้ามาใส่โมดัลนี้ (มีที่หมายไว้ด้วย placeholder ให้คืนกลับได้ถูกที่) ──
+    let _palMoveAdvHome  = null   // comment node ที่ตำแหน่งเดิมของการ์ด
+    let _palMoveAdvPerms = false
+    function palMoveBorrowAdv() {
+        const card = document.getElementById('advAdvancedOptions')
+        const slot = document.getElementById('palMoveAdvSlot')
+        if (!card || !slot || slot.contains(card)) return
+        if (!_palMoveAdvPerms && typeof applyAdvancedOptionsPermissions === 'function') {
+            _palMoveAdvPerms = true
+            try {
+                const user = JSON.parse(localStorage.getItem('user') || '{}')
+                const admin = typeof isAdmin !== 'undefined' ? isAdmin : (user.roles || []).includes('Admin')
+                applyAdvancedOptionsPermissions(user.permissions, admin)
+            } catch (_) {}
+        }
+        _palMoveAdvHome = document.createComment('advAdvancedOptions-home')
+        card.parentNode.insertBefore(_palMoveAdvHome, card)
+        slot.appendChild(card)
+    }
+    function palMoveReturnAdv() {
+        const card = document.getElementById('advAdvancedOptions')
+        if (card && _palMoveAdvHome?.parentNode) _palMoveAdvHome.parentNode.replaceChild(card, _palMoveAdvHome)
+        _palMoveAdvHome = null
+    }
+
+    async function palOpenMove(prefillNo) {
+        if (_palMoveBusy) return
+        if (typeof palCloseDetail === 'function' && prefillNo) palCloseDetail()
+        palMoveBorrowAdv()
+        document.getElementById('palMoveModal').style.display = 'flex'
+        document.getElementById('palMoveErr').textContent = ''
+        document.getElementById('palMoveInfo').innerHTML  = ''
+        document.getElementById('palMoveLocInput').value  = ''
+        _palMoveTop = null; _palMoveDest = null
+        const inp = document.getElementById('palMoveNoInput')
+        inp.value = prefillNo || ''
+
+        await window._printQrLocationsReady
+        if (!_palMoveLocAuto) {
+            _palMoveLocAuto = createLocationAutocomplete({
+                inputId: 'palMoveLocInput', dropdownId: 'palMoveLocDropdown',
+                locations: typeof myLocations !== 'undefined' ? myLocations : [],
+                emptyText: 'ไม่พบ Location',
+                autoCommitScan: true,
+                renderItem: (loc, i) => `<div class="wo-item" style="align-items:flex-start" data-idx="${i}">
+                    <i class="bi bi-geo-alt-fill" style="color:var(--blue);flex-shrink:0;margin-top:2px"></i>
+                    <div style="display:flex;align-items:center;gap:10px;row-gap:2px;flex-wrap:wrap;min-width:0">
+                        <span style="font-weight:700">${escHtml(loc.displayName || loc.locationCode)}</span>
+                        ${loc.typeName ? locTypeBadge(loc.typeName) : ''}
+                    </div>
+                </div>`,
+                onSelect: loc => { _palMoveDest = loc ? { locationCode: loc.locationCode, displayName: loc.displayName } : null; palMoveRender() },
+                onClear:  () => { _palMoveDest = null; palMoveRender() }
+            })
+        }
+        if (prefillNo) palMoveOnNoInput(true)
+        else { palMoveRender(); setTimeout(() => inp.focus(), 50) }
+    }
+
+    function palCloseMove() {
+        if (_palMoveBusy) return
+        document.getElementById('palMoveModal').style.display = 'none'
+        palMoveReturnAdv()
+    }
+
+    function palMoveOnNoInput(now) {
+        clearTimeout(_palMoveTimer)
+        _palMoveTop = null
+        const inp = document.getElementById('palMoveNoInput')
+        const no  = palMoveParseNo(inp.value)
+        if (no && inp.value.includes('{')) inp.value = no   // QR → เขียนเลขกลับลงช่อง
+        if (!no) { document.getElementById('palMoveInfo').innerHTML = ''; palMoveRender(); return }
+        document.getElementById('palMoveInfo').innerHTML = `<span class="spinner-border spinner-border-sm" style="width:12px;height:12px;border-width:2px"></span> กำลังตรวจสอบ Pallet…`
+        palMoveRender()
+        _palMoveTimer = setTimeout(async () => {
+            const gen = ++_palMoveGen
+            const top = await palMoveResolveTop(no)
+            if (gen !== _palMoveGen) return
+            _palMoveTop = top
+            const info = document.getElementById('palMoveInfo')
+            if (!top) {
+                info.innerHTML = `<span style="color:var(--red)"><i class="bi bi-exclamation-circle"></i> ไม่พบ Pallet ${escHtml(no)}</span>`
+            } else {
+                info.innerHTML = `<i class="bi bi-geo-alt-fill" style="color:#0891b2"></i> อยู่ที่ ${top.loc ? palLocBadge(top.loc) : '<b>—</b>'}`
+                    + (top.no !== no ? `<div style="color:var(--blue)"><i class="bi bi-box-arrow-in-down"></i> อยู่ในกล่อง <b>${escHtml(top.no)}</b> — จะย้ายกล่องนอกสุดนี้ (กล่องข้างใน + Lot ย้ายตาม)</div>` : '')
+            }
+            palMoveRender()
+        }, now === true ? 0 : 400)
+    }
+
+    function palMoveRender() {
+        const same = _palMoveTop && _palMoveDest && _palMoveTop.loc === _palMoveDest.locationCode
+        const errEl = document.getElementById('palMoveErr')
+        if (same) errEl.textContent = 'Pallet อยู่ที่ Location นี้อยู่แล้ว'
+        else if (errEl.textContent === 'Pallet อยู่ที่ Location นี้อยู่แล้ว') errEl.textContent = ''
+        document.getElementById('palMoveSubmitBtn').disabled = !_palMoveTop || !_palMoveDest || same || _palMoveBusy
+    }
+
+    async function palSubmitMove() {
+        if (!_palMoveTop || !_palMoveDest || _palMoveBusy) return
+        const btn   = document.getElementById('palMoveSubmitBtn')
+        const errEl = document.getElementById('palMoveErr')
+        const no    = _palMoveTop.no
+        const dest  = _palMoveDest
+        _palMoveBusy = true
+        btn.disabled = true
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Moving…'
+        errEl.textContent = ''
+        try {
+            const body = {
+                matPalletNo: no,
+                destinationLocationCode: dest.locationCode,
+                options: { ...PAL_MOVE_DEFAULT_OPTIONS, ...(typeof getAdvancedOptions === 'function' ? getAdvancedOptions() : {}) },
+            }
+            console.log('[Pallet Move] payload →', body)
+            const res = await apiForm(`/mat-pallets/${encodeURIComponent(no)}/location`, body, [], 15000, 'PUT', 'files')
+            console.log('[Pallet Move] response ←', res)
+            if (res?.success === false || res?.sucess === false) throw new Error(res.message || 'Move failed')
+            const fail = (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : [])).find(d => d && (d.success === false || d.sucess === false))
+            if (fail) throw new Error([fail.errorCode, fail.message].filter(Boolean).join(': ') || 'Move failed')
+
+            _palMoveBusy = false
+            palCloseMove()
+            showToast(`✓ ย้าย Pallet ${no} ไป ${dest.displayName || dest.locationCode} แล้ว`, 'success')
+            if (typeof loadPallets === 'function') loadPallets(typeof _palPage !== 'undefined' ? _palPage : 1)
+        } catch (err) {
+            _palMoveBusy = false
+            errEl.textContent = 'ย้ายไม่สำเร็จ: ' + (err?.message || 'Unknown error')
+        } finally {
+            btn.innerHTML = '<i class="bi bi-arrows-move"></i> Move'
+            palMoveRender()
+        }
+    }
+
+    // ปุ่ม Move Pallet ใน footer ของ Pallet detail modal (_Pallet.cshtml) — มีให้กดเฉพาะหน้าที่ include partial นี้
+    document.getElementById('palDetailMoveBtn')?.style.removeProperty('display')
+</script>

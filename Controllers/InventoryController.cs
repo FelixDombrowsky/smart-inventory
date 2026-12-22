@@ -181,6 +181,12 @@ public class InventoryController : Controller
         return View();
     }
 
+    // WorkSelective — clone มาจากหน้า Assembly (เดี๋ยวปรับ logic ตาม Detail ภายหลัง)
+    public IActionResult WorkSelective()
+    {
+        return View();
+    }
+
     public IActionResult LotDetail()
     {
         return View();

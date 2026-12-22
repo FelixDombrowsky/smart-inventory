@@ -226,6 +226,9 @@ async function printerSend(payload, { onRetry = null } = {}) {
     if (!isBluetoothPrinterId(payload?.printerIp)) {
         const lanPrinter = typeof findLocalLanPrinter === 'function' ? findLocalLanPrinter(payload?.printerIp) : null
         if (lanPrinter) return localLanPrinterSend(payload, lanPrinter)
+        // เครื่อง mode = 2 (USB) → ยิง EWIP API POST /api/Printer/printtext (js/ewipPrinter.js)
+        const usbPrinter = typeof findEwipPrinter === 'function' ? findEwipPrinter(payload?.printerIp) : null
+        if (usbPrinter) return ewipPrinterSend(payload, usbPrinter)
         return api('/printer/send', 'POST', payload, 10000)
     }
 

@@ -87,6 +87,27 @@
 .wf-it .q  { margin-left:auto; font-weight:700; }
 .wf-it.foreign { border-color:#cbd5e1; color:var(--t3); }
 .wf-it .x { border:none; background:none; color:var(--red); cursor:pointer; padding:0 2px; }
+/* ในกล่อง: 1 แถวต่อ Part (รวม Qty) กด ▸ ดู Lot */
+.wf-it-part { cursor:pointer; }
+.wf-it-part:hover { background:var(--blue-lt); }
+.wf-it .chev { border:none; background:none; color:var(--t3); padding:0 2px; cursor:pointer; }
+.wf-it-lot { display:flex; align-items:center; gap:8px; margin:-2px 0 0 18px; padding:5px 10px; border:1px dashed #93c5fd; border-radius:8px; background:#fff; font-size:12px; }
+.wf-it-lot .q { margin-left:auto; font-weight:700; }
+.wf-semi-grp .wf-it-lot { border-color:#f5b800; margin-top:4px; }
+.wf-semi-grp .wf-it-part:hover { background:#fef3c7; }
+.wf-it-lot .x { border:none; background:none; color:var(--red); cursor:pointer; padding:0 2px; }
+/* ✂ ใส่ลงกล่องตามจำนวน */
+.wf-oh-row .wf-cut { border:1px solid var(--border); background:#fff; color:var(--t2); border-radius:6px; padding:1px 7px; cursor:pointer; }
+.wf-oh-row .wf-cut:hover, .wf-oh-row .wf-cut.on { border-color:var(--blue); color:var(--blue); background:var(--blue-lt); }
+.wf-oh-row .wf-cut:disabled { opacity:.4; cursor:not-allowed; }
+.wf-cut-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:-2px 0 6px 18px; padding:8px 10px; border:1.5px solid var(--blue); border-radius:8px; background:var(--blue-lt); font-size:12px; }
+.wf-cut-row input { width:90px; height:28px; padding:0 8px; border:1px solid var(--border); border-radius:6px; font-size:12.5px; text-align:right; }
+.wf-cut-row button { border:1px solid var(--border); background:#fff; border-radius:6px; height:28px; padding:0 9px; cursor:pointer; }
+.wf-cut-row button.ok { border-color:var(--blue); background:var(--blue); color:#fff; }
+.wf-cut-row button:disabled { opacity:.5; cursor:not-allowed; }
+.wf-cut-row .msg { flex-basis:100%; font-size:11.5px; color:var(--t2); }
+.wf-cut-row.semi { border-color:#f5b800; background:#fffbeb; }
+.wf-cut-row.semi button.ok { border-color:#f5b800; background:#f5b800; color:#1f2937; }
 .wf-semi-grp { border:2px solid #f5b800; border-radius:8px; padding:6px; background:#fffbeb; }
 .wf-semi-grp > .h { display:flex; align-items:center; gap:8px; font-weight:700; font-size:12.5px; padding:2px 4px 6px; }
 .wf-semi-grp .wf-it { border-color:#f5b800; margin-top:4px; }
@@ -284,8 +305,8 @@
         <div class="wip-pal-preview" id="wfPrnPreview" style="min-height:180px"></div>
         <div class="ord-modal-actions">
             <button type="button" class="ord-modal-btn ord-modal-btn-cancel" onclick="wfPrintClose()" style="margin-right:auto">Close</button>
-            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wfPrnAllBtn" onclick="wfPrintAll()"><i class="bi bi-printer"></i> Print All</button>
-            <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wfPrnBtn" onclick="wfPrint()"><i class="bi bi-printer"></i> Print</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-cancel" id="wfPrnBtn" onclick="wfPrint()"><i class="bi bi-printer"></i> Print</button>
+            <button type="button" class="ord-modal-btn ord-modal-btn-blue" id="wfPrnAllBtn" onclick="wfPrintAll()"><i class="bi bi-printer"></i> Print All</button>
         </div>
     </div>
 </div>
@@ -976,7 +997,8 @@
         const sec = (title, cls, rows) => rows.length ? `<div style="margin-top:12px"><div style="font-weight:800;font-size:12.5px;margin-bottom:6px"><span class="wf-cat-pill ${cls}">${title}</span></div>
             <div class="wip-asg-table-wrap"><table class="wip-asg-table" style="min-width:0"><thead><tr><th>Part No</th><th class="num">Qty</th><th class="num">Lots</th></tr></thead><tbody>${rows.map(r => {
                 const ls = a.get(r.id).lots, sp = ls.filter(l => l.qty < l.onHand - WIP_EPS).length
-                return `<tr><td><span class="ord-mono" style="font-weight:700">${mrEsc(r.partNo)}</span>${r.kind === 'semi' ? ` <span class="ord-item-sub" style="display:inline">(${wfFmt(r.perSet)}/set)</span>` : ''}</td>
+                return `<tr><td><span class="ord-mono" style="font-weight:700">${mrEsc(r.partNo)}</span>${r.kind === 'semi' ? ` <span class="ord-item-sub" style="display:inline">(${wfFmt(r.perSet)}/set)</span>` : ''}
+                    ${r.itemName ? `<div class="ord-item-sub" style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${mrEsc(r.itemName)}">${mrEsc(r.itemName)}</div>` : ''}</td>
                     <td class="num" style="font-weight:700">${wfFmt(wfQty(r))} <span class="ord-item-sub" style="display:inline">${mrEsc(r.unit)}</span></td>
                     <td class="num">${ls.length}${sp ? ` <span class="wip-asg-tag split" title="Lot ที่จะ Split">${sp} split</span>` : ''}</td></tr>`
             }).join('')}</tbody></table></div></div>` : ''
@@ -1434,15 +1456,43 @@
                 const ctl = !edit ? '' : `
                     <button type="button" class="x" title="เอาออกจากกล่อง (คืน Order Onhand)" onclick="wfBoxDetachSemi('${mrEsc(mrEscJs(sm.no))}')" style="border:none;background:none;color:var(--red);cursor:pointer;padding:0 2px"><i class="bi bi-x-lg"></i></button>`
                 return `<div class="wf-semi-grp"><div class="h"><i class="bi bi-stack" style="color:#d4a017"></i>${mrEsc(sm.name)}<span class="ord-mono" style="font-size:11px;color:var(--t3)">${mrEsc(sm.no)}</span><span style="margin-left:auto">× ${wfFmt(sm.sets)}</span>${ctl}</div>
-                    ${ls.map(l => `<div class="wf-it">${wfPnHtml(l.partNo)}<span class="ord-mono" style="font-size:11px;color:var(--t3)">${mrEsc(l.lotNo)}</span><span class="q">${wfFmt(l.qty)}</span></div>`).join('')}</div>`
-            }).join('') + sel.lots.map(no => {
-                const l = lotInfo.get(no)
-                return `<div class="wf-it${l ? '' : ' foreign'}" title="${l ? '' : 'Lot นี้ไม่ใช่ของ DOC นี้'}">
-                    ${l ? `<span class="wf-cat-pill ${l.cat}">${l.cat === 'fg' ? 'FG' : 'Raw'}</span>${wfPnHtml(l.partNo)}` : '<i class="bi bi-question-circle"></i>'}
-                    <span class="ord-mono" style="font-size:11px;color:var(--t3)">${mrEsc(no)}</span>
-                    <span class="q">${l ? wfFmt(l.qty) : ''}</span>
-                    ${edit ? `<button type="button" class="x" title="เอาออกจากกล่อง" onclick="wfBoxRemoveLot('${mrEsc(mrEscJs(sel.no))}', '${mrEsc(mrEscJs(no))}')"><i class="bi bi-x-lg"></i></button>` : ''}</div>`
+                    ${wipUniq(ls.map(l => l.partNo)).map(pn => {
+                        // 1 แถวต่อ Part (Qty รวม / จำนวน Lot) กด ▸ ดู Lot
+                        const pl = ls.filter(l => l.partNo === pn), ok = `semi|${sel.no}|${sm.no}|${pn}`, open = b.open.has(ok)
+                        return `<div class="wf-it wf-it-part" onclick="wfBoxToggle('${mrEsc(mrEscJs(ok))}')" title="กดเพื่อดู Lot">
+                            <button type="button" class="chev"><i class="bi bi-chevron-${open ? 'down' : 'right'}"></i></button>
+                            ${wfPnHtml(pn)}<span class="ord-item-sub" style="display:inline;white-space:nowrap">${pl.length} Lot</span>
+                            <span class="q">${wfFmt(wipRound(pl.reduce((t, l) => t + Number(l.qty || 0), 0)))}</span></div>
+                            ${open ? pl.map(l => `<div class="wf-it-lot semi">
+                                <span class="wip-asg-lotno">${mrEsc(l.lotNo)}</span><span class="q">${wfFmt(l.qty)}</span></div>`).join('') : ''}`
+                    }).join('')}</div>`
             }).join('')
+            // Lot ของ DOC ในกล่อง → รวมเป็น 1 แถวต่อ Part (Qty รวม / จำนวน Lot) กด ▸ ดู Lot ข้างใน · Lot ที่ไม่ใช่ของ DOC แสดงทีละ Lot เหมือนเดิม
+            const rmBtn = no => edit ? `<button type="button" class="x" title="เอาออกจากกล่อง" onclick="event.stopPropagation();wfBoxRemoveLot('${mrEsc(mrEscJs(sel.no))}', '${mrEsc(mrEscJs(no))}')"><i class="bi bi-x-lg"></i></button>` : ''
+            const byPart = new Map()   // cat|partNo → lots[]
+            const foreign = []
+            sel.lots.forEach(no => {
+                const l = lotInfo.get(no)
+                if (!l) { foreign.push(no); return }
+                const k = `${l.cat}|${l.partNo}`
+                if (!byPart.has(k)) byPart.set(k, [])
+                byPart.get(k).push(l)
+            })
+            inner += [...byPart].map(([k, ls]) => {
+                const l0 = ls[0], ok = `box|${sel.no}|${k}`, open = b.open.has(ok)
+                return `<div class="wf-it wf-it-part" onclick="wfBoxToggle('${mrEsc(mrEscJs(ok))}')" title="กดเพื่อดู Lot ในกล่อง">
+                    <button type="button" class="chev"><i class="bi bi-chevron-${open ? 'down' : 'right'}"></i></button>
+                    <span class="wf-cat-pill ${l0.cat}">${l0.cat === 'fg' ? 'FG' : 'Raw'}</span>${wfPnHtml(l0.partNo)}
+                    <span class="ord-item-sub" style="display:inline;white-space:nowrap">${ls.length} Lot</span>
+                    <span class="q">${wfFmt(wipRound(ls.reduce((t, l) => t + Number(l.qty || 0), 0)))}</span>
+                    ${edit ? `<button type="button" class="x" title="เอา Part นี้ออกจากกล่องทั้งหมด (${ls.length} Lot)" onclick="event.stopPropagation();wfBoxRemoveLots('${mrEsc(mrEscJs(sel.no))}', [${ls.map(l => `'${mrEsc(mrEscJs(l.lotNo))}'`).join(',')}])"><i class="bi bi-x-lg"></i></button>` : ''}</div>
+                    ${open ? ls.map(l => `<div class="wf-it-lot">
+                        <span class="wip-asg-lotno">${mrEsc(l.lotNo)}</span>
+                        <span class="q">${wfFmt(l.qty)}</span>${rmBtn(l.lotNo)}</div>`).join('') : ''}`
+            }).join('') + foreign.map(no => `<div class="wf-it foreign" title="Lot นี้ไม่ใช่ของ DOC นี้">
+                    <i class="bi bi-question-circle"></i>
+                    <span class="ord-mono" style="font-size:11px;color:var(--t3)">${mrEsc(no)}</span>
+                    <span class="q"></span>${rmBtn(no)}</div>`).join('')
         }
         const mid = `<span class="wf-bx-h">Add Item${sel ? ` → <span class="ord-mono">${mrEsc(sel.no)}</span>` : ''}</span>
             <div class="wf-bin">${!sel ? '<div class="wf-bin-empty">เลือก / สร้างกล่องทางซ้ายก่อน</div>'
@@ -1453,16 +1503,46 @@
         const cnt = { fg: md.pending.filter(l => l.cat === 'fg').length, raw: md.pending.filter(l => l.cat === 'raw').length, semi: md.semisPending.length }
         let list = ''
         if (tab === 'semi') {
-            list = md.semisPending.map(sm => `<div class="wf-oh-row semi" onclick="wfBoxAddSemi('${mrEsc(mrEscJs(sm.no))}')" title="ใส่ลงกล่องที่เลือก">
-                <i class="bi bi-stack" style="color:#d4a017"></i><span><b>${mrEsc(sm.name)}</b><div class="ord-mono" style="font-size:11px;color:var(--t3)">${mrEsc(sm.no)}</div></span><span class="q">× ${wfFmt(sm.sets)}</span></div>`).join('')
+            list = md.semisPending.map(sm => {
+                const k = `semi|${sm.no}`
+                const cutOn = b.cut?.key === k
+                return `<div class="wf-oh-row semi" onclick="wfBoxAddSemi('${mrEsc(mrEscJs(sm.no))}')" title="ใส่ลงกล่องที่เลือก">
+                <i class="bi bi-stack" style="color:#d4a017"></i><span><b>${mrEsc(sm.name)}</b><div class="ord-mono" style="font-size:11px;color:var(--t3)">${mrEsc(sm.no)}</div></span><span class="q">× ${wfFmt(sm.sets)}</span>
+                ${edit && wfNum(sm.sets) > 1 ? `<button type="button" class="wf-cut${cutOn ? ' on' : ''}" onclick="event.stopPropagation();wfBoxCutOpen('${mrEsc(mrEscJs(k))}')" ${b.busy ? 'disabled' : ''}
+                    title="แบ่ง Set — ใส่จำนวน Set ลงกล่องที่เลือก (ที่เหลืออยู่ Order Onhand)"><i class="bi bi-scissors"></i></button>` : ''}</div>
+                ${cutOn ? `<div class="wf-cut-row semi" onclick="event.stopPropagation()">
+                    <i class="bi bi-scissors" style="color:#d4a017"></i>
+                    <span style="white-space:nowrap">ใส่ลง <b class="ord-mono">${mrEsc(sel?.no || '-')}</b></span>
+                    <input type="number" id="wfCutQty" min="1" max="${wfNum(sm.sets) - 1}" step="1" value="${mrEsc(b.cut.qty ?? '')}" placeholder="Set"
+                        oninput="wfBoxCutQty(this)" onkeydown="if(event.key==='Enter')wfBoxCutGo();else if(event.key==='Escape')wfBoxCutOpen(null)" ${b.busy ? 'disabled' : ''}>
+                    <span class="ord-item-sub" style="display:inline;white-space:nowrap">/ ${wfFmt(sm.sets)} Set</span>
+                    <button type="button" class="ok" onclick="wfBoxCutGo()" ${sel && !b.busy ? '' : 'disabled'}>${b.busy === 'cut' ? wfSpin : '<i class="bi bi-check-lg"></i>'}</button>
+                    <button type="button" class="no" onclick="wfBoxCutOpen(null)" ${b.busy ? 'disabled' : ''}><i class="bi bi-x-lg"></i></button>
+                    <div class="msg" id="wfCutMsg">${wfBoxCutPreview()}</div>
+                </div>` : ''}`
+            }).join('')
         } else {
             const ls = md.pending.filter(l => l.cat === tab)
             list = wipUniq(ls.map(l => l.partNo)).map(pn => {
                 const pl = ls.filter(l => l.partNo === pn), k = `${tab}|${pn}`, open = b.open.has(k)
+                const total = wipRound(pl.reduce((t, l) => t + Number(l.qty || 0), 0))
+                const cutOn = b.cut?.key === k
                 return `<div class="wf-oh-row ${tab}" onclick="wfBoxAddPart('${tab}', '${mrEsc(mrEscJs(pn))}')" title="ใส่ทุก Lot ของ Part นี้ลงกล่องที่เลือก">
                     <button type="button" class="chev" onclick="event.stopPropagation();wfBoxToggle('${mrEsc(mrEscJs(k))}')"><i class="bi bi-chevron-${open ? 'down' : 'right'}"></i></button>
                     ${wfPnHtml(pn)}<span class="ord-item-sub" style="display:inline;white-space:nowrap">${pl.length} Lot</span>
-                    <span class="q">${wfFmt(pl.reduce((t, l) => t + Number(l.qty || 0), 0))}</span></div>
+                    <span class="q">${wfFmt(total)}</span>
+                    ${edit ? `<button type="button" class="wf-cut${cutOn ? ' on' : ''}" onclick="event.stopPropagation();wfBoxCutOpen('${mrEsc(mrEscJs(k))}')" ${b.busy ? 'disabled' : ''}
+                        title="ใส่ลงกล่องตามจำนวน — เลือก Lot ให้รวมได้พอดี (ไม่พอดี = Split Lot)"><i class="bi bi-scissors"></i></button>` : ''}</div>
+                    ${cutOn ? `<div class="wf-cut-row" onclick="event.stopPropagation()">
+                        <i class="bi bi-scissors" style="color:var(--blue)"></i>
+                        <span style="white-space:nowrap">ใส่ลง <b class="ord-mono">${mrEsc(sel?.no || '-')}</b></span>
+                        <input type="number" id="wfCutQty" min="0" max="${total}" step="any" value="${mrEsc(b.cut.qty ?? '')}" placeholder="จำนวน"
+                            oninput="wfBoxCutQty(this)" onkeydown="if(event.key==='Enter')wfBoxCutGo();else if(event.key==='Escape')wfBoxCutOpen(null)" ${b.busy ? 'disabled' : ''}>
+                        <span class="ord-item-sub" style="display:inline;white-space:nowrap">/ ${wfFmt(total)}</span>
+                        <button type="button" class="ok" onclick="wfBoxCutGo()" ${sel && !b.busy ? '' : 'disabled'}>${b.busy === 'cut' ? wfSpin : '<i class="bi bi-check-lg"></i>'}</button>
+                        <button type="button" class="no" onclick="wfBoxCutOpen(null)" ${b.busy ? 'disabled' : ''}><i class="bi bi-x-lg"></i></button>
+                        <div class="msg" id="wfCutMsg">${wfBoxCutPreview()}</div>
+                    </div>` : ''}
                     ${open ? pl.map(l => `<div class="wf-oh-lot" onclick="wfBoxAddLots(['${mrEsc(mrEscJs(l.lotNo))}'])" title="ใส่ Lot นี้ลงกล่อง">
                         <span class="wip-asg-lotno">${mrEsc(l.lotNo)}</span>
                         ${b.oldBox.has(l.lotNo) ? `<button type="button" onclick="event.stopPropagation();wfBoxClearOld('${mrEsc(mrEscJs(l.lotNo))}')" ${edit && !b.busy ? '' : 'disabled'}
@@ -1571,6 +1651,204 @@
         if (!wfBoxGuard()) return
         const md = wfBoxModel()
         wfBoxAddLots(md.pending.filter(l => l.cat === cat && l.partNo === pn).map(l => l.lotNo))
+    }
+    // ── ✂ ใส่ลงกล่องตามจำนวน (ต่อ Part ใน Order Onhand) ──
+    //    User ใส่จำนวน → เลือก Lot ที่ยังไม่อยู่ในกล่องตามลำดับ (FIFO ตามตอน Order) ทั้ง Lot จนรวมได้พอดี
+    //    Lot ถัดไปใหญ่กว่าที่ขาด → มี Lot หลังจากนั้นที่ขนาดเท่าที่ขาดพอดีใช้ตัวนั้น / ไม่มี = Split Lot นั้น (ส่วนที่ขาดเป็น Lot ใหม่) แล้วใส่กล่อง
+    //    b.cut = { key: 'cat|partNo', qty }
+    function wfBoxCutOpen(k) {
+        const b = _wf?.box
+        if (!b || b.busy) return
+        b.cut = k && b.cut?.key !== k ? { key: k, qty: '' } : null
+        wfRenderBox()
+        if (b.cut) setTimeout(() => wfEl('wfCutQty')?.focus(), 0)
+    }
+    function wfBoxCutQty(inp) {
+        const b = _wf?.box
+        if (!b?.cut) return
+        b.cut.qty = inp.value
+        const m = wfEl('wfCutMsg')
+        if (m) m.innerHTML = wfBoxCutPreview()
+    }
+    // เลือก Lot ให้รวมได้ need พอดี (ตามลำดับ FIFO) → { whole: [Lot ทั้ง Lot], split: { lot, qty } | null }
+    //   Lot ถัดไปใหญ่กว่าที่ขาด → มี Lot ที่ขนาดเท่าที่ขาดพอดีใช้ตัวนั้น / ไม่มี = Split Lot นั้น
+    function wfPickLots(lots, need) {
+        const whole = [], used = new Set()
+        let split = null
+        need = wipRound(need)
+        for (const l of lots) {
+            if (need <= WIP_EPS) break
+            if (used.has(l.lotNo)) continue
+            const q = Number(l.qty) || 0
+            if (q <= need + WIP_EPS) { whole.push(l); used.add(l.lotNo); need = wipRound(need - q); continue }
+            const exact = lots.find(x => !used.has(x.lotNo) && Math.abs((Number(x.qty) || 0) - need) <= WIP_EPS)
+            if (exact) { whole.push(exact); used.add(exact.lotNo) }
+            else split = { lot: l, qty: need }
+            need = 0
+        }
+        return { whole, split, short: need > WIP_EPS ? need : 0 }
+    }
+    // Split ตามแผน → Lot ใหม่ต่อท้าย Lot เดิมใน state (Lot เดิมเหลือ qty − ส่วนที่ Split) · extra = field ที่ให้ Lot ใหม่ต่างจากเดิม (เช่น semi)
+    //   คืน Lot No ใหม่
+    async function wfSplitInState(split, gps, extra = {}) {
+        const s = _wf, parent = split.lot
+        const child = await wipSplitLot(parent.lotNo, split.qty, gps, 'WIP Box')
+        const i = s.st.lots.indexOf(parent)
+        s.st.lots.splice(i + 1, 0, { ...parent, ...extra, lotNo: child, qty: split.qty })
+        parent.qty = wipRound(Number(parent.qty) - split.qty)
+        wfStateSet(s.g, s.st)
+        wfLegacyLotsSync()
+        return child
+    }
+    const wfSplitHtml = sp => `<span style="color:var(--amber);font-weight:700"><i class="bi bi-scissors"></i> Split <span class="ord-mono">${mrEsc(sp.lot.lotNo)}</span> ${wfFmt(sp.qty)} / ${wfFmt(sp.lot.qty)}</span>`
+
+    function wfBoxCutPlan() {
+        const b = _wf?.box
+        if (!b?.cut) return null
+        if (b.cut.key.startsWith('semi|')) return wfSemiCutPlan()
+        const [cat, ...rest] = b.cut.key.split('|'), pn = rest.join('|')
+        const lots  = wfBoxModel().pending.filter(l => l.cat === cat && l.partNo === pn)
+        const total = wipRound(lots.reduce((t, l) => t + Number(l.qty || 0), 0))
+        const qty   = wipRound(Number(b.cut.qty) || 0)
+        if (!(qty > WIP_EPS)) return { err: 'ใส่จำนวนที่ต้องการ', total }
+        if (qty > total + WIP_EPS) return { err: `เกินจำนวนที่มี (${wfFmt(total)})`, total }
+        return { total, qty, ...wfPickLots(lots, qty) }
+    }
+    function wfBoxCutPreview() {
+        const p = wfBoxCutPlan()
+        if (!p) return ''
+        if (p.err) return `<span style="color:var(--t3)">${mrEsc(p.err)}</span>`
+        if (p.semi) return wfSemiCutPreview(p)
+        return [
+            ...p.whole.map(l => `<span class="ord-mono">${mrEsc(l.lotNo)}</span> ${wfFmt(l.qty)}`),
+            p.split ? wfSplitHtml(p.split) : '',
+        ].filter(Boolean).join(' · ')
+    }
+    async function wfBoxCutGo() {
+        const b = wfBoxGuard()
+        if (!b?.cut) return
+        const p = wfBoxCutPlan()
+        if (!p || p.err) { wipToast(p?.err || 'ใส่จำนวนที่ต้องการ'); return }
+        if (p.semi) return wfSemiCutGo(b, p)
+        const lotNos = p.whole.map(l => l.lotNo)
+        b.busy = 'cut'; wfRenderBox()
+        try {
+            if (p.split) {
+                const child = await wfSplitInState(p.split, await wipGetGps())
+                lotNos.push(child)
+                wipToast(`✂ Split ${p.split.lot.lotNo} → ${child} (${wfFmt(p.split.qty)}) แล้ว`)
+            }
+        } catch (err) {
+            wipToast('Split Lot ไม่สำเร็จ: ' + (err?.message || 'Unknown error'))
+            b.busy = false
+            if (_wf?.box === b) wfRenderBox()
+            return
+        }
+        b.busy = false
+        b.cut = null
+        await wfBoxAddLots(lotNos)
+    }
+
+    // ── ✂ แบ่ง Semi Set (เช่น 680 Set ใส่กล่องเดียวไม่หมด) ──
+    //    ใส่จำนวน Set N → ทุก Part ใน Set ต้องได้ perSet × N: เลือก Lot ใน Semi Pallet เดิม (Split ถ้าไม่พอดี)
+    //    → สร้าง Semi Pallet ใหม่ (Type 4) ที่ Line → ย้าย Lot ชุดนั้นจาก Semi เดิมเข้า Semi ใหม่ → ใส่ Semi ใหม่ลงกล่องที่เลือก
+    //    Semi เดิมเหลือ (Sets − N) อยู่ Order Onhand ต่อ — เลือกกล่องอื่นแล้วคลิกใส่ / ✂ แบ่งต่อได้
+    function wfSemiCutPlan() {
+        const s = _wf, b = s?.box
+        const no = b.cut.key.slice(5)
+        const sm = (s.st.semis || []).find(x => x.no === no)
+        if (!sm) return { err: 'ไม่พบ Semi Set' }
+        const total = wfNum(sm.sets)
+        const n = Number(b.cut.qty) || 0
+        if (!(n > 0)) return { err: 'ใส่จำนวน Set ที่ต้องการใส่กล่องนี้', total }
+        if (!Number.isInteger(n)) return { err: 'จำนวน Set ต้องเป็นจำนวนเต็ม', total }
+        if (n >= total) return { err: n === total ? 'เท่ากับทั้ง Set — คลิกที่ Semi เพื่อใส่ทั้ง Set ได้เลย' : `เกินจำนวน Set ที่มี (${wfFmt(total)})`, total }
+        const parts = (sm.parts || []).map(p => {
+            const lots = s.st.lots.filter(l => l.semi === sm.no && l.partNo === p.partNo)
+            return { ...p, need: wipRound(wfNum(p.perSet) * n), ...wfPickLots(lots, wfNum(p.perSet) * n) }
+        })
+        const short = parts.find(p => p.short)
+        if (short) return { err: `Lot ของ ${short.partNo} ใน Semi ไม่พอ (ขาด ${wfFmt(short.short)})`, total }
+        return { semi: sm, total, n, parts }
+    }
+    function wfSemiCutPreview(p) {
+        return `แบ่ง <b>${wfFmt(p.n)}</b> Set → Semi ใหม่ใส่กล่องนี้ · เหลือ <b>${wfFmt(p.total - p.n)}</b> Set ใน <span class="ord-mono">${mrEsc(p.semi.no)}</span>
+            ${p.parts.map(x => `<div><span class="ord-mono">${mrEsc(x.partNo)}</span> ${wfFmt(x.need)}: ${[
+                ...x.whole.map(l => `<span class="ord-mono">${mrEsc(l.lotNo)}</span> ${wfFmt(l.qty)}`),
+                x.split ? wfSplitHtml(x.split) : '',
+            ].filter(Boolean).join(' · ')}</div>`).join('')}`
+    }
+    // ย้าย Lot จากกล่อง from → to: ใส่ to ก่อน / ชนว่าอยู่ from (Lot ติดกล่องเดิม) → DELETE ออกจาก from แล้วใส่ใหม่
+    async function wfMoveLots(from, to, lotNos) {
+        let msg = ''
+        try { const r = await api(`/mat-pallets/${encodeURIComponent(to)}/lots`, 'POST', { lotNos }); msg = wipResultError(r) || '' }
+        catch (err) { msg = err?.message || 'Unknown error' }
+        if (!msg) return
+        const hits = [...msg.matchAll(WF_CONFLICT_RE)].map(m => ({ lotNo: m[1], pallet: m[2] }))
+        if (!hits.length || hits.some(h => h.pallet !== from && h.pallet !== to)) throw new Error(msg)
+        for (const h of hits.filter(h => h.pallet === from)) {
+            const r = await api(`/mat-pallets/${encodeURIComponent(from)}/lots/${encodeURIComponent(h.lotNo)}`, 'DELETE')
+            const e = wipResultError(r)
+            if (e) throw new Error(`เอา ${h.lotNo} ออกจาก ${from} ไม่สำเร็จ: ${e}`)
+        }
+        await wfPalAddLots(to, lotNos)
+    }
+    async function wfSemiCutGo(b, p) {
+        const s = _wf, sm = p.semi
+        b.busy = 'cut'; wfRenderBox()
+        let newNo = ''
+        try {
+            // 1) Split Lot ที่ไม่พอดี (Lot ใหม่ยังเป็นของ Semi เดิมก่อน — ย้ายข้อ 3)
+            const take = new Map()   // partNo → [lotNo]
+            const needSplit = p.parts.some(x => x.split)
+            const gps = needSplit ? await wipGetGps() : null
+            for (const x of p.parts) {
+                const ls = x.whole.map(l => l.lotNo)
+                if (x.split) ls.push(await wfSplitInState(x.split, gps))
+                take.set(x.partNo, ls)
+            }
+            // 2) Semi Pallet ใหม่ที่ Line (Type Production)
+            const line = await wfProdLineLoc(s.g)
+            if (!line) throw new Error('หา Location ของ Line (Type Production) ของ W/O ไม่เจอ')
+            const res = await api('/mat-pallets', 'POST', { currentLocationId: line.id, currentLocationCode: line.locationCode, prefix: WF_SEMI_PREFIX, type: WF_SEMI_TYPE })
+            console.log('[WIP Flow] split semi → new pallet ←', res)
+            newNo = res?.matPalletNo ?? res?.data?.matPalletNo ?? ''
+            if (!newNo) throw new Error('สร้าง Semi Pallet ใหม่ไม่สำเร็จ (ไม่ได้ Pallet No)')
+            // 3) ย้าย Lot จาก Semi เดิม → Semi ใหม่
+            const lotNos = [...take.values()].flat()
+            await wfMoveLots(sm.no, newNo, lotNos)
+            // 4) state: Lot ที่ย้าย → semi ใหม่ / Set แบ่งจำนวน
+            const moved = new Set(lotNos)
+            s.st.lots.forEach(l => { if (moved.has(l.lotNo)) l.semi = newNo })
+            const rest = wfNum(sm.sets) - p.n
+            s.st.semis.splice(s.st.semis.indexOf(sm) + 1, 0, {
+                ...sm, no: newNo, sets: p.n,
+                parts: (sm.parts || []).map(x => ({ ...x, qty: wipRound(wfNum(x.perSet) * p.n) })),
+            })
+            sm.sets = rest
+            sm.parts = (sm.parts || []).map(x => ({ ...x, qty: wipRound(wfNum(x.perSet) * rest) }))
+            wfStateSet(s.g, s.st)
+            wipToast(`✂ แบ่ง ${sm.name} ${wfFmt(p.n)} Set → ${newNo} แล้ว (เหลือ ${wfFmt(rest)} Set)`)
+        } catch (err) {
+            wipToast('แบ่ง Semi Set ไม่สำเร็จ: ' + (err?.message || 'Unknown error') + (newNo ? ` (สร้าง ${newNo} ไปแล้ว)` : ''))
+            b.busy = false
+            if (_wf?.box === b) wfRenderBox()
+            return
+        }
+        b.busy = false
+        b.cut = null
+        // 5) ใส่ Semi ใหม่ลงกล่องที่เลือก
+        await wfSemiSetParent(newNo, b.sel, 'ใส่ Semi ลงกล่องไม่สำเร็จ')
+    }
+    // Lot ของ DOC เปลี่ยน (Split) → อัปเดตที่จำไว้ให้หน้าเดิม (wipLotsGet) ด้วย
+    function wfLegacyLotsSync() {
+        const s = _wf
+        if (!s?.g || !s.st) return
+        const old = wipLotsGet(s.g)
+        wipLotsSet(s.g, {
+            lots: s.st.lots.map(l => ({ mrId: s.g.items.find(m => m.item?.partNo === l.partNo)?.materialRequestId ?? null, partNo: l.partNo, lotNo: l.lotNo, qty: l.qty })),
+            inBox: old?.inBox || [], assigned: !!old?.assigned,
+        })
     }
     async function wfBoxAddLots(lotNos) {
         const b = wfBoxGuard()
@@ -1686,15 +1964,19 @@
             if (_wf?.box === b) wfRenderBox()
         }
     }
-    async function wfBoxRemoveLot(boxNo, lotNo) {
+    function wfBoxRemoveLot(boxNo, lotNo) { return wfBoxRemoveLots(boxNo, [lotNo]) }
+    // เอา Lot ออกจากกล่อง (ทีละ Lot — DELETE /mat-pallets/{กล่อง}/lots/{Lot}) / แถว Part ในกล่อง = เอาออกทุก Lot ของ Part
+    async function wfBoxRemoveLots(boxNo, lotNos) {
         const b = _wf?.box
         if (!b || b.busy || !wfBoxEditable()) return
         const box = b.boxes.find(x => x.no === boxNo)
-        if (!box) return
+        if (!box || !lotNos?.length) return
         b.busy = 'remove'; wfRenderBox()
         try {
-            await api(`/mat-pallets/${encodeURIComponent(boxNo)}/lots/${encodeURIComponent(lotNo)}`, 'DELETE')
-            box.lots = box.lots.filter(l => l !== lotNo)
+            for (const lotNo of lotNos) {
+                await api(`/mat-pallets/${encodeURIComponent(boxNo)}/lots/${encodeURIComponent(lotNo)}`, 'DELETE')
+                box.lots = box.lots.filter(l => l !== lotNo)
+            }
         } catch (err) {
             wipToast('เอาออกจากกล่องไม่สำเร็จ: ' + (err?.message || 'Unknown error'))
         } finally {
@@ -1840,6 +2122,10 @@
         wfEl('wfPrnPrev').disabled = i <= 0 || _wfPrnBusy
         wfEl('wfPrnNext').disabled = i < 0 || i >= list.length - 1 || _wfPrnBusy
         wfEl('wfPrnAllBtn').style.display = list.length > 1 ? '' : 'none'
+        // Print All = ปุ่มหลัก (ฟ้า) / Print = เทา — มีกล่องเดียว (ไม่มี Print All) → Print เป็นปุ่มหลักแทน
+        const one = list.length <= 1, pb = wfEl('wfPrnBtn')
+        pb.classList.toggle('ord-modal-btn-blue', one)
+        pb.classList.toggle('ord-modal-btn-cancel', !one)
     }
     function wfPrintNav(d) {
         const list = wfPrnBoxes(), i = list.indexOf(_wfPrnNo) + d

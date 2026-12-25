@@ -1943,7 +1943,10 @@
         if (!s || !g) return
         const open = wipScanOpenReqs(g)
         const need = new Map(open.map(m => [m.materialRequestId, wipRound(Number(m.request.remainingQty))]))
-        const reserved = new Set(g.items.flatMap(m => (m.reservations || []).map(r => r.lotNo)))
+        // Lot ที่ยังจองอยู่ใน DOC นี้ — ดูแค่สถานะของ reservation: Release / Cancel แล้ว = ไม่นับ
+        //   (Lot ที่ Release แล้วกลับมา Available → สแกนเข้า Order นี้ใหม่ได้ ถ้ายังไม่มี Available ก็ไปตกที่ noavail)
+        const reserved = new Set(g.items.flatMap(m => (m.reservations || [])
+            .filter(r => r.lotNo && !/release|cancel/i.test(r.status || '')).map(r => r.lotNo)))
         const docParts = new Set(g.items.map(m => m.item?.partNo))
         for (const l of s.lots) {
             l.mrId = null; l.use = 0
@@ -3052,7 +3055,9 @@
             document.getElementById('wipReleaseModal').classList.remove('show')
             wipToast(`✓ Release Lot ของ DOC ${g.docId} แล้ว — ${isOut ? 'สแกนกล่อง Assign ใหม่ได้' : 'เลือก Lot ใหม่ได้ที่ Step 1'}`)
             await wipReloadDoc()
-            if (_wipDoc?.key === g.key) wipDetailGoStep(1)
+            // WIP OUT Flow modal เปิด DOC นี้อยู่ → กลับไปขั้น Assign ให้สแกนกล่องใหม่ / หน้าเดิม → Step 1
+            if (typeof _wof !== 'undefined' && _wof?.g?.key === g.key) { _wof.maxStep = wofDocMaxStep(_wof.g); wofGo(2) }
+            else if (_wipDoc?.key === g.key) wipDetailGoStep(1)
         } catch (err) {
             _wipReleaseBusy = false
             document.getElementById('wipReleaseError').textContent = 'Release ไม่สำเร็จ: ' + (err?.message || 'Unknown error')
